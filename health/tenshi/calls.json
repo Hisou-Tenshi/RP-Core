@@ -1,13 +1,13 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-11-29T14:15:33+00:00",
+  "generated_at_utc": "2026-11-29T22:10:36+00:00",
   "window": 500,
   "sample_size": 500,
   "providers": {
     "gpt": {
       "totokens": {
-        "calls": 50,
-        "success": 48,
+        "calls": 51,
+        "success": 49,
         "failure": 2
       },
       "codeyu": {
@@ -19,23 +19,23 @@
     "gemini": {
       "totokens": {
         "calls": 201,
-        "success": 192,
-        "failure": 9
+        "success": 193,
+        "failure": 8
       },
       "dragon": {
-        "calls": 200,
+        "calls": 201,
         "success": 0,
-        "failure": 200
+        "failure": 201
       },
       "official": {
-        "calls": 7,
+        "calls": 6,
         "success": 1,
-        "failure": 6
+        "failure": 5
       },
       "codeyu": {
-        "calls": 9,
+        "calls": 8,
         "success": 2,
-        "failure": 7
+        "failure": 6
       },
       "coderplan": {
         "calls": 1,
