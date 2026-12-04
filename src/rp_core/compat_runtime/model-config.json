@@ -2,21 +2,21 @@
   "schema_version": 1,
   "providers": [
     {
-      "key": "claude",
-      "label": "Claude",
-      "in_fallback_chain": true,
-      "route": null,
-      "model_prefixes": [
-        "claude-"
-      ]
-    },
-    {
       "key": "gemini",
       "label": "Gemini",
       "in_fallback_chain": true,
       "route": null,
       "model_prefixes": [
         "gemini-"
+      ]
+    },
+    {
+      "key": "claude",
+      "label": "Claude",
+      "in_fallback_chain": true,
+      "route": null,
+      "model_prefixes": [
+        "claude-"
       ]
     },
     {
@@ -170,7 +170,7 @@
       "id": "gemini-4-argon",
       "provider": "gemini",
       "tier": "pro",
-      "generation": 4,
+      "generation": 3.9,
       "slug": "google/gemini-4-argon",
       "note": "Gemini 4 Argon",
       "in_chain": true,
@@ -411,8 +411,8 @@
     {
       "id": "gemini-4-neon",
       "provider": "gemini",
-      "tier": "max",
-      "generation": 4.1,
+      "tier": "pro",
+      "generation": 4,
       "slug": "google/gemini-4-neon",
       "note": "",
       "in_chain": true,
@@ -436,13 +436,15 @@
       "claude-fable-5-2"
     ],
     "high": [
-      "claude-opus-5-5"
+      "claude-opus-5-5",
+      "gemini-4-carbon"
     ],
     "medium": [
-      "gemini-4-neon"
+      "gemini-4-neon",
+      "gemini-4-argon"
     ],
     "low": [
-      "gemini-4-argon"
+      "gemini-4-hydrogen"
     ],
     "minimal": [
       "gemini-4-hydrogen",
