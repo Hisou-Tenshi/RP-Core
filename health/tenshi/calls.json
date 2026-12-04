@@ -1,29 +1,29 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-04T15:57:38+00:00",
+  "generated_at_utc": "2026-12-04T23:56:32+00:00",
   "window": 500,
   "sample_size": 500,
   "providers": {
     "gemini": {
       "dragon": {
-        "calls": 89,
-        "success": 82,
-        "failure": 7
-      },
-      "official": {
-        "calls": 39,
-        "success": 0,
-        "failure": 39
-      },
-      "codeyu": {
-        "calls": 45,
-        "success": 6,
-        "failure": 39
+        "calls": 97,
+        "success": 87,
+        "failure": 10
       },
       "totokens": {
-        "calls": 185,
-        "success": 140,
-        "failure": 45
+        "calls": 174,
+        "success": 132,
+        "failure": 42
+      },
+      "official": {
+        "calls": 36,
+        "success": 0,
+        "failure": 36
+      },
+      "codeyu": {
+        "calls": 42,
+        "success": 6,
+        "failure": 36
       },
       "coderplan": {
         "calls": 2,
@@ -31,38 +31,38 @@
         "failure": 2
       }
     },
+    "claude": {
+      "totokens": {
+        "calls": 40,
+        "success": 31,
+        "failure": 9
+      },
+      "codeyu_base": {
+        "calls": 2,
+        "success": 2,
+        "failure": 0
+      },
+      "dragon": {
+        "calls": 9,
+        "success": 7,
+        "failure": 2
+      },
+      "77": {
+        "calls": 2,
+        "success": 0,
+        "failure": 2
+      }
+    },
     "gpt": {
       "totokens": {
-        "calls": 93,
-        "success": 89,
+        "calls": 94,
+        "success": 90,
         "failure": 4
       },
       "codeyu": {
         "calls": 2,
         "success": 0,
         "failure": 2
-      }
-    },
-    "claude": {
-      "totokens": {
-        "calls": 34,
-        "success": 26,
-        "failure": 8
-      },
-      "dragon": {
-        "calls": 8,
-        "success": 7,
-        "failure": 1
-      },
-      "77": {
-        "calls": 2,
-        "success": 0,
-        "failure": 2
-      },
-      "codeyu_base": {
-        "calls": 1,
-        "success": 1,
-        "failure": 0
       }
     }
   }
