@@ -252,7 +252,11 @@ test('health labels and history bridge old numbered names and new site names',as
 
 test('health panel orders the shared call window by configured provider and route rather than counts',async()=>{
   const catalog=structuredClone(config);
-  [catalog.providers[0],catalog.providers[1]]=[catalog.providers[1],catalog.providers[0]];
+  const providerOrder=['gemini','claude'];
+  catalog.providers=[
+    ...providerOrder.map(key=>catalog.providers.find(provider=>provider.key===key)),
+    ...catalog.providers.filter(provider=>!providerOrder.includes(provider.key)),
+  ];
   catalog.path_policies.gemini.order=['official',...catalog.path_policies.gemini.order.filter(route=>route!=='official')];
   const callStats={generated_at_utc:'2026-11-16T00:00:00Z',window:500,sample_size:500,providers:{claude:{official:{calls:9,success:9,failure:0}},gemini:{proxy3:{calls:460,success:459,failure:1},official:{calls:31,success:31,failure:0}}}};
   const result=await page({catalog,healthResult:{available:true,latest:{instance_id:'example',generated_at_utc:'2026-11-16T00:00:00Z',run_id:'1',config_sha256:'d'.repeat(64),providers:{}},history:[],calls:callStats}});
