@@ -172,7 +172,7 @@
       "functions": 12,
       "unchanged_functions": 12,
       "changed_functions": [],
-      "reviewed_sha256": "bf83d84f73a1a48e49c4735c2aba8342d85223c511a5640de4b9141230a1c45c"
+      "reviewed_sha256": "03e736a2f0d0e5d5bcbdd93fdec18a39ecc0af7083c633af78848681cd255658"
     },
     {
       "path": "src/deferred_intent.py",
@@ -223,7 +223,7 @@
       "functions": 14,
       "unchanged_functions": 14,
       "changed_functions": [],
-      "reviewed_sha256": "62529ed355a3800efc4d999112e6613cb0051996b537c6f0ee9f41737499041f"
+      "reviewed_sha256": "1a0f046f3b3db2daf971015b26f908a0e0d18963d801cbfa54b2cce18688e9ce"
     },
     {
       "path": "src/grok_modules.py",
@@ -232,7 +232,7 @@
       "functions": 35,
       "unchanged_functions": 35,
       "changed_functions": [],
-      "reviewed_sha256": "38f488830fe4f39585633bc64d448d2a2e91c5364d3514c6c6dd52ce9176004f"
+      "reviewed_sha256": "714123524f337afd00929e368d3e38c8972cbb8b569cfeddd72d61e27d04a922"
     },
     {
       "path": "src/image_utils.py",
@@ -240,7 +240,8 @@
       "published_sha256": "c68c5c1b5af497b7aa7f958b9fcf628258a2e2c7bec5c1f7842f919bd94f7bcd",
       "functions": 16,
       "unchanged_functions": 16,
-      "changed_functions": []
+      "changed_functions": [],
+      "reviewed_sha256": "9c9f11161630362eef247d47c2e2c2700dab7c8fffe4e9b17764b811f538080c"
     },
     {
       "path": "src/kb_apply.py",
@@ -265,7 +266,7 @@
       "functions": 6,
       "unchanged_functions": 6,
       "changed_functions": [],
-      "reviewed_sha256": "af9dcf61a3277b427679d3a0de9843ea6f1f43a7161ebf6e941c57839f007bb6"
+      "reviewed_sha256": "0bac9049935ff7b30f60efe2dcb8f67de84de68ec999160251aea13c1e5b6b62"
     },
     {
       "path": "src/llm_routing.py",
@@ -443,7 +444,7 @@
       "functions": 19,
       "unchanged_functions": 19,
       "changed_functions": [],
-      "reviewed_sha256": "bf1f7bd40d145197d97f2c65715510d64b5043c46d5b4ac164cd26a800989326"
+      "reviewed_sha256": "77079266958beac75ce994e61e9cb21a20bf9c90dc81cb0529a2b630422c796a"
     },
     {
       "path": "src/tenshi_config.py",
@@ -476,7 +477,7 @@
         "read_config_file",
         "_main_impl"
       ],
-      "reviewed_sha256": "b31a95cca81849dcc0524df7277360ebfb5f4de8e8272d05c9fb201aab953c58"
+      "reviewed_sha256": "6e5ad4f5874832290217faf256667fe11a447014cdb3ae968bbed87799493622"
     },
     {
       "path": "src/tenshi_skills.py",

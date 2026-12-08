@@ -42,6 +42,21 @@ class LlmDeadlineExceeded(TimeoutError):
     """
 
 
+def openai_message_content(role, content):
+    """Keep user media blocks intact while flattening legacy text blocks."""
+    if not isinstance(content, list):
+        return content
+    if role == "user" and any(
+        isinstance(block, dict) and block.get("type") in ("image_url", "input_audio", "video_url")
+        for block in content
+    ):
+        return content
+    return "".join(
+        block.get("text", "") for block in content
+        if isinstance(block, dict) and block.get("type") == "text"
+    )
+
+
 def call_with_deadline(
     fn: Callable[[], T],
     *,

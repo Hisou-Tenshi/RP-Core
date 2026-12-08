@@ -48,10 +48,28 @@ test('full ingress preserves voice and quotes only in private storage', async t 
   assert.equal((await worker.fetch(request(update), env, {})).status, 200);
   const saved = privatePayload(calls);
   assert.equal(saved.legacy_payload.file_type, 'voice');
+  assert.equal(saved.legacy_payload.file_mime_type, 'audio/ogg');
   assert.equal(saved.legacy_payload.reply_to.quote_text, 'synthetic-private-quote');
   const dispatched = JSON.parse(calls.find(call => call.url.endsWith('/dispatches')).options.body);
   assert.deepEqual(Object.keys(dispatched.client_payload).sort(), ['event_id','instance_id']);
   assert.ok(!JSON.stringify(dispatched).includes('synthetic-private-quote'));
+});
+
+test('captionless videos and video notes are queued with playable file types', async t => {
+  const calls = stub(t);
+  for (const [kind, attachment, expectedName] of [
+    ['video', {file_id: 'clip', file_name: 'clip.webm', mime_type: 'video/webm'}, 'clip.webm'],
+    ['video_note', {file_id: 'round'}, 'video-note.mp4'],
+  ]) {
+    calls.length = 0;
+    const response = await worker.fetch(request(message(1, {[kind]: attachment})), env, {});
+    assert.equal(response.status, 200);
+    const saved = privatePayload(calls).legacy_payload;
+    assert.equal(saved.file_id, attachment.file_id);
+    assert.equal(saved.file_type, kind);
+    assert.equal(saved.file_name, expectedName);
+    assert.equal(saved.file_mime_type, attachment.mime_type || 'video/mp4');
+  }
 });
 
 test('full ingress cannot dispatch before private persistence succeeds', async t => {
@@ -61,9 +79,10 @@ test('full ingress cannot dispatch before private persistence succeeds', async t
 });
 
 test('album batches preserve attachment list, ordering, caption, location and quote', () => {
-  const merged = buildBatchPayload([{chat_id:1,user_id:1,msg_id:2,date:20,file_id:'b',file_type:'photo',text:'second',reply_to:{quote_text:'quote'}}, {chat_id:1,user_id:1,msg_id:1,date:10,file_id:'a',file_type:'photo',text:'first',location:{latitude:1,longitude:2}}]);
+  const merged = buildBatchPayload([{chat_id:1,user_id:1,msg_id:2,date:20,file_id:'b',file_type:'document',file_mime_type:'audio/ogg',text:'second',reply_to:{quote_text:'quote'}}, {chat_id:1,user_id:1,msg_id:1,date:10,file_id:'a',file_type:'photo',text:'first',location:{latitude:1,longitude:2}}]);
   assert.equal(merged.text, 'first' + String.fromCharCode(10,10) + 'second');
   assert.deepEqual(merged.file_ids.map(file => file.file_id), ['a','b']);
+  assert.equal(merged.file_ids[1].file_mime_type, 'audio/ogg');
   assert.equal(merged.reply_to.quote_text, 'quote');
   assert.equal(merged.location.latitude,1);
 });

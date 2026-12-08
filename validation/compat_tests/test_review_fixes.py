@@ -100,7 +100,7 @@ class ReviewRegressions(unittest.TestCase):
 
     def test_completed_wave_results_survive_expired_budget(self):
         futures = []
-        values = ['', {'nsfw': False}, {'intent': 'memory'}]
+        values = [{'nsfw': False}, {'intent': 'memory'}]
         for value in values:
             future = Future()
             future.set_result(value)
@@ -111,10 +111,10 @@ class ReviewRegressions(unittest.TestCase):
              mock.patch.object(tr.time, 'monotonic', side_effect=lambda: next(clock, 100)), \
              mock.patch.object(tr.tenshi_config, 'REPLY_WAVE1_TIMEOUT_SEC', 0.1), \
              mock.patch.object(tr, '_degrade_future', side_effect=lambda n, f, d, t: f.result()):
-            result = tr._pre_reply_wave1([], 'synthetic', '')
+            result = tr._pre_reply_wave1('synthetic', '')
         self.assertEqual(result['speculative_intent'], {'intent': 'memory'})
         self.assertTrue(result['intent_attempted'])
-        self.assertIsNone(result['speculative_embedding'])
+        self.assertEqual(result['routing'], {'nsfw': False})
 
     def test_proxy_only_grok_enters_actual_available_tiers(self):
         tiers = [{'provider': 'grok', 'models': ['synthetic'], 'paths': [{'api_key': 'synthetic'}]}]

@@ -55,6 +55,9 @@ const runtime = {
         !message.document &&
         !message.voice &&
         !message.audio &&
+        !message.video &&
+        !message.video_note &&
+        !message.animation &&
         !message.sticker &&
         !message.location &&
         !message.venue) ||
@@ -67,6 +70,7 @@ const runtime = {
     let file_id = "";
     let file_type = "";
     let file_name = "";
+    let file_mime_type = "";
     let location = null;
 
     if (message.location) {
@@ -88,18 +92,36 @@ const runtime = {
       file_id = photo.file_id;
       file_type = "photo";
       file_name = "photo.jpg";
+    } else if (message.animation) {
+      file_id = message.animation.file_id;
+      file_type = "animation";
+      file_name = message.animation.file_name || "animation.mp4";
+      file_mime_type = message.animation.mime_type || "video/mp4";
     } else if (message.document) {
       file_id = message.document.file_id;
       file_type = "document";
       file_name = message.document.file_name || "document";
+      file_mime_type = message.document.mime_type || "";
     } else if (message.voice) {
       file_id = message.voice.file_id;
       file_type = "voice";
       file_name = "voice.ogg";
+      file_mime_type = message.voice.mime_type || "audio/ogg";
     } else if (message.audio) {
       file_id = message.audio.file_id;
       file_type = "audio";
       file_name = message.audio.file_name || "audio.mp3";
+      file_mime_type = message.audio.mime_type || "";
+    } else if (message.video) {
+      file_id = message.video.file_id;
+      file_type = "video";
+      file_name = message.video.file_name || "video.mp4";
+      file_mime_type = message.video.mime_type || "";
+    } else if (message.video_note) {
+      file_id = message.video_note.file_id;
+      file_type = "video_note";
+      file_name = "video-note.mp4";
+      file_mime_type = "video/mp4";
     } else if (message.sticker) {
        file_id = message.sticker.file_id;
        file_type = "sticker";
@@ -114,6 +136,7 @@ const runtime = {
         file_id: file_id,
         file_type: file_type,
         file_name: file_name,
+        ...(file_mime_type && {file_mime_type}),
         location: location,
         date: message.date,
         reply_to: extractReplyTo(message)
@@ -552,6 +575,7 @@ export function buildBatchPayload(messages) {
       file_id: fileId,
       file_type: spec.file_type || "file",
       file_name: spec.file_name || "file.bin",
+      ...(spec.file_mime_type && {file_mime_type: spec.file_mime_type}),
     });
   };
 
@@ -563,7 +587,7 @@ export function buildBatchPayload(messages) {
       for (const f of m.file_ids) addFile(f);
     }
     if (m.file_id) {
-      addFile({ file_id: m.file_id, file_type: m.file_type, file_name: m.file_name });
+      addFile(m);
     }
     if (m.location && typeof m.location === "object") location = m.location;
     if (m.reply_to && typeof m.reply_to === "object") replyTo = m.reply_to;
@@ -584,9 +608,7 @@ export function buildBatchPayload(messages) {
   if (texts.length > 0) payload.text = texts.join("\n\n");
 
   if (files.length === 1) {
-    payload.file_id = files[0].file_id;
-    payload.file_type = files[0].file_type;
-    payload.file_name = files[0].file_name;
+    Object.assign(payload, files[0]);
   } else if (files.length > 1) {
     payload.file_ids = files;
   }

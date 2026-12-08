@@ -18,6 +18,7 @@ from llm_compat import (
     call_with_deadline,
     chat_completion,
     normalize_tool_calls as _normalize_tool_calls,
+    openai_message_content,
 )
 from error_text import format_exception_inline
 
@@ -165,13 +166,7 @@ def _messages_to_openai_format(system_prompt, messages):
         out.append({"role": "system", "content": system_prompt})
     for msg in messages:
         role = msg["role"]
-        content = msg.get("content", "")
-        if isinstance(content, list):
-            text_content = ""
-            for block in content:
-                if isinstance(block, dict) and block.get("type") == "text":
-                    text_content += block.get("text", "")
-            content = text_content
+        content = openai_message_content(role, msg.get("content", ""))
         out.append({"role": role, "content": content})
     return out
 
@@ -183,13 +178,7 @@ def _messages_to_openai_format_with_tools(system_prompt, messages):
         out.append({"role": "system", "content": system_prompt})
     for msg in messages:
         role = msg.get("role")
-        content = msg.get("content", "")
-        if isinstance(content, list):
-            text_content = ""
-            for block in content:
-                if isinstance(block, dict) and block.get("type") == "text":
-                    text_content += block.get("text", "")
-            content = text_content
+        content = openai_message_content(role, msg.get("content", ""))
         if role == "tool":
             out.append(
                 {

@@ -282,6 +282,7 @@ def environment(root: Path, workspace: Path, *, shadow: bool, payload: dict | No
         "file_id": "MSG_FILE_ID",
         "file_type": "MSG_FILE_TYPE",
         "file_name": "MSG_FILE_NAME",
+        "file_mime_type": "MSG_FILE_MIME_TYPE",
         "date": "MSG_DATE",
         "weather": "CURRENT_WEATHER",
     }

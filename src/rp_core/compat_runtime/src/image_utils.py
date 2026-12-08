@@ -8,6 +8,7 @@ import hashlib
 import io
 import json
 import logging
+import mimetypes
 import os
 import time
 from typing import Any, Dict, List, Optional, Tuple
@@ -269,15 +270,17 @@ def consolidate_image_files(paths: List[str]) -> List[str]:
     """
     Prepare images for the main model: normalize, optional stitch when count exceeds threshold.
     """
-    prepared = prepare_image_paths(paths)
-    if not prepared:
-        return []
+    resolved = resolve_local_file_paths(paths)
+    images, attachments = [], []
+    for path in resolved:
+        (images if get_media_type(path).startswith("image/") else attachments).append(path)
+    prepared = prepare_image_paths(images)
     threshold = int(getattr(tenshi_config, "IMAGE_STITCH_THRESHOLD", 3) or 3)
     if len(prepared) >= threshold:
         stitched = stitch_images_vertical(prepared)
         if stitched:
-            return [stitched]
-    return prepared
+            return [stitched, *attachments]
+    return prepared + attachments
 
 
 def validate_image_readable(path: str) -> bool:
@@ -291,13 +294,73 @@ def validate_image_readable(path: str) -> bool:
         return False
 
 
+_MEDIA_TYPES_BY_EXTENSION = {
+    ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+    ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif",
+    ".heic": "image/heic", ".heif": "image/heic",
+    ".txt": "text/plain", ".md": "text/plain", ".log": "text/plain",
+    ".json": "application/json", ".yaml": "text/yaml", ".yml": "text/yaml",
+    ".py": "text/x-python", ".js": "text/javascript", ".mjs": "text/javascript",
+    ".cjs": "text/javascript", ".ts": "text/typescript", ".tsx": "text/typescript",
+    ".html": "text/html", ".htm": "text/html", ".css": "text/css", ".csv": "text/csv",
+    ".pdf": "application/pdf",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ".doc": "application/msword", ".xls": "application/vnd.ms-excel",
+    ".ppt": "application/vnd.ms-powerpoint",
+    ".mp3": "audio/mpeg", ".mpga": "audio/mpeg", ".m4a": "audio/mp4",
+    ".aac": "audio/aac", ".wav": "audio/wav", ".flac": "audio/flac", ".weba": "audio/webm",
+    ".ogg": "audio/ogg", ".oga": "audio/ogg", ".opus": "audio/ogg",
+    ".mp4": "video/mp4", ".mkv": "video/x-matroska", ".mov": "video/quicktime",
+    ".webm": "video/webm", ".avi": "video/x-msvideo",
+}
+
+
+def get_media_type(file_path, *, sniff=True):
+    header = b""
+    if sniff:
+        try:
+            with open(file_path, "rb") as file:
+                header = file.read(64)
+        except OSError:
+            pass
+
+    if header.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if header.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if header.startswith(b"GIF8"):
+        return "image/gif"
+    if header.startswith(b"RIFF") and header[8:12] == b"WEBP":
+        return "image/webp"
+    if header[4:8] == b"ftyp" and header[8:12] in (
+        b"heic", b"heix", b"hevc", b"hevx", b"mif1", b"msf1",
+    ):
+        return "image/heic"
+    if header.startswith(b"OggS") and (b"OpusHead" in header or b"vorbis" in header):
+        return "audio/ogg"
+    if header.startswith(b"RIFF") and header[8:12] == b"WAVE":
+        return "audio/wav"
+    if header.startswith(b"fLaC"):
+        return "audio/flac"
+
+    extension = os.path.splitext(file_path)[1].lower()
+    if extension in _MEDIA_TYPES_BY_EXTENSION:
+        return _MEDIA_TYPES_BY_EXTENSION[extension]
+    guessed, _ = mimetypes.guess_type(file_path)
+    if guessed and guessed.startswith(("audio/", "video/")):
+        return guessed
+    return "application/octet-stream"
+
+
+def local_file_references(msg: dict) -> list[str]:
+    raw = msg.get("local_files") if isinstance(msg, dict) else None
+    return [str(path) for path in raw if path] if isinstance(raw, list) else []
+
+
 def collect_files_from_message(msg: dict) -> List[str]:
-    if not isinstance(msg, dict):
-        return []
-    raw = msg.get("local_files") or []
-    if not isinstance(raw, list):
-        return []
-    return resolve_local_file_paths([str(x) for x in raw if x])
+    return resolve_local_file_paths(local_file_references(msg))
 
 
 def build_image_analysis_note(

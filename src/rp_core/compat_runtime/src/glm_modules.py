@@ -41,7 +41,7 @@ import threading
 
 import tenshi_config
 from error_text import format_exception_inline
-from llm_compat import chat_completion, normalize_tool_calls as _normalize_tool_calls
+from llm_compat import chat_completion, normalize_tool_calls as _normalize_tool_calls, openai_message_content
 from tenshi_utils import append_llm_trace, setup_logger
 
 logger = setup_logger("TenshiGlmModules", tenshi_config.DEBUG_LOG_PATH)
@@ -156,14 +156,7 @@ def _to_glm_messages(system_prompt, messages):
         if not isinstance(msg, dict):
             continue
         role = msg.get("role")
-        content = msg.get("content", "")
-        if isinstance(content, list):
-
-            text_content = ""
-            for block in content:
-                if isinstance(block, dict) and block.get("type") == "text":
-                    text_content += block.get("text", "")
-            content = text_content
+        content = openai_message_content(role, msg.get("content", ""))
         if role == "tool":
             out.append(
                 {

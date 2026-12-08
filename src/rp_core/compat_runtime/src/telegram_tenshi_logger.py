@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 import logging
+import mimetypes
 import os
 import json
 from re import match
@@ -30,6 +31,7 @@ from tenshi_utils import (
 import tenshi_config
 import user_location
 from error_text import format_exception_inline
+from image_utils import get_media_type, local_file_references, resolve_local_file_path
 from message_split import newlines_to_br, split_reply
 import stickers
 
@@ -272,6 +274,30 @@ async def _match_known_sticker(bot, file_id):
     except Exception as e:
         logger.warning(f"贴纸比对失败，按普通图片处理：{format_exception_inline(e)}")
         return None
+
+
+def _media_download_name(name: str, telegram_type: str, declared_type: str) -> str:
+    """Keep enough type information in the private file name for reply retries."""
+    declared_type = declared_type.partition(";")[0].strip().lower()
+    named_type = get_media_type(name, sniff=False)
+    default_type = {
+        "voice": "audio/ogg", "audio": "audio/mpeg",
+        "video": "video/mp4", "video_note": "video/mp4", "animation": "video/mp4",
+    }.get(telegram_type, "")
+    av_prefixes = ("audio/", "video/")
+    if not declared_type.startswith(av_prefixes):
+        declared_type = named_type if named_type.startswith(av_prefixes) else default_type
+    if not declared_type or declared_type == named_type:
+        return name
+    extension = {
+        "audio/ogg": ".ogg", "audio/opus": ".opus", "audio/mpeg": ".mp3",
+        "audio/mp4": ".m4a", "audio/webm": ".weba",
+        "audio/x-wav": ".wav", "video/quicktime": ".mov",
+        "video/x-matroska": ".mkv", "video/x-msvideo": ".avi",
+    }.get(declared_type) or mimetypes.guess_extension(declared_type)
+    if not extension:
+        extension = ".mp3" if declared_type.startswith("audio/") else ".mp4"
+    return name + extension
 
 
 async def download_file(bot, file_id, file_name_hint="file", retries=2):
@@ -600,16 +626,23 @@ async def process_single_message(text, chat_id, user_id, msg_id, file_id=None, f
             logger.warning(f"MSG_FILE_IDS 解析失败，回退单文件: {format_exception_inline(e)}")
     if file_id and not file_specs:
         file_specs.append(
-            {"file_id": file_id, "file_type": file_type or "file", "file_name": file_name or "file.bin"}
+            {
+                "file_id": file_id, "file_type": file_type or "file", "file_name": file_name or "file.bin",
+                "file_mime_type": os.environ.get("MSG_FILE_MIME_TYPE", ""),
+            }
         )
 
     sticker_marks = []
+    has_av = False
     for spec in file_specs:
         fid = (spec or {}).get("file_id")
         if not fid:
             continue
         ftype = (spec or {}).get("file_type") or "file"
         fname = (spec or {}).get("file_name") or f"{ftype}.bin"
+        fname = _media_download_name(fname, ftype, (spec or {}).get("file_mime_type") or "")
+        is_av = get_media_type(fname, sniff=False).startswith(("audio/", "video/"))
+        has_av |= is_av
         if ftype == "sticker":
 
             known = await _match_known_sticker(bot, fid)
@@ -622,7 +655,9 @@ async def process_single_message(text, chat_id, user_id, msg_id, file_id=None, f
         if path:
             local_files.append(path)
         else:
-            logger.error(f"附件下载失败，本轮可能无法识图: file_id={fid}")
+            logger.error(f"附件下载失败: file_id={fid}")
+            if is_av:
+                return "retryable_failure"
 
     if sticker_marks:
         text = "<br>".join([t for t in [(text or "").strip()] if t] + sticker_marks)
@@ -723,6 +758,10 @@ async def process_single_message(text, chat_id, user_id, msg_id, file_id=None, f
                     message_entry["reply_to"] = reply_to
 
                 target_conversation['chat_history'].insert(0, prune_empty_fields(message_entry))
+            elif existing is not None and has_av:
+                saved_paths = local_file_references(existing)
+                if not saved_paths or any(not resolve_local_file_path(path) for path in saved_paths):
+                    existing["local_files"] = local_files
 
 
             current_logs, _ = ensure_tenshi_log_newest_first(current_logs)
