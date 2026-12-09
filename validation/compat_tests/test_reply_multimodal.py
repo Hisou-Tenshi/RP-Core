@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from PIL import Image
+from telegram.error import BadRequest
 
 import grok_modules
 import telegram_tenshi_logger as ingress
@@ -73,7 +74,8 @@ def run_turn(monkeypatch, tmp_path):
     monkeypatch.setattr(reply.genai, "Client", Mock())
     monkeypatch.setattr(grok_modules, "_build_openai_client", Mock())
 
-    def run(*, media=("image",), gemini_fails=False, gemini_compat=False, gpt_first=False):
+    def run(*, media=("image",), gemini_fails=False, gemini_compat=False, gpt_first=False,
+            attachment_notes=None):
         if gpt_first:
             groups.return_value = [("gpt", [GPT]), ("gemini", [GEMINI])]
         if gemini_compat:
@@ -81,9 +83,12 @@ def run_turn(monkeypatch, tmp_path):
             monkeypatch.setattr(reply, "build_gemini_paths", lambda *_: [compat_path])
         available = {"image": photo, "audio": audio, "video": video}
         attachments = [available[kind] for kind in media]
+        entry = {"msg_id": "42", "time": 1794614400, "local_files": [str(p) for p in attachments]}
+        if attachment_notes:
+            entry["attachment_notes"] = attachment_notes
         log.write_text(json.dumps([{
             "user_id": 1, "conversation_id": "1",
-            "chat_history": [{"msg_id": "42", "time": 1794614400, "local_files": [str(p) for p in attachments]}],
+            "chat_history": [entry],
         }]))
         native_requests, compat_requests = [], []
 
@@ -137,6 +142,11 @@ def test_image_failover_retains_the_image_at_openai_request_boundary(run_turn):
     assert turn.entry["delivery_status"] == "sent"
     turn.describe.assert_not_called()
     turn.cached_note.assert_not_called()
+
+
+def test_undelivered_attachment_notes_reach_the_current_user_turn(run_turn):
+    turn = run_turn(attachment_notes=["他发来的视频超过 20MB，本轮没有收到。"])
+    assert "〔附件提示〕他发来的视频超过 20MB，本轮没有收到。" in turn.native[0][2]
 
 
 def test_non_gemini_primary_keeps_existing_image_description(run_turn):
@@ -193,7 +203,16 @@ def test_ingress_preserves_media_type_for_download_and_retry(name, field, mime, 
     assert ingress._media_download_name(name, field, mime).endswith(suffix)
 
 
-def test_failed_video_download_does_not_start_a_text_only_reply(monkeypatch):
+def test_download_file_does_not_retry_permanent_telegram_error(monkeypatch, tmp_path):
+    monkeypatch.setattr(ingress, "DOWNLOAD_DIR", str(tmp_path))
+    bot = Mock()
+    bot.get_file = AsyncMock(side_effect=BadRequest("File is too big"))
+    with pytest.raises(ingress.PermanentDownloadError):
+        asyncio.run(ingress.download_file(bot, "synthetic", "clip.mp4"))
+    assert bot.get_file.await_count == 1
+
+
+def test_transient_video_download_failure_stays_retryable(monkeypatch):
     monkeypatch.setattr(ingress, "Bot", Mock())
     monkeypatch.setattr(ingress.tenshi_config, "ADMIN_ID", 1)
     monkeypatch.setattr(ingress, "download_file", AsyncMock(return_value=None))
@@ -203,3 +222,57 @@ def test_failed_video_download_does_not_start_a_text_only_reply(monkeypatch):
         "caption", 1, 1, 42, file_id="synthetic", file_type="video_note"
     )) == "retryable_failure"
     start_reply.assert_not_called()
+
+
+def test_permanent_video_download_failure_degrades_to_text_turn(monkeypatch, tmp_path):
+    log = tmp_path / "log.json"
+    monkeypatch.setattr(ingress, "LOG_FILE", str(log))
+    monkeypatch.setattr(ingress, "LOCK_FILE", str(tmp_path / "runtime.lock"))
+    monkeypatch.setenv("RP_RESULT_PATH", str(tmp_path / "result.json"))
+    monkeypatch.setattr(ingress, "Bot", Mock())
+    monkeypatch.setattr(ingress.tenshi_config, "ADMIN_ID", 1)
+    monkeypatch.setattr(
+        ingress,
+        "download_file",
+        AsyncMock(side_effect=ingress.PermanentDownloadError("File is too big")),
+    )
+
+    async def no_typing(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(ingress, "_typing_indicator_loop", no_typing)
+
+    class FakeStream:
+        async def readline(self):
+            return b""
+
+    class FakeProcess:
+        returncode = 0
+        stdout = FakeStream()
+        stderr = FakeStream()
+
+        async def wait(self):
+            return 0
+
+    reply_started = False
+
+    async def start_reply(*_args, **_kwargs):
+        nonlocal reply_started
+        reply_started = True
+        data = json.loads(log.read_text())
+        entry = data[0]["chat_history"][0]
+        entry["bot_answer"] = "视频太大啦，这边没收到。"
+        entry["delivery_status"] = "no_send"
+        log.write_text(json.dumps(data))
+        return FakeProcess()
+
+    monkeypatch.setattr(ingress.asyncio, "create_subprocess_exec", start_reply)
+
+    assert asyncio.run(ingress.process_single_message(
+        "caption", 1, 1, 42, file_id="synthetic", file_type="video", file_name="clip.mp4"
+    )) == "no_send"
+    assert reply_started
+
+    entry = json.loads(log.read_text())[0]["chat_history"][0]
+    assert entry["user_query"] == "caption"
+    assert "20MB" in entry["attachment_notes"][0]

@@ -13,6 +13,7 @@ import argparse
 from typing import Optional, Tuple
 from datetime import datetime, timedelta, timezone
 from telegram import Bot, constants
+from telegram.error import BadRequest
 from tenshi_utils import (
     FileLock,
     setup_logger,
@@ -300,6 +301,19 @@ def _media_download_name(name: str, telegram_type: str, declared_type: str) -> s
     return name + extension
 
 
+class PermanentDownloadError(RuntimeError):
+    """Telegram 明确拒绝且重试也无法恢复的文件错误。
+
+    典型场景：云端 Bot API 的 getFile 有 20MB 上限，超过时直接返回
+    ``BadRequest: File is too big``；再试多少次都一样，必须降级而不是一直重试。
+    """
+
+
+def _is_permanent_download_error(error: BaseException) -> bool:
+    """区分「再试也没用」的 4xx 与可能自愈的网络错误。"""
+    return isinstance(error, BadRequest)
+
+
 async def download_file(bot, file_id, file_name_hint="file", retries=2):
     '''从 Telegram 下载文件到本地 downloads/。失败时会重试，并校验文件非空。'''
     last_err = None
@@ -324,6 +338,11 @@ async def download_file(bot, file_id, file_name_hint="file", retries=2):
             logger.warning(f"下载结果为空，重试 {attempt + 1}/{retries}: {save_path}")
         except Exception as e:
             last_err = e
+            if _is_permanent_download_error(e):
+                logger.error(
+                    f"文件下载永久失败 file_id={file_id}: {format_exception_inline(e)}"
+                )
+                raise PermanentDownloadError(str(e)) from e
             logger.warning(f"文件下载失败（尝试 {attempt + 1}/{retries}）: {format_exception_inline(e)}")
             await asyncio.sleep(0.8 * (attempt + 1))
     logger.error(f"文件下载最终失败 file_id={file_id}: {last_err}")
@@ -634,6 +653,7 @@ async def process_single_message(text, chat_id, user_id, msg_id, file_id=None, f
 
     sticker_marks = []
     has_av = False
+    undelivered_av = []
     for spec in file_specs:
         fid = (spec or {}).get("file_id")
         if not fid:
@@ -651,13 +671,30 @@ async def process_single_message(text, chat_id, user_id, msg_id, file_id=None, f
                 logger.info(f"认出他发来的贴纸：{known.get('name')}")
                 continue
         logger.info(f"正在下载文件：{fid}（{ftype}）")
-        path = await download_file(bot, fid, fname)
+        try:
+            path = await download_file(bot, fid, fname)
+        except PermanentDownloadError as e:
+            # 重试注定失败（例如超过 Bot API 20MB 上限）。音视频不能因此让整条
+            # 消息一直卡在 retryable_failure：降级为纯文字轮，并把情况如实告诉模型。
+            logger.error(f"附件永久无法下载: file_id={fid}: {format_exception_inline(e)}")
+            if is_av:
+                undelivered_av.append(fname)
+            continue
         if path:
             local_files.append(path)
         else:
             logger.error(f"附件下载失败: file_id={fid}")
             if is_av:
                 return "retryable_failure"
+
+    attachment_notes = [
+        f"他发来一段音视频「{name}」，但 Telegram 服务端没有把文件交给机器人"
+        "（超过 Bot API 20MB 下载上限时就会这样），本轮收不到文件内容；"
+        "请如实说明没收到/看不了，不要假装看过或听过。"
+        for name in undelivered_av
+    ]
+    if attachment_notes and not (text or "").strip():
+        text = "（他发来一段音视频，但文件太大，本轮没能收到。）"
 
     if sticker_marks:
         text = "<br>".join([t for t in [(text or "").strip()] if t] + sticker_marks)
@@ -753,6 +790,8 @@ async def process_single_message(text, chat_id, user_id, msg_id, file_id=None, f
                     "user_query": newlines_to_br(text) if (text or "").strip() else text,
                     "local_files": local_files,
                 }
+                if attachment_notes:
+                    message_entry["attachment_notes"] = attachment_notes
 
                 if isinstance(reply_to, dict) and reply_to:
                     message_entry["reply_to"] = reply_to
@@ -762,6 +801,8 @@ async def process_single_message(text, chat_id, user_id, msg_id, file_id=None, f
                 saved_paths = local_file_references(existing)
                 if not saved_paths or any(not resolve_local_file_path(path) for path in saved_paths):
                     existing["local_files"] = local_files
+                if attachment_notes:
+                    existing["attachment_notes"] = attachment_notes
 
 
             current_logs, _ = ensure_tenshi_log_newest_first(current_logs)

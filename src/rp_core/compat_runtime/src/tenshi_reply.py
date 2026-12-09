@@ -7089,6 +7089,10 @@ def _main_impl(*, force_gemini_flash: bool = False):
         q = stickers.annotate_user_markers(render_user_text_with_quote(msg, newlines_to_br(msg.get('user_query', ''))))
         if q:
             current_content_text += q + "\n"
+        for note in msg.get("attachment_notes") or []:
+            note = str(note or "").strip()
+            if note:
+                current_content_text += f"〔附件提示〕{note}\n"
 
     current_files = consolidate_image_files([path for path in resolved_files.values() if path])
     current_images = [path for path in current_files if get_media_type(path).startswith("image/")]
