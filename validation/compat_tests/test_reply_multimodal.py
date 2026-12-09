@@ -157,12 +157,14 @@ def test_non_gemini_primary_keeps_existing_image_description(run_turn):
     assert turn.entry["bot_thinking"]["image_analysis"] == "synthetic image description"
 
 
-def test_audio_and_video_are_native_in_both_gemini_stages_and_skip_preanalysis(run_turn):
+def test_audio_and_video_are_native_in_the_inner_stage_and_text_only_for_typing(run_turn):
     turn = run_turn(media=("image", "audio", "video"))
     blobs = [(kind, path.read_bytes()) for kind, path in zip(
         ("image/png", "audio/ogg", "video/mp4"), turn.attachments, strict=True
     )]
-    assert [request[1] for request in turn.native] == [blobs, blobs, []]
+    # Inner sees everything; typing only needs the image, since the inner note
+    # already carries what the audio/video contained.
+    assert [request[1] for request in turn.native] == [blobs, [blobs[0]], []]
     assert "安全后审查" in turn.native[-1][2]
     assert turn.entry["delivery_status"] == "sent"
     assert not turn.compat
@@ -174,14 +176,16 @@ def test_gemini_compatible_gateway_receives_native_media_blocks(run_turn):
     turn = run_turn(media=("image", "audio", "video"), gemini_compat=True)
     assert not turn.native
     assert [model for model, _ in turn.compat] == [GEMINI, GEMINI, GEMINI]
-    for _, content in turn.compat[:2]:
-        assert [block["type"] for block in content] == ["text", "image_url", "input_audio", "video_url"]
-        audio = content[2]["input_audio"]
-        assert audio["format"] == "ogg"
-        assert base64.b64decode(audio["data"]) == turn.attachments[1].read_bytes()
-        video = content[3]["video_url"]["url"]
-        assert video.startswith("data:video/mp4;base64,")
-        assert base64.b64decode(video.split(",", 1)[1]) == turn.attachments[2].read_bytes()
+    _, inner = turn.compat[0]
+    assert [block["type"] for block in inner] == ["text", "image_url", "input_audio", "video_url"]
+    audio = inner[2]["input_audio"]
+    assert audio["format"] == "ogg"
+    assert base64.b64decode(audio["data"]) == turn.attachments[1].read_bytes()
+    video = inner[3]["video_url"]["url"]
+    assert video.startswith("data:video/mp4;base64,")
+    assert base64.b64decode(video.split(",", 1)[1]) == turn.attachments[2].read_bytes()
+    _, typing = turn.compat[1]
+    assert [block["type"] for block in typing] == ["text", "image_url"]
     assert turn.entry["delivery_status"] == "sent"
 
 
@@ -198,7 +202,7 @@ def test_audio_video_prefers_a_native_gemini_path_over_an_openai_compatible_one(
     )
     mimes = [[mime for mime, _ in blobs] for _, blobs, _ in turn.native]
     assert "video/mp4" in mimes[0]
-    assert "video/mp4" in mimes[1]
+    assert all("video/mp4" not in blobs for blobs in mimes[1:])
     assert turn.entry["delivery_status"] == "sent"
 
 

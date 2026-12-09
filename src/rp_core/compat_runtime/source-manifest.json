@@ -477,7 +477,7 @@
         "read_config_file",
         "_main_impl"
       ],
-      "reviewed_sha256": "ae0072262a461346dae3792a3ed981652913ad049521ad2a8a8cf66bba6485b7"
+      "reviewed_sha256": "4b1789fd608f6a62a83608eed881b9884817a5c5883d905275ded36360c7e125"
     },
     {
       "path": "src/tenshi_skills.py",

@@ -7821,7 +7821,7 @@ def _main_impl(*, force_gemini_flash: bool = False):
             ),
             abort_on_reject=True,
             force_configured_model=force_gemini_flash,
-            media_files=current_images + av_files,
+            media_files=current_images,
             native_media=native_media,
             gemini_only=gemini_only,
         )
