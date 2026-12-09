@@ -4334,6 +4334,25 @@ def _openai_media_messages(messages):
     return out
 
 
+def _payload_has_native_av(messages) -> bool:
+    """Whether this request carries audio/video that must go through the native SDK.
+
+    OpenAI-compatible Gemini gateways accept text/images, but a ``video_url`` block
+    is either rejected or silently dropped (2026-12-09: a 7.2 MB 1 FPS video was
+    downloaded, sent via Dragon, and the model answered as if no file existed).
+    """
+    for message in messages or []:
+        if not isinstance(message, dict) or not message.get("native_media"):
+            continue
+        for file_path in message.get("files") or []:
+            try:
+                if get_media_type(file_path).startswith(("audio/", "video/")):
+                    return True
+            except Exception:
+                continue
+    return False
+
+
 def call_gemini(
     model_name,
     system_prompt,
@@ -5067,6 +5086,14 @@ def _is_openrouter_path(path: dict) -> bool:
     return bool(path.get("openrouter")) or str(path.get("name") or "") == "OpenRouter"
 
 
+def _gemini_native_media_paths(paths: list[dict]) -> list[dict]:
+    """Gemini 原生音视频只能走 SDK 通路；OpenAI 兼容通路会静默丢掉附件。"""
+    return [
+        path for path in paths
+        if not (_is_openrouter_path(path) or path.get("protocol") == "openai")
+    ]
+
+
 def _openrouter_model_id(model_id: str, path: dict) -> str:
     """OpenAI 兼容通路上实际要发的模型名：优先集中映射的 slug，其次 vendor_prefix+原生 id。
 
@@ -5486,6 +5513,22 @@ def _run_path_first_provider(
         provider_name, apply_provider_route_policy(provider_name, paths)
     )
 
+    if provider_name == "gemini" and _payload_has_native_av(messages_payload):
+        native_paths = _gemini_native_media_paths(paths)
+        if native_paths:
+            if len(native_paths) != len(paths):
+                logger.info(
+                    "Audio/video turn: skipping %d OpenAI-compatible Gemini path(s) "
+                    "that would drop the attachment.",
+                    len(paths) - len(native_paths),
+                )
+            paths = native_paths
+        else:
+            logger.warning(
+                "Audio/video turn: no native Gemini path configured; "
+                "OpenAI-compatible paths cannot carry audio/video."
+            )
+
     if provider_name != "grok" and not paths:
         raise RuntimeError(f"No API paths configured for {provider_name}")
 
@@ -5659,6 +5702,15 @@ def _plain_text_call(
         paths = provider_health.filter_paths(
             "gemini", build_gemini_paths(GEMINI_API_KEY, tenshi_config.GEMINI_PROXIES), model=model_id
         )
+        if _payload_has_native_av(messages):
+            native_paths = _gemini_native_media_paths(paths)
+            if native_paths:
+                paths = native_paths
+            else:
+                logger.warning(
+                    "Audio/video turn: no native Gemini typing path; "
+                    "OpenAI-compatible paths cannot carry audio/video."
+                )
     elif provider == "deepseek":
         paths = provider_health.filter_paths(
             "deepseek",

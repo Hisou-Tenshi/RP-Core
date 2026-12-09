@@ -75,12 +75,14 @@ def run_turn(monkeypatch, tmp_path):
     monkeypatch.setattr(grok_modules, "_build_openai_client", Mock())
 
     def run(*, media=("image",), gemini_fails=False, gemini_compat=False, gpt_first=False,
-            attachment_notes=None):
+            attachment_notes=None, gemini_paths=None):
         if gpt_first:
             groups.return_value = [("gpt", [GPT]), ("gemini", [GEMINI])]
         if gemini_compat:
             compat_path = {**PATH, "protocol": "openai", "native_model_ids": True}
             monkeypatch.setattr(reply, "build_gemini_paths", lambda *_: [compat_path])
+        if gemini_paths is not None:
+            monkeypatch.setattr(reply, "build_gemini_paths", lambda *_: list(gemini_paths))
         available = {"image": photo, "audio": audio, "video": video}
         attachments = [available[kind] for kind in media]
         entry = {"msg_id": "42", "time": 1794614400, "local_files": [str(p) for p in attachments]}
@@ -180,6 +182,23 @@ def test_gemini_compatible_gateway_receives_native_media_blocks(run_turn):
         video = content[3]["video_url"]["url"]
         assert video.startswith("data:video/mp4;base64,")
         assert base64.b64decode(video.split(",", 1)[1]) == turn.attachments[2].read_bytes()
+    assert turn.entry["delivery_status"] == "sent"
+
+
+def test_audio_video_prefers_a_native_gemini_path_over_an_openai_compatible_one(run_turn):
+    native = {**PATH, "name": "Native"}
+    compat = {**PATH, "name": "Compat", "protocol": "openai", "native_model_ids": True}
+    turn = run_turn(media=("video",), gemini_paths=[compat, native])
+
+    assert turn.native
+    assert not any(
+        block.get("type") == "video_url"
+        for _, content in turn.compat if isinstance(content, list)
+        for block in content
+    )
+    mimes = [[mime for mime, _ in blobs] for _, blobs, _ in turn.native]
+    assert "video/mp4" in mimes[0]
+    assert "video/mp4" in mimes[1]
     assert turn.entry["delivery_status"] == "sent"
 
 
