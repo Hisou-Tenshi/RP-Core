@@ -332,7 +332,7 @@ def call_gpt(model_name, system_prompt, messages, llm_path=None, reasoning_effor
     """通过 OpenAI 官方/兼容层调用 GPT（对话分级 / NSFW 前置路由等 JSON 任务）。
 
     使用 GPT_REASONING_EFFORT（默认 xhigh，GPT-5.2+ 支持）。
-    注意：GPT-Flash(gpt-6-luna) 仅支持默认 temperature=1，传其他值会 400（unsupported_value）。
+    注意：部分 GPT 型号（如 gpt-6-luna）仅支持默认 temperature=1，传其他值会 400（unsupported_value）；本函数不传 temperature。
     NSFW/对话分级走这里（不带 tools）：一旦上游因 reasoning_effort 报错，
     `_chat_completions_create` 会**去掉该参数**重试一次——与主回复同一条规则：
     遇到冲突就不带思考强度，不换端点、不换模型。
@@ -396,7 +396,7 @@ def _mentions_reasoning_effort(exc: BaseException) -> bool:
 def _gpt_tool_reasoning_effort() -> str | None:
     """带 tools 调用时的思考强度；返回 None 表示**不带**该参数（默认）。
 
-    GPT-5.4 曾拒绝「tools + reasoning_effort」，gpt-6-luna 沿用同一保守规则：默认不传；
+    GPT-5.4 曾拒绝「tools + reasoning_effort」，gpt-6 系列沿用同一保守规则：默认不传；
     只有在明确知道该模型/代理支持这个组合时，才用 env 显式打开。
     """
     raw = getattr(tenshi_config, "GPT_TOOL_REASONING_EFFORT", None)
@@ -920,7 +920,7 @@ def _pre_routing_min_attempt() -> float:
 
 def run_pre_dialog_routing(query: str, history_context: str = "") -> dict:
     """
-    前置分流 + 对话分级：GPT-Flash(gpt-6-luna, xhigh) → Gemini Lite → Grok → MagmaRouter → OpenRouter → DeepSeek 逐级容灾。
+    前置分流 + 对话分级：GPT-6.2 Sol(gpt-6.2-sol, xhigh) → Gemini Lite → Grok → MagmaRouter → OpenRouter → DeepSeek 逐级容灾。
     返回：
       {
         "nsfw": bool,

@@ -348,8 +348,8 @@
       "tier": "pro",
       "generation": 6.2,
       "slug": "openai/gpt-6.2-sol",
-      "note": "仅注册，暂不安排调用",
-      "in_chain": false,
+      "note": "GPT-6.2 Sol(前置路由首选)",
+      "in_chain": true,
       "vision": false,
       "order": null
     },
@@ -498,8 +498,8 @@
     "gemini": {
       "order": [
         "dragon",
-        "totokens",
         "codeyu",
+        "totokens",
         "coderplan",
         "official",
         "openrouter"
@@ -510,10 +510,10 @@
     },
     "gpt": {
       "order": [
+        "dragon",
         "totokens",
         "codeyu",
         "77",
-        "dragon",
         "coderplan",
         "openrouter",
         "official"

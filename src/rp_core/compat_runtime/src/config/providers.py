@@ -644,7 +644,7 @@ PROVIDER_PATH_POLICIES: dict[str, ProviderPathPolicy] = {
         "Official",
         "google/",
         True,
-        "Dragon → To-Tokens → Codeyu → CoderPlan → 官方 → OpenRouter",
+        "Dragon → Codeyu → To-Tokens → CoderPlan → 官方 → OpenRouter",
     ),
     "grok": ProviderPathPolicy(
         "grok",
@@ -660,7 +660,7 @@ PROVIDER_PATH_POLICIES: dict[str, ProviderPathPolicy] = {
         "OpenAI",
         "openai/",
         True,
-        "To-Tokens → Codeyu → 77 → Dragon → CoderPlan → OpenRouter → 官方",
+        "Dragon → To-Tokens → Codeyu → 77 → CoderPlan → OpenRouter → 官方",
     ),
     "deepseek": ProviderPathPolicy(
         "deepseek",

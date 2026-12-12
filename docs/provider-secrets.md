@@ -4,8 +4,9 @@ Route IDs and labels use upstream site names: `77` (77), `totokens` (To-Tokens),
 `dragon` (Dragon), `codeyu` (Codeyu), `coderplan` (CoderPlan), `fireworks_pro`
 (Fireworks DeepSeek Pro), and `official`. Claude's Codeyu routes retain separate
 `base`, `prime`, and `max` tiers. Current first routes are 77 for Claude, Dragon
-for Gemini and Grok, To-Tokens for GPT, DeepSeek official for DeepSeek, and the
-official endpoints for GLM and Kimi. Renaming does not change request protocols.
+for Gemini, Grok and GPT, DeepSeek official for DeepSeek, and the official
+endpoints for GLM and Kimi (Gemini's second route is Codeyu). Renaming does not
+change request protocols.
 
 The console uses **checked = enabled**. Unchecking disables a route; checking it
 again enables it. The persisted `path_policies.disabled` array keeps its existing

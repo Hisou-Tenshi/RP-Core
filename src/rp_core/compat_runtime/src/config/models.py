@@ -411,7 +411,8 @@ def _demote_leading_lite(models: list[str]) -> list[str]:
 
     口径（2026-10 用户调整，2026-11 补充）：**容灾组第一轮不出现 Lite**。
     第一轮 = 各厂各出一个非 Lite 模型；某厂只有 Lite 时该厂第一轮不占位，
-    不为凑满第一轮把 Lite 硬塞进去（GPT 只有 gpt-6-luna 一个候选）。
+    不为凑满第一轮把 Lite 硬塞进去（GPT 现由 gpt-6.2-sol 这类非 Lite 占位，
+    仅剩 gpt-6-luna 一个 Lite 候选的厂商该轮直接跳过）。
     做法：若某厂剔除档位链首后**第 1 名恰好是 Lite**（典型：Claude 的两个更好的
     模型被档位链首去重剃掉，剩下 haiku-5-5），就找该厂序列里**下一个非 Lite 替补**
     换位，让它替 Lite 出第一轮；Lite 从第二轮开始出现。
@@ -439,9 +440,9 @@ def disaster_recovery_models(
       1. 各厂内部:代际最新 → 同代际 Pro → Flash → Lite;
       2. 各厂之间按 FALLBACK_PROVIDER_ORDER 依次取第 1 名组成第一轮,
          再取第 2 名……以此类推;
-      3. **第一轮不出现 Lite**:某厂第一轮候选若只有 Lite(GPT 只有
-         gpt-6-luna),该厂第一轮不占位,模型顺延到第二轮它在厂商轮转里的
-         位置,不为了凑满第一轮把 Lite 硬塞进去(2026-11 用户口径);
+      3. **第一轮不出现 Lite**:某厂第一轮候选若只有 Lite(只剩
+         gpt-6-luna 一类 Lite 时),该厂第一轮不占位,模型顺延到第二轮它在厂商轮转里的
+         位置,不为了凑满第一轮把 Lite 硬塞进去(2026-11 用户口径;GPT 现由 gpt-6.2-sol 占位);
       4. 已经作为某个档位链首的模型(tier_head_models)从容灾组剔除,
          避免 low 档兜底时先撞上最贵的顶配模型;
       5. 未出现在 provider_order 里的厂商不参与。

@@ -456,7 +456,7 @@ def build_gemini_paths(
     gemini_api_key: str | None,
     proxy_configs: Iterable[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Gemini 通路:To-Tokens → Codeyu → CoderPlan → OpenRouter → 官方。"""
+    """Gemini 通路:Dragon → Codeyu → To-Tokens → CoderPlan → 官方(OpenRouter 已禁用)。"""
     import tenshi_config
 
     return build_provider_paths(
