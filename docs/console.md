@@ -133,13 +133,15 @@ same new-first order. Missing new keys omit those routes and retain old fallback
 These are ordinary public nonsecret model settings, editable through the console;
 the four independent credentials belong only in RP-Core Actions secrets.
 
-`.github/workflows/provider-health.yml` runs every two hours, on model configuration
-changes and on manual dispatch. It resolves registered instances, enters each same
-GitHub Environment used by `instance.yml`, and probes using that environment's
-RP-Core secrets. It checks out the public RP-Core code and only the bounded call
-counters file from the verified private data repository. It uses a synthetic probe
-card and uses non-generating checks. The probe checks DNS, TCP and TLS,
-then uses the model list, model details and input token counting where supported.
+`.github/workflows/provider-health.yml` runs every three hours from a Cloudflare
+Cron Trigger (a `repository_dispatch` with event type `rp_provider_health`), on
+model configuration changes and on manual dispatch. It resolves registered
+instances, enters each same GitHub Environment used by `instance.yml`, and probes
+using that environment's RP-Core secrets. It checks out the public RP-Core code
+and only the bounded call counters file from the verified private data repository.
+It uses a synthetic probe card and uses non-generating checks. The probe checks
+DNS, TCP and TLS, then uses the model list, model details and input token
+counting where supported.
 It checks DeepSeek balance availability and OpenRouter key limits on their official
 endpoints. OpenRouter uses the model list filtered for the current key.
 Qwen embedding uses model metadata. Inconclusive checks allow the runtime to
@@ -165,6 +167,30 @@ environments remain separate.
 
 The existing private diagnostic probe remains available for live ingress checks and
 shadow validation. Its local outputs do not replace the shared dashboard's results.
+
+### Cloudflare Cron trigger
+
+GitHub `schedule` is deliberately not used: the probe cadence belongs to the
+deployment that runs the trigger, and Actions cron can start late under load. The
+workflow accepts `repository_dispatch` with event type `rp_provider_health`; a Cron
+Trigger posts it every three hours.
+
+1. Deploy `integrations/cloudflare/provider-health-trigger.mjs` as its own Worker
+   (Workers & Pages → Create → Worker, paste the file, deploy).
+2. Add `PUBLIC_REPOSITORY` = `OWNER/rp-core` and the secret `DISPATCH_TOKEN`, a
+   fine-grained token for that public repository with only **Contents: Write**.
+   Never reuse a token that can reach the private data repository.
+3. Add a Cron Trigger with expression `0 */3 * * *` (UTC; 08:00, 11:00, 14:00, ...
+   in UTC+8). Keep it the only schedule for this workflow.
+4. Verify: `GET <worker-url>/health` answers `ok`, then wait for the next cron run
+   or, when `TRIGGER_SECRET` is set, `POST <worker-url>/trigger` with
+   `Authorization: Bearer <TRIGGER_SECRET>`. A new `RP provider health` run must
+   appear in Actions. The dispatch call returns 204 even when no workflow matches,
+   so the run is the proof, not the status code.
+
+Pasting `dispatchProviderHealth()` and the `scheduled()` branch into an existing
+Worker with the same Cron Trigger works too; keep exactly one trigger per
+repository so runs cannot overlap by accident.
 
 ## Local validation
 

@@ -301,7 +301,7 @@ Deploy your own console:
 
 OAuth requests `read:user public_repo`. The server restricts writes to its configured public repository and does not request private repository access or read model keys, character cards, or conversations. Saves use the Git blob SHA for conflict detection. New jobs use the committed configuration; running jobs retain the commit they checked out.
 
-**RP provider health** runs on its schedule, manual dispatch, and model-catalog changes. It uses the corresponding instance Environment's keys and publishes `health/<instance>/latest.json` and `history.json`. Checks are non-generating; a green result does not guarantee successful generation, streaming, or tool use.
+**RP provider health** runs every three hours from a Cloudflare Cron Trigger, on manual dispatch, and on model-catalog changes. It uses the corresponding instance Environment's keys and publishes `health/<instance>/latest.json` and `history.json`. Checks are non-generating; a green result does not guarantee successful generation, streaming, or tool use.
 
 **Changing the embedding model or dimensions does not migrate existing vectors.** Plan a separate data/index migration for incompatible changes. Adding an SDK or protocol family still requires public code changes. See [console documentation](docs/console.md) for details.
 

@@ -1,4 +1,8 @@
 name: RP provider health
+# The cadence is owned by Cloudflare, not by a GitHub `schedule:` block: a Cron Trigger
+# (0 */3 * * *) runs integrations/cloudflare/provider-health-trigger.mjs, which posts a
+# repository_dispatch with event_type rp_provider_health. Do not re-add `schedule:` here;
+# it would probe on a second, drifting cadence.
 on:
   push:
     branches: [main]
@@ -6,8 +10,8 @@ on:
       - src/rp_core/compat_runtime/model-config.json
       - scripts/probe_public_health.py
       - .github/workflows/provider-health.yml
-  schedule:
-    - cron: '17 1,3,5,7,9,11,13,15,17,19,21,23 * * *'
+  repository_dispatch:
+    types: [rp_provider_health]
   workflow_dispatch:
     inputs:
       instance_id:

@@ -301,7 +301,7 @@ src/rp_core/compat_runtime/model-config.json
 
 OAuth は `read:user public_repo` を要求します。サーバーは書き込み先を設定済みの公開リポジトリに制限し、非公開リポジトリへのアクセス権限を要求しません。モデルキー、キャラクターカード、会話履歴も読み取りません。保存時は Git blob SHA で競合を検出します。保存後の新しいジョブには新設定が適用され、実行中のジョブは checkout 済みのコミットを使い続けます。
 
-**RP provider health** は定時、手動、モデルカタログ変更時に実行されます。各インスタンスに対応する Environment のキーを使用し、`health/<instance>/latest.json` と `history.json` を公開します。チェックでは生成を行いません。緑の結果でも、生成・ストリーミング・ツール利用の成功までは保証しません。
+**RP provider health** は Cloudflare Cron Trigger により 3 時間ごと、および手動・モデルカタログ変更時に実行されます。各インスタンスに対応する Environment のキーを使用し、`health/<instance>/latest.json` と `history.json` を公開します。チェックでは生成を行いません。緑の結果でも、生成・ストリーミング・ツール利用の成功までは保証しません。
 
 **embedding のモデルや次元を変更しても、既存ベクトルは自動移行されません。** 非互換な変更には別途データ・インデックス移行の計画が必要です。SDK やプロトコルの新しい種類を追加する場合も、公開コードの修正が必要です。詳細は [コンソールの説明](docs/console.md) を参照してください。
 

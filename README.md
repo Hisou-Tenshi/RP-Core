@@ -301,7 +301,7 @@ src/rp_core/compat_runtime/model-config.json
 
 OAuth 申请 `read:user user:email public_repo`（`user:email` 用于在 GitHub 隐藏邮箱时取得主邮箱，缺少它会让这类账号登录失败并显示 `error=Configuration`）；服务端将写入限制在配置的公开仓，不申请私密仓访问，也不读取模型 key、角色卡或聊天历史。保存使用 Git blob SHA 做冲突检查。控制台提交后的新任务使用新配置，已在运行的任务继续使用其检出的提交。
 
-探活由 **RP provider health** 工作流定期、手动或在模型目录变化后运行，读取各实例对应 Environment 的 key，发布 `health/<instance>/latest.json` 和 `history.json`。探活使用非生成检查；状态为绿不保证生成、流式和工具调用一定成功。
+探活由 **RP provider health** 工作流运行：Cloudflare Cron Trigger 每三小时触发一次，也可手动触发或在模型目录变化后运行。它读取各实例对应 Environment 的 key，发布 `health/<instance>/latest.json` 和 `history.json`。探活使用非生成检查；状态为绿不保证生成、流式和工具调用一定成功。
 
 **修改 embedding 模型或维度不会自动迁移已有向量。** 这类变更必须单独规划数据/索引迁移。新增 SDK 或协议家族也仍需修改公开代码。详细配置见 [控制台说明](docs/console.md)。
 

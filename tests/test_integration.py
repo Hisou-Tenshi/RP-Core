@@ -235,3 +235,17 @@ def test_workflow_contracts_and_pinned_actions():
     assert "--require-remote-persistence" in runtime
     assert "actions/upload-artifact" not in runtime
     assert "pull_request" not in runtime
+
+
+def test_provider_health_is_dispatched_by_cloudflare_not_github_schedule():
+    root = Path(__file__).resolve().parents[1]
+    text = (root / ".github/workflows/provider-health.yml").read_text()
+    workflow = yaml.safe_load(text)
+    triggers = next(value for key, value in workflow.items() if key is True or key == "on")
+    assert "schedule" not in triggers
+    assert triggers["repository_dispatch"]["types"] == ["rp_provider_health"]
+    assert "workflow_dispatch" in triggers
+    trigger = root / "integrations/cloudflare/provider-health-trigger.mjs"
+    source = trigger.read_text()
+    assert "rp_provider_health" in source
+    assert "/dispatches" in source
