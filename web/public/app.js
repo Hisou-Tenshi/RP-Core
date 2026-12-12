@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 const $ = id => document.getElementById(id);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const labels = {health:'通路探活',models:'模型注册表',routing:'路由配置',settings:'请求与向量'};
+const labels = {health:'通路探活',models:'模型注册表',routing:'路由配置',settings:'辅助模型'};
 const pathCatalog = {
   claude:[['77','77'],['totokens','To-Tokens'],['dragon','Dragon'],['codeyu_base','Codeyu · Base'],['codeyu_prime','Codeyu · Prime'],['codeyu_max','Codeyu · Max'],['coderplan','CoderPlan'],['openrouter','OpenRouter'],['official','Official']],
   gemini:[['dragon','Dragon'],['totokens','To-Tokens'],['codeyu','Codeyu'],['coderplan','CoderPlan'],['official','Official'],['openrouter','OpenRouter']],
@@ -39,7 +39,7 @@ const descriptions = {
   health:'从真实运行环境检查连接、鉴权和模型可用性。',
   models:'统一登记模型能力与代际，所有角色共享同一份模型目录。',
   routing:'调整对话分档、随机池与厂商容灾顺序。',
-  settings:'管理公开连接参数与向量设置，密钥保留在 Actions secrets。',
+  settings:'辅助模型与向量：任务模型、总结链、嵌入与公开连接参数。',
 };
 const state = {tab:'health',config:null,original:null,sha:null,session:{},registry:[],health:null,filter:'all',search:'',busy:false};
 let poll;
@@ -220,6 +220,48 @@ function compareModels(a, b) {
     || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
+// Auxiliary task model overrides. Provider eligibility mirrors runtime validation.
+const taskSpecs = [
+  ['pre_routing','前置路由模型','gpt'],['review','后置审查模型','gpt'],['image_description','图片描述模型','gemini'],
+  ['intent_analysis','意图分析模型','deepseek'],['auxiliary','通用辅助模型','deepseek'],['nsfw','NSFW 主链模型','magmarouter'],
+  ['nsfw_rewrite','NSFW 改写模型','magmarouter'],['perception','感知层模型','gemini'],['scoring','消息评分模型','deepseek'],
+  ['context_compression','上下文压缩模型','deepseek'],['relationship','关系反思模型','claude'],
+];
+const taskProvider = Object.fromEntries(taskSpecs.map(([key,,provider])=>[key,provider]));
+const taskChoices = task => state.config.models.filter(m=>m.provider===taskProvider[task]).sort(compareModels);
+const taskOption = (m,selected) => `<option value="${escape(m.id)}"${m.id===selected?' selected':''}>${escape(m.id)} · ${escape(m.tier)} · ${escape(m.generation)}</option>`;
+function derivedTaskModel(task) {
+  const config=state.config,provider=taskProvider[task],byId=id=>config.models.find(m=>m.id===id);
+  const tierOrder={max:0,pro:1,flash:2,lite:3};
+  const pool=config.models.filter(m=>m.provider===provider).sort(compareModels);
+  const chain=pool.filter(m=>m.in_chain);
+  if(task==='pre_routing'||task==='review')return (chain[0]||pool[0])?.id||'';
+  if(task==='image_description'){const vision=pool.filter(m=>m.vision);return (vision.find(m=>m.in_chain)||vision[0]||chain[0]||pool[0])?.id||'';}
+  if(task==='perception'){
+    for(const tier of ['low','minimal']){const hit=(config.dialog_tiers[tier]||[]).map(byId).find(m=>m?.provider===provider);if(hit)return hit.id;}
+    const low=(config.low_tier_pool||[]).map(byId).find(m=>m?.provider===provider);if(low)return low.id;
+    return [...pool].sort((a,b)=>(tierOrder[a.tier]-tierOrder[b.tier])||compareModels(a,b))[0]?.id||'';
+  }
+  if(task==='relationship'){
+    const summary=(config.summary_models||[]).map(byId).find(m=>m?.provider===provider);if(summary)return summary.id;
+    const pro=pool.filter(m=>m.tier==='pro');return (pro[0]||chain[0]||pool[0])?.id||'';
+  }
+  return (chain[0]||pool[0])?.id||'';
+}
+function bindChains(root,rerender) {
+  root.querySelectorAll('[data-move]').forEach(b=>b.onclick=()=>{const a=chainFor(b.dataset.chain),i=Number(b.dataset.index);if(b.dataset.move==='remove')a.splice(i,1);else{const j=i+Number(b.dataset.move);[a[i],a[j]]=[a[j],a[i]];}rerender();updateDirty();});
+  root.querySelectorAll('[data-add-chain]').forEach(b=>{
+    const select=[...root.querySelectorAll('[data-chain-select]')].find(s=>s.dataset.chainSelect===b.dataset.addChain);
+    if(!select)return;
+    select.oninput=select.onchange=()=>{b.disabled=!editable()||!select.value;};
+    b.onclick=()=>{
+      if(!editable()||!select.value)return;
+      const chain=chainFor(b.dataset.addChain);
+      if(chain.includes(select.value)||!state.config.models.some(m=>m.id===select.value))return;
+      chain.push(select.value);rerender();updateDirty();
+    };
+  });
+}
 function renderModels() {
   if (!state.config) return;
   const disabled=editable()?'':' disabled';const config=state.config;
@@ -252,11 +294,11 @@ function renderModels() {
     if (key==='id') {
       for (const chain of [...Object.values(config.dialog_tiers),config.low_tier_pool,config.summary_models]) chain.forEach((id,i)=>{if(id===previous)chain[i]=m.id;});
     }
-    renderRouting();updateDirty();
+    renderRouting();renderSettings();updateDirty();
   });
   $('models').querySelectorAll('[data-delete-model]').forEach(button=>button.onclick=()=>{const i=Number(button.dataset.deleteModel);const id=config.models[i].id;
     if ([...Object.values(config.dialog_tiers),config.low_tier_pool,config.summary_models].some(c=>c.includes(id))) {message('该模型仍被路由引用，请先在路由配置中移除引用。','error');return;}
-    config.models.splice(i,1);renderModels();renderRouting();updateDirty();});
+    config.models.splice(i,1);renderModels();renderRouting();renderSettings();updateDirty();});
 }
 const chainFor = name => name.startsWith('tier:') ? state.config.dialog_tiers[name.slice(5)] : state.config[name];
 function chainCard(name,title,description) {
@@ -268,7 +310,7 @@ function renderRouting() {
   if (!state.config) return;
   const disabled=editable()?'':' disabled';
   $('routing').innerHTML='<div class="hint">对话从当前分档开始，依次尝试后续档位、厂商容灾组与 DeepSeek 链尾。五档各有静态链首，风险标记会把档位保底抬到 High。保存后，所有实例共享同一套规则。</div><div class="route-grid">'+
-    [['tier:max','Max · 最高档','最重的剧情与多重约束'],['tier:high','High · 高档','潜台词、心理博弈与高危人设'],['tier:medium','Medium · 标准档','常规剧情与关系推进'],['tier:low','Low · 低档','日常轻互动'],['tier:minimal','Minimal · 最低档','微反馈与过场'],['summary_models','总结模型链','现有总结客户端使用 Claude 协议']].map(a=>chainCard(...a)).join('')+'</div>'+
+    [['tier:max','Max · 最高档','最重的剧情与多重约束'],['tier:high','High · 高档','潜台词、心理博弈与高危人设'],['tier:medium','Medium · 标准档','常规剧情与关系推进'],['tier:low','Low · 低档','日常轻互动'],['tier:minimal','Minimal · 最低档','微反馈与过场']].map(a=>chainCard(...a)).join('')+'</div>'+
     `<div class="section-heading"><div><h2>厂商容灾顺序</h2><p>同一轮按以下顺序轮转；Lite 从第二轮开始。取消参与只影响容灾组。</p></div></div><div class="panel"><div class="provider-order">${state.config.providers.map((p,i)=>`<div class="chain-item" draggable="${editable()?'true':'false'}" data-drag-kind="provider" data-drag-index="${i}"><span class="chain-index">${i+1}</span><code>${escape(p.label)}</code><label title="参与容灾"><input type="checkbox" data-provider-enabled="${i}" aria-label="${escape(p.label)} 参与容灾"${p.in_fallback_chain?' checked':''}${disabled}></label><button data-provider-move="${i}" data-direction="-1" aria-label="上移 ${escape(p.label)}"${i===0||!editable()?' disabled':''}>↑</button><button data-provider-move="${i}" data-direction="1" aria-label="下移 ${escape(p.label)}"${i===state.config.providers.length-1||!editable()?' disabled':''}>↓</button></div>`).join('')}</div></div>`;
   const routeCards=state.config.providers.map(provider=>{
     const policy=state.config.path_policies[provider.key];
@@ -281,17 +323,7 @@ function renderRouting() {
     return `<article class="panel path-policy"><h3>${escape(provider.label)}</h3><div class="path-list">${routes}</div></article>`;
   }).join('');
   $('routing').innerHTML+=`<div class="section-heading"><div><h2>厂商代理 / 官方通路</h2><p>勾选表示启用，取消勾选表示禁用；可单独调整尝试顺序。未配置密钥或探活判红的通路会自动跳过。</p></div></div><div class="path-policy-grid">${routeCards}</div>`;
-  $('routing').querySelectorAll('[data-move]').forEach(b=>b.onclick=()=>{const a=chainFor(b.dataset.chain),i=Number(b.dataset.index);if(b.dataset.move==='remove')a.splice(i,1);else{const j=i+Number(b.dataset.move);[a[i],a[j]]=[a[j],a[i]];}renderRouting();updateDirty();});
-  $('routing').querySelectorAll('[data-add-chain]').forEach(b=>{
-    const select=[...$('routing').querySelectorAll('[data-chain-select]')].find(s=>s.dataset.chainSelect===b.dataset.addChain);
-    select.oninput=select.onchange=()=>{b.disabled=!editable()||!select.value;};
-    b.onclick=()=>{
-      if(!editable()||!select.value)return;
-      const chain=chainFor(b.dataset.addChain);
-      if(chain.includes(select.value)||!state.config.models.some(m=>m.id===select.value))return;
-      chain.push(select.value);renderRouting();updateDirty();
-    };
-  });
+  bindChains($('routing'),renderRouting);
   $('routing').querySelectorAll('[data-provider-enabled]').forEach(b=>b.onchange=()=>{state.config.providers[Number(b.dataset.providerEnabled)].in_fallback_chain=b.checked;updateDirty();});
   $('routing').querySelectorAll('[data-provider-move]').forEach(b=>b.onclick=()=>{const a=state.config.providers,i=Number(b.dataset.providerMove),j=i+Number(b.dataset.direction);[a[i],a[j]]=[a[j],a[i]];renderRouting();updateDirty();});
   $('routing').querySelectorAll('[data-route-move]').forEach(b=>b.onclick=()=>{const policy=state.config.path_policies[b.dataset.provider],i=Number(b.dataset.index),j=i+Number(b.dataset.direction);policy.order=orderedRouteIds(b.dataset.provider);[policy.order[i],policy.order[j]]=[policy.order[j],policy.order[i]];renderRouting();updateDirty();});
@@ -317,12 +349,27 @@ function renderRouting() {
 function renderSettings() {
   if (!state.config) return;
   const disabled=editable()?'':' disabled',e=state.config.embedding;
-  const properties=state.schema.properties.environment.properties;
-  $('settings').innerHTML=`<div class="panel"><div class="panel-header"><div><h2>向量与嵌入</h2><p>读取现有记忆库与缓存；修改配置不会自动重建数据库。</p></div></div><div class="field-grid"><label class="field">嵌入模型<input id="embedding-model" value="${escape(e.model)}"${disabled}></label><label class="field">向量维度<input id="embedding-dimensions" type="number" min="64" max="8192" value="${e.dimensions}"${disabled}><small>已有索引依赖此维度，切换需另行迁移。</small></label><label class="field">单次最大输入字符<input id="embedding-max" type="number" min="128" value="${e.max_input_chars}"${disabled}></label></div><div class="hint">更换嵌入模型或维度会影响历史向量兼容性。请先规划现有缓存与索引的迁移，再保存这两项。</div></div><div class="panel"><h2>公共请求参数</h2><p>留空表示沿用运行环境或框架默认值。这里保存的是公开设置，请勿填入 API key、带令牌的 URL 或个人信息。</p><div class="env-grid">${Object.entries(properties).map(([name,spec])=>`<label class="field">${escape(name)}${spec.enum?`<select data-env="${name}"${disabled}><option value="">框架 / 环境默认</option>${options(spec.enum,state.config.environment[name])}</select>`:`<input data-env="${name}" type="${name.includes('URL')?'url':'text'}" value="${escape(state.config.environment[name] || '')}" placeholder="框架 / 环境默认"${disabled}>`}</label>`).join('')}</div></div>`;
+  const properties=state.schema.properties.environment.properties,overrides=state.config.task_models||{};
+  const primary=taskSpecs.filter(([key])=>key==='pre_routing'||key==='review').map(([key,label])=>{
+    const derived=derivedTaskModel(key),current=overrides[key];
+    return `<label class="field">${label}<select data-task-primary="${key}" aria-label="${label}"${disabled}><option value="">默认（自动派生）· ${escape(derived)}</option>${taskChoices(key).map(m=>taskOption(m,current)).join('')}</select><small>当前生效：${escape(current||derived)}${current?'（显式覆盖）':'（自动派生）'}</small></label>`;
+  }).join('');
+  const taskRows=taskSpecs.map(([key,label])=>{
+    const derived=derivedTaskModel(key),current=overrides[key];
+    return `<tr data-task-row="${key}"><td>${label}<small>${key}</small></td><td>${current?`<code>${escape(current)}</code>`:`默认（自动派生）<small>${escape(derived)}</small>`}</td><td><select data-task-select="${key}" aria-label="${label}"${disabled}><option value="">默认（自动派生）· ${escape(derived)}</option>${taskChoices(key).map(m=>taskOption(m,current)).join('')}</select></td></tr>`;
+  }).join('');
+  $('settings').innerHTML=`<div class="panel"><div class="panel-header"><div><h2>前置路由与后置审查</h2><p>两项任务只接受 GPT 模型；留空表示默认（自动派生），保存时移除对应键。</p></div></div><div class="field-grid">${primary}</div></div><div class="panel"><div class="panel-header"><div><h2>辅助模型版本</h2><p>覆盖各辅助任务的首选模型；未覆盖时按运行时规则自动派生。</p></div></div><div class="table-scroll"><table class="task-table"><thead><tr><th>任务</th><th>当前版本</th><th>覆盖模型</th></tr></thead><tbody>${taskRows}</tbody></table></div></div>${chainCard('summary_models','总结模型链','现有总结客户端使用 Claude 协议')}<div class="panel"><div class="panel-header"><div><h2>向量与嵌入</h2><p>读取现有记忆库与缓存；修改配置不会自动重建数据库。</p></div></div><div class="field-grid"><label class="field">嵌入模型<input id="embedding-model" value="${escape(e.model)}"${disabled}></label><label class="field">向量维度<input id="embedding-dimensions" type="number" min="64" max="8192" value="${e.dimensions}"${disabled}><small>已有索引依赖此维度，切换需另行迁移。</small></label><label class="field">单次最大输入字符<input id="embedding-max" type="number" min="128" value="${e.max_input_chars}"${disabled}></label></div><div class="hint">更换嵌入模型或维度会影响历史向量兼容性。请先规划现有缓存与索引的迁移，再保存这两项。</div></div><div class="panel"><h2>公共请求参数</h2><p>留空表示沿用运行环境或框架默认值。这里保存的是公开设置，请勿填入 API key、带令牌的 URL 或个人信息。</p><div class="env-grid">${Object.entries(properties).map(([name,spec])=>`<label class="field">${escape(name)}${spec.enum?`<select data-env="${name}"${disabled}><option value="">框架 / 环境默认</option>${options(spec.enum,state.config.environment[name])}</select>`:`<input data-env="${name}" type="${name.includes('URL')?'url':'text'}" value="${escape(state.config.environment[name] || '')}" placeholder="框架 / 环境默认"${disabled}>`}</label>`).join('')}</div></div>`;
   $('embedding-model').oninput=$('embedding-model').onchange=x=>{e.model=x.target.value;updateDirty();};
   $('embedding-dimensions').oninput=$('embedding-dimensions').onchange=x=>{e.dimensions=Number(x.target.value);updateDirty();};
   $('embedding-max').oninput=$('embedding-max').onchange=x=>{e.max_input_chars=Number(x.target.value);updateDirty();};
   $('settings').querySelectorAll('[data-env]').forEach(x=>x.oninput=x.onchange=()=>{if(x.value.trim())state.config.environment[x.dataset.env]=x.value.trim();else delete state.config.environment[x.dataset.env];updateDirty();});
+  $('settings').querySelectorAll('[data-task-primary],[data-task-select]').forEach(select=>select.onchange=()=>{
+    const task=select.dataset.taskPrimary||select.dataset.taskSelect;
+    const overrides=state.config.task_models||(state.config.task_models={});
+    if(select.value)overrides[task]=select.value;else delete overrides[task];
+    renderSettings();updateDirty();
+  });
+  bindChains($('settings'),renderSettings);
 }
 async function loadConfig({restore=false}={}) {
   const data=await api('/api/config');state.config=data.config;state.original=structuredClone(data.config);state.sha=data.sha;state.configHash=data.config_hash;state.schema=data.schema;

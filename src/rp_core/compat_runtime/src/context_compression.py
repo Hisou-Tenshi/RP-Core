@@ -514,7 +514,7 @@ def compute_context_compression_entry(target_conv: dict[str, Any]) -> Optional[d
         dialogue_block=dialogue_block,
         max_summary_chars=tenshi_config.CONTEXT_COMPRESSION_MAX_SUMMARY_CHARS,
     )
-    model_name = tenshi_config.deepseek_context_compression_primary()
+    model_name = tenshi_config.task_model_primary("context_compression")
     compression_system = "你只负责压缩上下文，不做聊天回复，不要脱离给定材料编造。摘要中须保留简明的时间变化。"
     try:
         summary_text, _ = call_deepseek(

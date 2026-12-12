@@ -8,6 +8,7 @@ import re
 import time
 
 import tenshi_config
+import provider_call_stats
 from tenshi_utils import setup_logger
 from openai import OpenAI
 
@@ -793,6 +794,7 @@ def _invoke_pre_dialog_routing_llm(provider: str, system_prompt: str, user_promp
                         messages,
                         llm_path=path,
                     )
+                    provider_call_stats.record("gemini", path, success=True)
                     return response
                 response, _, _ = call_gemini(
                     model_name=model_name,
@@ -800,8 +802,10 @@ def _invoke_pre_dialog_routing_llm(provider: str, system_prompt: str, user_promp
                     messages=messages,
                     llm_path=path,
                 )
+                provider_call_stats.record("gemini", path, success=True)
                 return response
             except Exception as exc:
+                provider_call_stats.record("gemini", path, success=False)
                 last_exc = exc
         if last_exc is not None:
             raise last_exc
@@ -864,8 +868,10 @@ def _invoke_pre_dialog_routing_llm(provider: str, system_prompt: str, user_promp
                     response, _ = call_deepseek(
                         model_name, system_prompt, messages, llm_path=path
                     )
+                provider_call_stats.record(provider, path, success=True)
                 return response
             except Exception as exc:
+                provider_call_stats.record(provider, path, success=False)
                 last_exc = exc
         if last_exc is not None:
             raise last_exc
@@ -879,6 +885,7 @@ def _invoke_pre_dialog_routing_llm(provider: str, system_prompt: str, user_promp
             system_prompt=system_prompt,
             messages=messages,
         )
+        provider_call_stats.record_default("magmarouter", success=True)
         return response
     if provider == "openrouter":
         response, _ = call_openrouter(
@@ -886,6 +893,7 @@ def _invoke_pre_dialog_routing_llm(provider: str, system_prompt: str, user_promp
             system_prompt=system_prompt,
             messages=messages,
         )
+        provider_call_stats.record_default("openrouter", success=True)
         return response
 
     from deepseek_modules import call_deepseek
@@ -895,6 +903,7 @@ def _invoke_pre_dialog_routing_llm(provider: str, system_prompt: str, user_promp
         system_prompt=system_prompt,
         messages=messages,
     )
+    provider_call_stats.record_default("deepseek", success=True)
     return response
 
 
@@ -1099,22 +1108,25 @@ def _call_grok_slot_text(
     last_err: Exception | None = None
     if tenshi_config.MAGMAROUTER_API_KEY:
         try:
-            return _bounded(
+            text, thinking = _bounded(
                 lambda: call_magmarouter(
-                    model_name=tenshi_config.magmarouter_primary(),
+                    model_name=tenshi_config.task_model_primary("nsfw_rewrite"),
                     system_prompt=system_prompt,
                     messages=messages,
                 ),
                 "grok-slot-text:magmarouter",
             )
+            provider_call_stats.record_default("magmarouter", success=True)
+            return text, thinking
         except Exception as e:
+            provider_call_stats.record_default("magmarouter", success=False)
             last_err = e
             logger.warning(
                 f"MagmaRouter slot call failed, falling back to OpenRouter/Grok: {format_exception_inline(e)}"
             )
     if tenshi_config.OPENROUTER_API_KEY:
         try:
-            return _bounded(
+            text, thinking = _bounded(
                 lambda: call_openrouter(
                     model_name=tenshi_config.openrouter_primary(),
                     system_prompt=system_prompt,
@@ -1122,11 +1134,14 @@ def _call_grok_slot_text(
                 ),
                 "grok-slot-text:openrouter",
             )
+            provider_call_stats.record_default("openrouter", success=True)
+            return text, thinking
         except Exception as e:
+            provider_call_stats.record_default("openrouter", success=False)
             last_err = e
             logger.warning(f"OpenRouter slot call failed, falling back to Grok: {format_exception_inline(e)}")
     try:
-        return _bounded(
+        text, thinking = _bounded(
             lambda: call_grok(
                 model_name=grok_model,
                 system_prompt=system_prompt,
@@ -1134,7 +1149,10 @@ def _call_grok_slot_text(
             ),
             "grok-slot-text:grok",
         )
+        provider_call_stats.record_default("grok", success=True)
+        return text, thinking
     except Exception as e:
+        provider_call_stats.record_default("grok", success=False)
         last_err = e
         logger.error(f"Grok slot call also failed: {format_exception_inline(e)}")
     if last_err is not None:

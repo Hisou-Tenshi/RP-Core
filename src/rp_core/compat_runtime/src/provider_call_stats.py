@@ -128,6 +128,11 @@ def _history_path() -> Path:
     return data_root / "data" / "provider_call_history.json"
 
 
+def record_default(provider: str, *, success: bool) -> None:
+    """Record a call that used the provider's own default (official) path."""
+    record(provider, {"name": "official", "is_official": True}, success=success)
+
+
 def record(provider: str, path: dict, *, success: bool) -> None:
     """Persist route metadata only; never store prompt, model output, host, or key."""
     provider = str(provider or "").lower()

@@ -777,6 +777,12 @@ def default_llm(prompt: str, label: str) -> str:
     out = ""
     try:
         from llm_routing import claude_summary_model_chain, run_claude_model_fallback
+        from config.models import task_model_primary
+
+        def _relationship_chain() -> list[str]:
+            head = task_model_primary("relationship")
+            chain = [head] + [m for m in claude_summary_model_chain() if m != head]
+            return chain
         from tenshi_reply import call_claude
 
         def _invoke(model_id: str) -> str:
@@ -784,7 +790,7 @@ def default_llm(prompt: str, label: str) -> str:
             return ((r[0] if isinstance(r, tuple) and r else r) or "").strip()
 
         out = run_claude_model_fallback(
-            claude_summary_model_chain(), _invoke,
+            _relationship_chain(), _invoke,
             max_attempts_per_model=int(_c("LOG_UPDATE_LLM_MAX_ATTEMPTS_PER_MODEL", 3) or 3),
             base_sleep=float(_c("LOG_UPDATE_LLM_BASE_SLEEP", 2.5) or 2.5), log=logger,
         ) or ""

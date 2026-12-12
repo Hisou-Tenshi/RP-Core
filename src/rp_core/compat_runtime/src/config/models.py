@@ -113,6 +113,7 @@ __all__ = [
 
     "TASK_MODEL_PRIMARY",
     "task_model_primary",
+    "task_model_override",
     "task_model_chain",
     "dedupe_models",
     "deepseek_dialog_models",
@@ -637,6 +638,23 @@ def dialog_model_chain() -> list[str]:
 CLAUDE_SUMMARY_MODEL = MODEL_CONFIG["summary_models"][0] if MODEL_CONFIG["summary_models"] else CLAUDE_PRO_MODELS[0]
 CLAUDE_SUMMARY_MODELS: list[str] = list(MODEL_CONFIG["summary_models"])
 
+_TASK_MODEL_OVERRIDES: dict[str, str] = {
+    str(_task).strip(): str(_model).strip()
+    for _task, _model in (MODEL_CONFIG.get("task_models") or {}).items()
+    if isinstance(_model, str) and _model.strip()
+}
+
+
+def _task_primary(task: str, default: str) -> str:
+    """Console task override wins over the derived default; absent = derived."""
+    return _TASK_MODEL_OVERRIDES.get(task) or default
+
+
+def task_model_override(task: str) -> str | None:
+    """Console override for one auxiliary task, or None when the field is unset."""
+    return _TASK_MODEL_OVERRIDES.get(task)
+
+
 TASK_MODEL_PRIMARY: dict[str, str] = {
 
     "dialog_max": DIALOG_TIER_MAX_MODELS[0],
@@ -646,19 +664,20 @@ TASK_MODEL_PRIMARY: dict[str, str] = {
     "dialog_minimal": DIALOG_TIER_MINIMAL_MODELS[0],
 
 
-    "image_description": GEMINI_IMAGE_MODELS[0],
-    "pre_routing": GPT_FLASH_MODELS[0],
-    "intent_analysis": DEEPSEEK_FLASH_MODELS[0],
-    "auxiliary": DEEPSEEK_FLASH_MODELS[0],
-    "nsfw": MAGMAROUTER_MODELS[0],
-    "nsfw_rewrite": MAGMAROUTER_MODELS[0],
+    "image_description": _task_primary("image_description", GEMINI_IMAGE_MODELS[0]),
+    "pre_routing": _task_primary("pre_routing", GPT_FLASH_MODELS[0]),
+    "review": _task_primary("review", GPT_FLASH_MODELS[0]),
+    "intent_analysis": _task_primary("intent_analysis", DEEPSEEK_FLASH_MODELS[0]),
+    "auxiliary": _task_primary("auxiliary", DEEPSEEK_FLASH_MODELS[0]),
+    "nsfw": _task_primary("nsfw", MAGMAROUTER_MODELS[0]),
+    "nsfw_rewrite": _task_primary("nsfw_rewrite", MAGMAROUTER_MODELS[0]),
 
-    "perception": DIALOG_TIER_LOW_MODELS[0],
+    "perception": _task_primary("perception", DIALOG_TIER_LOW_MODELS[0]),
 
-    "summary": CLAUDE_SUMMARY_MODEL,
-    "scoring": DEEPSEEK_FLASH_MODELS[0],
-    "context_compression": DEEPSEEK_FLASH_MODELS[0],
-    "relationship": CLAUDE_SUMMARY_MODEL,
+    "summary": _task_primary("summary", CLAUDE_SUMMARY_MODEL),
+    "scoring": _task_primary("scoring", DEEPSEEK_FLASH_MODELS[0]),
+    "context_compression": _task_primary("context_compression", DEEPSEEK_FLASH_MODELS[0]),
+    "relationship": _task_primary("relationship", CLAUDE_SUMMARY_MODEL),
 
     "embedding": EMBEDDING_MODEL,
 }
@@ -782,7 +801,9 @@ def gemini_pro_models() -> list[str]:
 
 
 def gemini_image_models() -> list[str]:
-    return list(GEMINI_IMAGE_MODELS)
+    primary = TASK_MODEL_PRIMARY["image_description"]
+    ordered = [primary] + [m for m in GEMINI_IMAGE_MODELS if m != primary]
+    return dedupe_models(ordered)
 
 
 def gemini_lite_primary() -> str:
@@ -791,7 +812,7 @@ def gemini_lite_primary() -> str:
 
 
 def gemini_image_primary() -> str:
-    return GEMINI_IMAGE_MODELS[0]
+    return TASK_MODEL_PRIMARY["image_description"]
 
 
 def magmarouter_models() -> list[str]:
@@ -850,7 +871,8 @@ def gpt_flash_models() -> list[str]:
 
 
 def gpt_flash_primary() -> str:
-    return GPT_FLASH_MODELS[0]
+    """前置分流/分级首选；控制台 task_models.pre_routing 可覆盖。"""
+    return TASK_MODEL_PRIMARY["pre_routing"]
 
 
 def gpt_models() -> list[str]:

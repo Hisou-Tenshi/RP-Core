@@ -37,7 +37,8 @@ export function validateConfig(value) {
       }
     }
   }
-  const refs = [...value.low_tier_pool, ...value.summary_models, ...Object.values(value.dialog_tiers).flat()];
+  const taskModels = value.task_models || {};
+  const refs = [...value.low_tier_pool, ...value.summary_models, ...Object.values(value.dialog_tiers).flat(), ...Object.values(taskModels)];
   if (refs.some(m => !ids.has(m))) errors.push('路由链引用了未注册模型');
   const tierGroup = tier => tier === 'pro' ? ['max','pro'] : [tier];
   const required = {claude: ['pro','flash','lite'], gemini: ['pro','flash','lite'], deepseek: ['pro','flash'],
@@ -53,6 +54,13 @@ export function validateConfig(value) {
   if (!value.models.some(m => m.provider === 'gemini' && m.vision)) errors.push('需保留 Gemini 视觉模型');
   if (value.summary_models.some(id => value.models.find(m => m.id === id)?.provider !== 'claude')) {
     errors.push('总结客户端只接受 Claude 模型');
+  }
+  const taskProviders = {pre_routing: 'gpt', review: 'gpt', image_description: 'gemini', intent_analysis: 'deepseek',
+    auxiliary: 'deepseek', nsfw: 'magmarouter', nsfw_rewrite: 'magmarouter', perception: 'gemini',
+    scoring: 'deepseek', context_compression: 'deepseek', relationship: 'claude'};
+  for (const [task, provider] of Object.entries(taskProviders)) {
+    const model = taskModels[task] && value.models.find(m => m.id === taskModels[task]);
+    if (model && model.provider !== provider) errors.push(`辅助模型厂商不匹配：${task}`);
   }
   return errors;
 }

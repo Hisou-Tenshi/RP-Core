@@ -590,6 +590,11 @@ def build_grok_slot_tiers(
     ]
     import tenshi_config
 
+    nsfw_primary = tenshi_config.task_model_primary("nsfw")
+    if magmarouter_models and nsfw_primary:
+        magmarouter_models = [nsfw_primary] + [
+            m for m in magmarouter_models if m != nsfw_primary
+        ]
     route_policies = getattr(tenshi_config, "PROVIDER_ROUTE_POLICIES", {}) or {}
     magma_settings = (getattr(tenshi_config, "PROVIDER_ROUTE_POLICIES", {}) or {}).get("magmarouter", {})
     openrouter_settings = route_policies.get("openrouter", {})

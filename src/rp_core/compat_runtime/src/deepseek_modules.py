@@ -243,7 +243,7 @@ def score_chat_importance_batch(messages_for_scoring, *, trace_path: str | None 
     返回：dict[msg_id] -> float importance_score
     """
     bot_label = getattr(tenshi_config, "CHAT_SCORE_BOT_LABEL", "Bot")
-    model_name = tenshi_config.deepseek_preprocess_primary()
+    model_name = tenshi_config.task_model_primary("scoring")
 
     lines = []
     for i, m in enumerate(messages_for_scoring):

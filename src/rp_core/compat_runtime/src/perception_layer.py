@@ -1213,6 +1213,9 @@ async def _run_perception_impl(
 
     response_text = None
     retry_model_chain = None
+    perception_override = tenshi_config.task_model_override("perception")
+    if perception_override:
+        retry_model_chain = [perception_override]
     if force_gemini_flash_retry:
         flash_pool = list(getattr(tenshi_config, "GEMINI_FLASH_MODELS", []) or [])
         if not flash_pool:

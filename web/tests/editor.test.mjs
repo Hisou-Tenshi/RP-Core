@@ -57,6 +57,10 @@ test('request settings and embedding edits are included without requiring a blur
   const {dom,writes}=await page();
   try {
     const {document,Event}=dom.window;
+    document.querySelector('[data-tab="settings"]').click();
+    assert.equal(document.querySelector('#page-title').textContent,'辅助模型');
+    assert.match(document.querySelector('#page-description').textContent,/辅助模型与向量/);
+    assert.equal(document.querySelector('#settings').hidden,false);
     const embedding=document.querySelector('#embedding-max');
     embedding.value='8500';embedding.dispatchEvent(new Event('input',{bubbles:true}));
     const reasoning=document.querySelector('[data-env="GPT_REASONING_EFFORT"]');
@@ -406,5 +410,61 @@ test('the model registry sorts all models without changing edit or save indices'
     await document.querySelector('#save').onclick();
     assert.deepEqual(displayed().slice(0,3),['manual-first','new-snapshot','manual-second']);
     assert.deepEqual(writes[0].config.models,catalog.models.map((model,i)=>i===start+5?{...model,order:1}:model));
+  } finally {dom.window.close();}
+});
+
+test('the auxiliary page lists all eleven task models and saves a gpt review override',async()=>{
+  const {dom,writes}=await page();
+  try {
+    const {document,Event}=dom.window;
+    document.querySelector('[data-tab="settings"]').click();
+    const labels=['前置路由模型','后置审查模型','图片描述模型','意图分析模型','通用辅助模型','NSFW 主链模型','NSFW 改写模型','感知层模型','消息评分模型','上下文压缩模型','关系反思模型'];
+    const rows=[...document.querySelectorAll('#settings [data-task-row]')];
+    assert.deepEqual(rows.map(row=>row.dataset.taskRow),['pre_routing','review','image_description','intent_analysis','auxiliary','nsfw','nsfw_rewrite','perception','scoring','context_compression','relationship']);
+    assert.deepEqual(rows.map(row=>row.querySelector('td').textContent.replace(row.dataset.taskRow,'')),labels);
+    const gptOnly=select=>[...select.options].filter(option=>option.value).every(option=>config.models.find(model=>model.id===option.value).provider==='gpt');
+    assert.ok(gptOnly(document.querySelector('[data-task-primary="pre_routing"]')));
+    assert.ok(gptOnly(document.querySelector('[data-task-primary="review"]')));
+    assert.match(document.querySelector('[data-task-primary="review"]').parentElement.querySelector('small').textContent,/当前生效：gpt-6\.2-sol/);
+    assert.equal(document.querySelector('[data-task-primary="review"]').value,'gpt-6.2-sol');
+    const imageRow=rows.find(row=>row.dataset.taskRow==='image_description');
+    assert.match(imageRow.querySelector('td:nth-child(2)').textContent,/默认（自动派生）/);
+    assert.match(imageRow.querySelector('td:nth-child(2)').textContent,/gemini-3\.8-flash/);
+    assert.match(rows.find(row=>row.dataset.taskRow==='relationship').querySelector('td:nth-child(2)').textContent,/claude-opus-5-5/);
+    const select=document.querySelector('[data-task-select="review"]');
+    select.value='gpt-6.2-astra';select.dispatchEvent(new Event('change',{bubbles:true}));
+    assert.equal(document.querySelector('[data-task-select="review"]').value,'gpt-6.2-astra');
+    assert.equal(document.querySelector('#save').disabled,false);
+    await document.querySelector('#save').onclick();
+    assert.equal(writes.length,1);
+    assert.equal(writes[0].config.task_models.review,'gpt-6.2-astra');
+    assert.deepEqual(validateConfig(writes[0].config),[]);
+  } finally {dom.window.close();}
+});
+
+test('clearing a task model override removes the key from the saved config',async()=>{
+  const {dom,writes}=await page();
+  try {
+    const {document,Event}=dom.window;
+    document.querySelector('[data-tab="settings"]').click();
+    const select=document.querySelector('[data-task-primary="review"]');
+    select.value='';select.dispatchEvent(new Event('change',{bubbles:true}));
+    assert.equal(document.querySelector('#save').disabled,false);
+    await document.querySelector('#save').onclick();
+    assert.ok(!('review' in writes[0].config.task_models));
+    assert.equal(writes[0].config.task_models.pre_routing,'gpt-6.2-sol');
+    assert.deepEqual(validateConfig(writes[0].config),[]);
+  } finally {dom.window.close();}
+});
+
+test('the summary chain editor moved from the routing page to the auxiliary page',async()=>{
+  const {dom}=await page();
+  try {
+    const {document}=dom.window;
+    assert.equal(document.querySelector('#routing [data-chain-select="summary_models"]'),null);
+    assert.equal(document.querySelector('#routing [data-add-chain="summary_models"]'),null);
+    assert.ok(document.querySelector('#settings [data-chain-select="summary_models"]'));
+    assert.ok(document.querySelector('#settings [data-add-chain="summary_models"]'));
+    assert.match(document.querySelector('#settings [data-chain-select="summary_models"]').closest('.panel').textContent,/总结模型链/);
   } finally {dom.window.close();}
 });

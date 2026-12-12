@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from _rp_cancellation import ensure_active
 
+import provider_call_stats
 import logging
 import random
 import time
@@ -198,13 +199,16 @@ class EmbeddingClient:
         for attempt in range(1, self.max_attempts + 1):
             try:
                 ensure_active()
-                return self._client.embeddings.create(
+                response = self._client.embeddings.create(
                     model=self.model,
                     input=batch,
                     dimensions=self.dim,
                     extra_body={"text_type": purpose},
                 )
+                provider_call_stats.record_default("qwen", success=True)
+                return response
             except Exception as exc:
+                provider_call_stats.record_default("qwen", success=False)
                 if _is_batch_size_rejection(exc):
                     raise _BatchSizeError(
                         f"端点拒绝批大小（{len(batch)} 条，model={self.model}）："

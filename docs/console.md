@@ -14,6 +14,8 @@ Telegram messages, private repositories or provider credentials.
 - Five dialog tiers (Max / High / Medium / Low / Minimal), each with a static head; the
   legacy low-tier pool field is retained for compatibility but no longer drives routing.
 - The optional explicit Claude summary chain (empty = automatic existing Claude chain).
+- Optional per-task auxiliary model overrides (`task_models`); omitted tasks keep their
+  automatic provider-specific defaults.
 - Embedding model/dimensions/input limit and allowlisted public connection/reasoning settings.
 
 `config.models` derives its existing exported constants and helper functions from this
@@ -49,6 +51,21 @@ dimensions (subtext, persona pressure, narrative span, staging craft, tactical
 logic), applies the weighted score plus a peak-compensation boost, and raises the
 tier to at least High when the independent risk flag is set. Both the rubric and
 the risk intervention note live in the prompt modules, not in the routing code.
+
+## Auxiliary models
+
+The 辅助模型 page (nav 04) replaces 请求与向量. It opens with two dedicated
+single-selects for `task_models.pre_routing` and `task_models.review`; both accept
+GPT models only and currently use `gpt-6.2-sol`. Each select shows the
+effective model and offers a blank choice that removes the key and returns to the
+derived default.
+
+Below them, the 辅助模型版本 table lists all eleven tasks with their Chinese labels.
+Each row shows the current override, or 默认（自动派生） with the derived model ID,
+and a select scoped to that task's required provider. Clearing an override deletes
+the key from `task_models`. The Claude summary chain editor now lives on this page
+instead of 路由配置. The embedding model/dimensions/max-input settings and the
+allowlisted public request parameters remain on this page as well.
 
 ## Deploy your fork
 

@@ -57,6 +57,28 @@ def validate_config(value):
         for mid in value["summary_models"]
     ):
         raise ValueError("The summary client requires Claude model IDs.")
+    task_models = value.get("task_models") or {}
+    by_id = {m["id"]: m for m in value["models"]}
+    task_providers = {
+        "pre_routing": "gpt",
+        "review": "gpt",
+        "image_description": "gemini",
+        "perception": "gemini",
+        "intent_analysis": "deepseek",
+        "auxiliary": "deepseek",
+        "scoring": "deepseek",
+        "context_compression": "deepseek",
+        "nsfw": "magmarouter",
+        "nsfw_rewrite": "magmarouter",
+        "relationship": "claude",
+    }
+    for task, model_id in task_models.items():
+        model = by_id.get(model_id)
+        if model is None:
+            raise ValueError(f"Task model must reference a registered model: {task}.")
+        expected = task_providers.get(task)
+        if expected and model["provider"] != expected:
+            raise ValueError(f"Task model provider mismatch: {task} requires {expected}.")
     return value
 
 

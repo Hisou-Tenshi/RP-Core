@@ -477,6 +477,10 @@
     "CLAUDE_CODEYU_BASE_URL": "https://codeyu.shop"
   },
   "summary_models": [],
+  "task_models": {
+    "pre_routing": "gpt-6.2-sol",
+    "review": "gpt-6.2-sol"
+  },
   "path_policies": {
     "claude": {
       "order": [
