@@ -134,7 +134,7 @@ def _alert_email(level: str, subject: str, body: str):
         method="POST",
         headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
     )
-    with urllib.request.urlopen(request, timeout=20) as response:
+    with urllib.request.urlopen(request, timeout=20) as response:  # noqa: S310 - fixed Cloudflare HTTPS URL
         response.read()
 
 
