@@ -41,6 +41,12 @@ jobs:
     env:
       ADMIN_ID: ${{ secrets.ADMIN_ID }}
       AMAP_API_KEY: ${{ secrets.AMAP_API_KEY }}
+      CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+      CF_EMAIL_FROM: ${{ secrets.CF_EMAIL_FROM }}
+      CF_EMAIL_FROM_NAME_CRITICAL: ${{ vars.CF_EMAIL_FROM_NAME_CRITICAL }}
+      CF_EMAIL_FROM_NAME_WARNING: ${{ vars.CF_EMAIL_FROM_NAME_WARNING }}
+      CF_EMAIL_TO: ${{ secrets.CF_EMAIL_TO }}
+      CF_EMAIL_TOKEN: ${{ secrets.CF_EMAIL_TOKEN }}
       CLAUDE_API_KEY: ${{ secrets.CLAUDE_API_KEY }}
       CLAUDE_CODEYU_BASE_API_KEY: ${{ secrets.CLAUDE_CODEYU_BASE_API_KEY }}
       CLAUDE_CODERPLAN_API_KEY: ${{ secrets.CLAUDE_CODERPLAN_API_KEY }}
