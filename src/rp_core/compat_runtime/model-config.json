@@ -332,11 +332,11 @@
       "order": null
     },
     {
-      "id": "gpt-6.2-astra",
+      "id": "gpt-6.3-astra",
       "provider": "gpt",
       "tier": "max",
-      "generation": 6.2,
-      "slug": "openai/gpt-6.2-astra",
+      "generation": 6.3,
+      "slug": "openai/gpt-6.3-astra",
       "note": "仅注册，暂不安排调用",
       "in_chain": false,
       "vision": false,
@@ -447,7 +447,6 @@
       "gemini-4-hydrogen"
     ],
     "minimal": [
-      "gemini-4-hydrogen",
       "gemini-3.8-flash"
     ]
   },
@@ -484,13 +483,13 @@
   "path_policies": {
     "claude": {
       "order": [
-        "77",
-        "totokens",
         "dragon",
+        "totokens",
         "codeyu_base",
         "codeyu_prime",
         "codeyu_max",
         "coderplan",
+        "77",
         "openrouter",
         "official"
       ],
@@ -543,8 +542,8 @@
     },
     "deepseek": {
       "order": [
-        "official",
         "dragon",
+        "official",
         "fireworks_pro",
         "openrouter"
       ],
