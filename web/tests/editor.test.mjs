@@ -425,19 +425,23 @@ test('the auxiliary page lists all eleven task models and saves a gpt review ove
     const gptOnly=select=>[...select.options].filter(option=>option.value).every(option=>config.models.find(model=>model.id===option.value).provider==='gpt');
     assert.ok(gptOnly(document.querySelector('[data-task-primary="pre_routing"]')));
     assert.ok(gptOnly(document.querySelector('[data-task-primary="review"]')));
-    assert.match(document.querySelector('[data-task-primary="review"]').parentElement.querySelector('small').textContent,/当前生效：gpt-6\.2-sol/);
-    assert.equal(document.querySelector('[data-task-primary="review"]').value,'gpt-6.2-sol');
+    const currentReview=config.task_models.review;
+    const reviewPrimary=document.querySelector('[data-task-primary="review"]');
+    assert.match(reviewPrimary.parentElement.querySelector('small').textContent,new RegExp('当前生效：'+currentReview.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
+    assert.equal(reviewPrimary.value,currentReview);
     const imageRow=rows.find(row=>row.dataset.taskRow==='image_description');
     assert.match(imageRow.querySelector('td:nth-child(2)').textContent,/默认（自动派生）/);
     assert.match(imageRow.querySelector('td:nth-child(2)').textContent,/gemini-3\.8-flash/);
     assert.match(rows.find(row=>row.dataset.taskRow==='relationship').querySelector('td:nth-child(2)').textContent,/claude-opus-5-5/);
     const select=document.querySelector('[data-task-select="review"]');
-    select.value='gpt-6.2-astra';select.dispatchEvent(new Event('change',{bubbles:true}));
-    assert.equal(document.querySelector('[data-task-select="review"]').value,'gpt-6.2-astra');
+    const override=[...select.options].map(option=>option.value).find(value=>value&&value!==currentReview);
+    assert.ok(override,'expected another GPT model to override the review task');
+    select.value=override;select.dispatchEvent(new Event('change',{bubbles:true}));
+    assert.equal(document.querySelector('[data-task-select="review"]').value,override);
     assert.equal(document.querySelector('#save').disabled,false);
     await document.querySelector('#save').onclick();
     assert.equal(writes.length,1);
-    assert.equal(writes[0].config.task_models.review,'gpt-6.2-astra');
+    assert.equal(writes[0].config.task_models.review,override);
     assert.deepEqual(validateConfig(writes[0].config),[]);
   } finally {dom.window.close();}
 });
