@@ -5208,8 +5208,9 @@ def _build_reply_model_groups(nsfw_detected: bool, grade_tier: str) -> list[tupl
     - NSFW 回合：先把 grok 槽当**一整组**打，组内 MagmaRouter 六模型按 order 依次尝试
       （mimo 置顶），整组失败后才轮到同档位主链。这样既保留「NSFW 先走 grok 槽」的
       差异，又不会因为逐模型尝试而在第一个 xploded 失败时就掉到 dolphin/grok。
-      随后接同档位主链的逐模型组（跳过已在 grok 槽里的模型）：两步回复的打字阶段
-      会跳过 provider=="grok"，不接主链的话 NSFW 打字阶段将没有任何候选。
+      随后接同档位主链的逐模型组（跳过已在 grok 槽里的模型）：这是**心里**阶段的
+      兜底组；NSFW 的打字阶段也走 grok 槽（不再跳过 provider=="grok"），只在
+      槽未配置/整体熔断时才回落正常链。
     """
     provider_models = _provider_model_map()
     if nsfw_detected:
@@ -5675,6 +5676,21 @@ def _run_path_first_provider(
 
 
 
+def _grok_slot_provider_for_model(model_id: str) -> str:
+    """grok 槽内的模型实际属于哪一档：magmarouter / openrouter / grok。
+
+    `provider_for_model` 会把整条 grok 槽（MagmaRouter、OpenRouter、Grok 官方）
+    都折叠成 provider="grok"。打字这类纯文本调用在上路前必须还原真实档位，
+    否则会拿 MagmaRouter 的模型名去打 Grok 官方端点。
+    """
+    mid = (model_id or "").strip()
+    if mid in tenshi_config.magmarouter_models():
+        return "magmarouter"
+    if mid in tenshi_config.openrouter_models() or "/" in mid:
+        return "openrouter"
+    return "grok"
+
+
 def _plain_text_call(
     provider: str,
     model_id: str,
@@ -5759,6 +5775,9 @@ def _plain_text_call(
             model=model_id,
         )
     elif provider in ("grok", "magmarouter", "openrouter"):
+        # provider=="grok" 是整条 grok 槽的折叠名：按模型真实归属选档位，
+        # 否则 MagmaRouter 的 xploded 模型会被错误地发到 Grok 官方端点。
+        slot_provider = provider if provider != "grok" else _grok_slot_provider_for_model(model_id)
         builders = {
             "grok": lambda: build_grok_paths(
                 GROK_API_KEY, tenshi_config.GROK_BASE_URL, tenshi_config.GROK_PROXIES
@@ -5770,7 +5789,8 @@ def _plain_text_call(
                 OPENROUTER_API_KEY, tenshi_config.OPENROUTER_BASE_URL
             ),
         }
-        paths = provider_health.filter_paths(provider, builders[provider](), model=model_id)
+        paths = provider_health.filter_paths(slot_provider, builders[slot_provider](), model=model_id)
+        provider = slot_provider
     else:
         raise RuntimeError(f"typing 不支持 provider={provider}")
     if not paths:
@@ -5876,12 +5896,17 @@ def run_typing_stage(
     media_files: list[str] | None = None,
     native_media: bool = False,
     gemini_only: bool = False,
+    nsfw: bool = False,
 ) -> tuple[str, bool, str]:
     """第二步「打字」：把她心里的样子变成真正发出去的字。
 
     先用「心里」那一步成功的模型，再按主链顺序换，最多 REPLY_TYPING_MAX_MODELS 个；
     整段另有共享预算 REPLY_TYPING_TOTAL_TIMEOUT_SEC。
     reject(text) 返回 True 表示这次输出不能用（如泄漏模型名），换下一个模型。
+
+    nsfw=True 时只走 grok 槽（MagmaRouter → OpenRouter → Grok）：NSFW 回合的
+    打字与「心里」同一条特别链路，不再回落到正常对话链；槽内模型顺序即降级顺序。
+    （强制 Gemini 的 force_configured_model / gemini_only 场景除外。）
 
     返回 (要发的字, 是否不回, model_id)；全部失败返回 ("", False, "")。
     """
@@ -5895,24 +5920,40 @@ def run_typing_stage(
     messages = [{"role": "user", "content": typing_user}]
     if media_files:
         messages[0].update(files=media_files, native_media=native_media)
-    candidates = [
+    normal_candidates = [
         (model_id, provider) for model_id in order
         if (provider := _provider_from_model_id(model_id)) != "grok"
         and (not gemini_only or provider == "gemini")
         and (force_configured_model or not _provider_is_dead_this_round(provider))
     ]
-    # Give each provider a chance before trying more models on the same backend.
-    seen = set()
-    first, rest = [], []
-    for candidate in candidates:
-        provider = candidate[1]
-        (rest if provider in seen else first).append(candidate)
-        seen.add(provider)
-    candidates = (first + rest)[:max_models]
+    # NSFW 回合：打字也走 grok 槽（MagmaRouter → OpenRouter → Grok），
+    # 槽内顺序即降级顺序；不回落正常对话链。
+    slot_candidates = []
+    if nsfw and not (gemini_only or force_configured_model):
+        slot_candidates = [
+            (model_id, "grok") for model_id in order
+            if _provider_from_model_id(model_id) == "grok"
+        ]
+    if slot_candidates:
+        candidates = slot_candidates
+        max_models = len(candidates)
+    else:
+        candidates = normal_candidates
+        # Give each provider a chance before trying more models on the same backend.
+        seen = set()
+        first, rest = [], []
+        for candidate in candidates:
+            provider = candidate[1]
+            (rest if provider in seen else first).append(candidate)
+            seen.add(provider)
+        candidates = (first + rest)[:max_models]
+    slot_mode = bool(slot_candidates)
     for index, (model_id, provider) in enumerate(candidates):
         if reply_deadline_exceeded():
             break
-        if not force_configured_model and _provider_is_dead_this_round(provider):
+        # 槽内各模型属于同一折叠 provider=="grok"，单个 xploded 模型的 400
+        # 不能连带把整条槽判死；槽模式逐个模型重试，由共享预算兜底。
+        if not force_configured_model and not slot_mode and _provider_is_dead_this_round(provider):
             continue
         remaining = None if stage_deadline is None else stage_deadline - time.monotonic()
         if remaining is not None and remaining <= 0:
@@ -5925,7 +5966,12 @@ def run_typing_stage(
                 remaining = min(remaining, hard_remaining - reserve)
                 if remaining <= 0:
                     break
-            remaining /= len(candidates) - index
+            # NSFW 槽内候选多：给靠前的候选更完整的单次预算，避免每个都只剩零头；
+            # 合计仍受 stage_deadline 约束。
+            divisor = len(candidates) - index
+            if nsfw:
+                divisor = min(divisor, 3)
+            remaining /= divisor
         try:
             raw = _plain_text_call(provider, model_id, typing_system, messages, max_sec=remaining)
         except Exception as e:
@@ -7534,6 +7580,7 @@ def _main_impl(*, force_gemini_flash: bool = False):
     visible_streamer = streamer
     inner_text = ""
     typing_model = ""
+    typing_system_text = ""
     reply_no_send = False
     if two_step:
         _inner_proto = reply_two_stage.inner_protocol(perception=False)
@@ -7823,16 +7870,16 @@ def _main_impl(*, force_gemini_flash: bool = False):
             _typing_bond = ""
         else:
             _typing_bg, _typing_bond = "", bond_typing
+        typing_system_text = reply_two_stage.build_typing_system(
+            tenshi_config.PERSONA_CARD,
+            bond_block=_typing_bond,
+            background=_typing_bg,
+            reaction_block=reactions.typing_prompt_block(),
+        )
         typed_text, reply_no_send, typing_model = run_typing_stage(
             model_chain=model_chain,
-            typing_system=reply_two_stage.build_typing_system(
-                tenshi_config.PERSONA_CARD,
-                bond_block=_typing_bond,
-                background=_typing_bg,
-
-
-                reaction_block=reactions.typing_prompt_block(),
-            ),
+            nsfw=nsfw_detected,
+            typing_system=typing_system_text,
             typing_user=reply_two_stage.build_typing_user(
                 history_messages=_payload_for_typing[:-1],
                 latest=reply_two_stage.latest_user_text(_payload_for_typing),
@@ -7956,17 +8003,29 @@ def _main_impl(*, force_gemini_flash: bool = False):
             choice_budget, final_response = parse_choice_reply(final_response)
 
             def _choice_rewrite_call(prompt: str, _base=final_response) -> str:
-                payload = copy.deepcopy(list(messages_payload or []))
+                # 两段式：改写器必须用「打字」的上下文/系统/模型，而不是「心里」的，
+                # 否则会拿到 inner cue + 内部协议，按心里阶段的口吻重写已发出的字。
+                _rewrite_messages = _payload_for_typing if two_step else messages_payload
+                payload = copy.deepcopy(list(_rewrite_messages or []))
                 payload.append({"role": "assistant", "content": _base})
                 payload.append({"role": "user", "content": prompt})
-                return call_dialog_model_once(
-                    provider="gemini" if gemini_only else last_success_provider,
-                    model_id=(typing_model or model_chain[0]) if gemini_only else last_success_model_id,
-                    system_prompt=claude_system,
-                    flat_system_prompt=system_prompt,
+                _rewrite_provider = _provider_from_model_id(typing_model) if typing_model else last_success_provider
+                _rewrite_model = typing_model or last_success_model_id
+                if gemini_only:
+                    _rewrite_provider, _rewrite_model = "gemini", typing_model or model_chain[0]
+                _rewritten = call_dialog_model_once(
+                    provider=_rewrite_provider,
+                    model_id=_rewrite_model,
+                    system_prompt=typing_system_text if two_step else claude_system,
+                    flat_system_prompt=typing_system_text if two_step else system_prompt,
                     messages_payload=payload,
                     filtered_claude_tools=filtered_claude_tools,
                 )
+                # 打字协议里带「（不回）」：改写器若照做，不能把静默标记当正文。
+                if not _rewritten:
+                    return ""
+                _rewritten_text, _rewritten_no_send = reply_two_stage.parse_typed_with_stickers(_rewritten)
+                return "" if _rewritten_no_send else _rewritten_text
 
             choice_guard = apply_choice_guard(
                 body=final_response,

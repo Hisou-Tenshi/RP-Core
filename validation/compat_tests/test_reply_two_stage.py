@@ -311,6 +311,58 @@ class TypingStageTest(unittest.TestCase):
         self.assertEqual(seen, ["claude-sonnet-5-5"])
         self.assertEqual(out, ("行", False, "claude-sonnet-5-5"))
 
+    def test_nsfw_typing_uses_only_grok_slot(self):
+        """NSFW 回合：打字也走 grok 槽（特别链路），不回落正常对话链。"""
+        from config import models as models_config
+
+        slot = self.tr.tenshi_config.grok_slot_models()
+        self.assertTrue(all(models_config.provider_for_model(m) == "grok" for m in slot))
+        seen = []
+
+        def plain(provider, model_id, system, messages, max_sec=None):
+            seen.append((provider, model_id))
+            if model_id == slot[0]:
+                raise TimeoutError("上游超时")
+            return "行"
+
+        chain = slot[:2] + ["claude-sonnet-5-5", "deepseek-flash"]
+        with mock.patch.object(self.tr, "_plain_text_call", side_effect=plain):
+            out = self._run(model_chain=chain, nsfw=True)
+        self.assertEqual([m for _p, m in seen], [slot[0], slot[1]])
+        self.assertTrue(all(p == "grok" for p, _m in seen))
+        self.assertEqual(out, ("行", False, slot[1]))
+
+    def test_nsfw_typing_slot_not_poisoned_by_one_model_error(self):
+        """槽内单个模型的确定性错误不能把整条 grok 槽判死（否则打字直接失败）。"""
+        slot = self.tr.tenshi_config.grok_slot_models()
+        seen = []
+
+        def plain(provider, model_id, system, messages, max_sec=None):
+            seen.append(model_id)
+            if model_id == slot[0]:
+                raise TypeError("schema invalid")
+            return "行"
+
+        with mock.patch.object(self.tr, "_plain_text_call", side_effect=plain),\
+             mock.patch.object(self.tr, "should_skip_provider_on_error",
+                               side_effect=lambda e: (True, "400") if "schema" in str(e) else (False, "")):
+            out = self._run(model_chain=slot[:2], nsfw=True)
+        self.assertEqual(seen, slot[:2])
+        self.assertEqual(out, ("行", False, slot[1]))
+
+    def test_nsfw_typing_falls_back_when_slot_empty(self):
+        """槽没配置任何模型时才允许回落正常链（否则 NSFW 打字会直接失败）。"""
+        seen = []
+
+        def plain(provider, model_id, system, messages, max_sec=None):
+            seen.append(model_id)
+            return "行"
+
+        with mock.patch.object(self.tr, "_plain_text_call", side_effect=plain):
+            out = self._run(model_chain=["claude-sonnet-5-5"], nsfw=True)
+        self.assertEqual(seen, ["claude-sonnet-5-5"])
+        self.assertEqual(out, ("行", False, "claude-sonnet-5-5"))
+
     def test_gateway_placeholder_falls_through_to_next_model(self):
         """2026-11-12 事故：网关中文占位被当成正常打字结果直接外发。
 
@@ -333,6 +385,51 @@ class TypingStageTest(unittest.TestCase):
         self.assertFalse(s.delete_message())
         s.reset_text()
         self.assertEqual(s.stream_buffer, "")
+
+
+class GrokSlotRoutingTest(unittest.TestCase):
+    """grok 槽折叠名 provider=="grok" 必须按模型真实归属还原档位再上路。"""
+
+    @classmethod
+    def setUpClass(cls):
+        import tenshi_reply
+
+        cls.tr = tenshi_reply
+
+    def test_provider_for_model_classification(self):
+        cfg = self.tr.tenshi_config
+        self.assertEqual(self.tr._grok_slot_provider_for_model(cfg.magmarouter_models()[0]), "magmarouter")
+        self.assertEqual(self.tr._grok_slot_provider_for_model(cfg.openrouter_models()[0]), "openrouter")
+        self.assertEqual(self.tr._grok_slot_provider_for_model(cfg.GROK_MODELS[0]), "grok")
+
+    def test_plain_text_call_routes_magmarouter_model_to_magmarouter(self):
+        cfg = self.tr.tenshi_config
+        model_id = cfg.magmarouter_models()[0]
+        calls = {}
+        path = {"name": "MagmaRouter", "api_key": "k", "base_url": "http://x/v1", "is_official": True}
+
+        def fake_filter(provider, paths_in, model=None):
+            calls["provider"] = provider
+            calls["model"] = model
+            return [path]
+
+        def fake_magmarouter(model_id_, flat, messages, llm_path=None):
+            calls["call"] = ("magmarouter", model_id_, llm_path)
+            return "行"
+
+        with mock.patch.object(self.tr.provider_health, "filter_paths", side_effect=fake_filter),\
+             mock.patch.object(self.tr, "build_magmarouter_paths", return_value=[path]),\
+             mock.patch.object(self.tr, "build_grok_paths") as build_grok,\
+             mock.patch.object(self.tr, "call_magmarouter", side_effect=fake_magmarouter),\
+             mock.patch.object(self.tr, "call_grok") as call_grok:
+            out = self.tr._plain_text_call("grok", model_id, "SYS", [{"role": "user", "content": "U"}])
+        self.assertEqual(out, "行")
+        self.assertEqual(calls["provider"], "magmarouter")
+        self.assertEqual(calls["model"], model_id)
+        self.assertEqual(calls["call"][0], "magmarouter")
+        self.assertEqual(calls["call"][1], model_id)
+        build_grok.assert_not_called()
+        call_grok.assert_not_called()
 
 
 class RecoveryExclusionTest(unittest.TestCase):
