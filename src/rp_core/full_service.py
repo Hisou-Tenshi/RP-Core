@@ -120,9 +120,9 @@ def _alert_email(level: str, subject: str, body: str):
     recipient = (os.environ.get("CF_EMAIL_TO") or "").strip()
     if not (account and token and sender and recipient):
         return
-    sender_name = (
-        os.environ.get(f"CF_EMAIL_FROM_NAME_{level.upper()}") or ""
-    ).strip() or ("天子·严重" if level == "critical" else "天子·警告")
+    sender_name = (os.environ.get(f"CF_EMAIL_FROM_NAME_{level.upper()}") or "").strip() or (
+        "天子·严重" if level == "critical" else "天子·警告"
+    )
     from_value = sender if "<" in sender else f"{sender_name} <{sender}>"
     to_value = recipient if "<" in recipient else f"大小姐 <{recipient}>"
     payload = json.dumps(

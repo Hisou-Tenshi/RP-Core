@@ -252,9 +252,21 @@ def test_provider_health_is_dispatched_by_cloudflare_not_github_schedule():
     # The Cloudflare Worker is the only clock: the runtime and the monthly keepalive
     # are dispatch-driven so a GitHub cron cannot drift or be auto-disabled.
     assert "rp_event" in source and "rp_keepalive" in source
-    instance = next(value for key, value in yaml.safe_load((root / ".github/workflows/instance.yml").read_text()).items() if key is True or key == "on")
+    instance = next(
+        value
+        for key, value in yaml.safe_load(
+            (root / ".github/workflows/instance.yml").read_text()
+        ).items()
+        if key is True or key == "on"
+    )
     assert "schedule" not in instance
     assert instance["repository_dispatch"]["types"] == ["rp_event"]
-    keepalive = next(value for key, value in yaml.safe_load((root / ".github/workflows/keepalive.yml").read_text()).items() if key is True or key == "on")
+    keepalive = next(
+        value
+        for key, value in yaml.safe_load(
+            (root / ".github/workflows/keepalive.yml").read_text()
+        ).items()
+        if key is True or key == "on"
+    )
     assert "schedule" not in keepalive
     assert keepalive["repository_dispatch"]["types"] == ["rp_keepalive"]
