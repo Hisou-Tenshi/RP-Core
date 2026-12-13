@@ -38,7 +38,8 @@ CHAT_PERMANENT_THRESHOLD = float(os.getenv("CHAT_PERMANENT_THRESHOLD") or 1.2)
 
 
 
-CHAT_LOG_ARCHIVE_KEEP_WEEKS = int(os.getenv("CHAT_LOG_ARCHIVE_KEEP_WEEKS") or 2)
+# Keep a wider unarchived window so a stuck summary cursor has more time to catch up.
+CHAT_LOG_ARCHIVE_KEEP_WEEKS = int(os.getenv("CHAT_LOG_ARCHIVE_KEEP_WEEKS") or 8)
 
 CHAT_LOG_ARCHIVE_MIN_MESSAGES_PER_SLICE = int(os.getenv("CHAT_LOG_ARCHIVE_MIN_MESSAGES_PER_SLICE") or 35)
 
@@ -122,12 +123,17 @@ DAILY_SUMMARY_SCHEDULE_UTC = os.getenv("DAILY_SUMMARY_SCHEDULE_UTC") or "14:11-2
 
 
 
-_SUMMARY_GUARD_RAW = (os.getenv("SUMMARY_EXECUTION_GUARD_ENABLED") or "1").strip().lower()
+# The Cloudflare scheduler owns the cadence, so the old quiet-window gate is off by
+# default: a wake at any fixed hour may spend its budget on summarizing. Operators can
+# still opt back in through the environment.
+_SUMMARY_GUARD_RAW = (os.getenv("SUMMARY_EXECUTION_GUARD_ENABLED") or "0").strip().lower()
 SUMMARY_EXECUTION_GUARD_ENABLED = _SUMMARY_GUARD_RAW not in ("0", "false", "no", "off")
-SUMMARY_EXECUTION_WINDOWS = os.getenv("SUMMARY_EXECUTION_WINDOWS") or "22:00-08:00"
-SUMMARY_ACTIVITY_IDLE_SECONDS = int(os.getenv("SUMMARY_ACTIVITY_IDLE_SECONDS") or 45 * 60)
+SUMMARY_EXECUTION_WINDOWS = os.getenv("SUMMARY_EXECUTION_WINDOWS") or "00:00-24:00"
+# With the quiet-window gate retired, do not wait for 45 minutes of silence: a
+# fixed scheduler hour may fall right after the owner spoke.
+SUMMARY_ACTIVITY_IDLE_SECONDS = int(os.getenv("SUMMARY_ACTIVITY_IDLE_SECONDS") or 0)
 
-SUMMARY_EXECUTION_CATCHUP_HOURS = int(os.getenv("SUMMARY_EXECUTION_CATCHUP_HOURS") or 10)
+SUMMARY_EXECUTION_CATCHUP_HOURS = int(os.getenv("SUMMARY_EXECUTION_CATCHUP_HOURS") or 72)
 
 
 LOG_UPDATE_LLM_MAX_ATTEMPTS = int(os.getenv("LOG_UPDATE_LLM_MAX_ATTEMPTS") or 8)

@@ -185,29 +185,56 @@ environments remain separate.
 The existing private diagnostic probe remains available for live ingress checks and
 shadow validation. Its local outputs do not replace the shared dashboard's results.
 
-### Cloudflare Cron trigger
+### Cloudflare scheduler
 
-GitHub `schedule` is deliberately not used: the probe cadence belongs to the
-deployment that runs the trigger, and Actions cron can start late under load. The
-workflow accepts `repository_dispatch` with event type `rp_provider_health`; a Cron
-Trigger posts it every three hours.
+GitHub `schedule` is deliberately not used anywhere in the runtime: Actions cron can
+start late under load, and public-repository schedules are silently disabled after 60
+days without activity. The deployment's only clock is one Worker,
+`integrations/cloudflare/provider-health-trigger.mjs`, with a single Cron Trigger
+`0 * * * *` (UTC, hourly). On every whole-hour tick it decides what that hour means:
 
-1. Deploy `integrations/cloudflare/provider-health-trigger.mjs` as its own Worker
-   (Workers & Pages → Create → Worker, paste the file, deploy).
-2. Add `PUBLIC_REPOSITORY` = `OWNER/rp-core` and the secret `DISPATCH_TOKEN`, a
-   fine-grained token for that public repository with only **Contents: Write**.
-   Never reuse a token that can reach the private data repository.
-3. Add a Cron Trigger with expression `0 */3 * * *` (UTC; 08:00, 11:00, 14:00, ...
-   in UTC+8). Keep it the only schedule for this workflow.
-4. Verify: `GET <worker-url>/health` answers `ok`, then wait for the next cron run
-   or, when `TRIGGER_SECRET` is set, `POST <worker-url>/trigger` with
-   `Authorization: Bearer <TRIGGER_SECRET>`. A new `RP provider health` run must
-   appear in Actions. The dispatch call returns 204 even when no workflow matches,
-   so the run is the proof, not the status code.
+- Provider-health probe: when `hour % PROBE_INTERVAL_HOURS == 0` (default 3) it posts
+  `rp_provider_health`, the only non-manual trigger `.github/workflows/provider-health.yml`
+  accepts.
+- Engine wake: at `WAKE_HOURS_UTC` (default `2,5,8,11,14,17,20,23`, i.e. 10:00, 13:00,
+  16:00, 19:00, 22:00 and 01:00, 04:00, 07:00 UTC+8) it posts `rp_event` with
+  `client_payload.instance_id`, which runs `.github/workflows/instance.yml`. That run
+  drains the private inbox and executes whatever maintenance (summary, archive, cleanup,
+  daily backup) is due, then pushes to the data repository. `instance.yml` has no
+  `schedule:` block, so these wakes are the only periodic engine clock.
+- Monthly keepalive: on day 1 at 00:00 UTC it posts `rp_keepalive`, which is the
+  dispatch trigger for `.github/workflows/keepalive.yml`.
 
-Pasting `dispatchProviderHealth()` and the `scheduled()` branch into an existing
-Worker with the same Cron Trigger works too; keep exactly one trigger per
-repository so runs cannot overlap by accident.
+Bindings:
+
+| Name | Kind | Value |
+| --- | --- | --- |
+| `PUBLIC_REPOSITORY` | plain | `OWNER/rp-core` (the public fork that receives dispatches) |
+| `DISPATCH_TOKEN` | secret | fine-grained token for that public repository, **Contents: Write** only; never private-repository access |
+| `INSTANCE_ID` | plain | instance to wake, default `tenshi` |
+| `PROBE_INTERVAL_HOURS` | plain, optional | default `3` |
+| `WAKE_HOURS_UTC` | plain, optional | comma-separated UTC hours, default `2,5,8,11,14,17,20,23` |
+| `KEEPALIVE` | plain, optional | `0` disables the monthly keepalive dispatch |
+| `TRIGGER_SECRET` | secret, optional | enables `POST /trigger` and `POST /wake` with `Authorization: Bearer <TRIGGER_SECRET>` |
+| `CF_ACCOUNT_ID`, `CF_EMAIL_TOKEN`, `CF_EMAIL_FROM`, `CF_EMAIL_TO` | secrets, optional | Cloudflare Email Sending (REST) for dispatch-failure alerts |
+
+Deploy steps:
+
+1. Edit the existing Worker (or create one) and paste
+   `integrations/cloudflare/provider-health-trigger.mjs`.
+2. Set the bindings above; `DISPATCH_TOKEN` is a separate secret, not a plain variable.
+3. In Triggers → Cron, replace the old expression with exactly `0 * * * *`. A stale
+   `0 */3 * * *` still probes correctly but cannot fire the wake hours, and any second
+   trigger would double the wakes.
+4. Deploy, then `GET <worker-url>/health`: it must answer `ok` with
+   `wake_hours_utc` matching the scheduled hours. Run `POST /trigger` and `POST /wake`
+   (with `TRIGGER_SECRET`) to see both Actions runs start. The dispatch call returns 204
+   even when no workflow matches, so the run is the proof.
+
+Optional alerts: when the four `CF_*` secrets are present, a failed dispatch sends mail
+to `CF_EMAIL_TO` addressed to `大小姐`. The sender name is `天子·严重` by default; set
+`CF_EMAIL_FROM_NAME_CRITICAL` / `CF_EMAIL_FROM_NAME_WARNING` to override. Email Sending
+must be enabled for the account (Email → Email Sending).
 
 ## Local validation
 

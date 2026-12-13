@@ -370,7 +370,13 @@ def sanitize_logs(root: Path, env: dict):
 
 
 def run_full(
-    root: Path, task: str, *, payload: dict | None = None, shadow: bool = False, timeout: int = 1500
+    root: Path,
+    task: str,
+    *,
+    payload: dict | None = None,
+    shadow: bool = False,
+    timeout: int = 1500,
+    force: bool = False,
 ):
     root = root.resolve()
     validate_layout(root)
@@ -405,16 +411,21 @@ def run_full(
     with view(root) as workspace:
         env = environment(root, workspace, shadow=shadow, payload=payload)
         env["RP_ACTIVE_TASK"] = task
+        if force:
+            # A task that has not succeeded for two consecutive days runs at the top
+            # priority: no quiet-window gate, no 02~06 seal, and the whole timeout.
+            env["LOG_UPDATE_FORCE"] = "1"
         if task == "summary":
-            # A summary batch can take minutes. Leave most of the remaining time
-            # for the in-flight batch, knowledge base finalization, and cursor save.
-            soft_timeout = min(12 * 60, timeout / 2)
+            # A summary batch can take tens of minutes now that the scheduler owns the
+            # cadence. Leave the tail of the budget for KB finalization and the cursor
+            # save; forced runs use nearly the entire process timeout.
+            soft_timeout = min(45 * 60, timeout * (0.9 if force else 0.5))
             try:
                 configured = float(env.get("LOG_UPDATE_SOFT_TIMEOUT_SECONDS", ""))
             except ValueError:
                 configured = 0.0
             if math.isfinite(configured) and configured > 0:
-                soft_timeout = min(soft_timeout, configured)
+                soft_timeout = configured if force else min(soft_timeout, configured)
             env["LOG_UPDATE_SOFT_TIMEOUT_SECONDS"] = str(soft_timeout)
         result_path = root / "logs/full-result.json"
         if task == "reply":

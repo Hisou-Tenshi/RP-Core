@@ -4,10 +4,12 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import subprocess
 import sys
 import time
+import urllib.request
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -29,6 +31,26 @@ TASKS = (
     "daily-backup",
     "weekly-backup",
 )
+
+# Escalation: after two missed cycles a task runs first, ignores its quiet-window
+# gate, gets the full process timeout and may resolve a Git conflict by force.
+PRIORITY = {
+    "summary": 0,
+    "archive": 1,
+    "weekly-backup": 2,
+    "daily-backup": 3,
+    "cleanup": 4,
+    "probe": 5,
+}
+ESCALATION_SECONDS = {
+    "summary": 2 * 86400,
+    "archive": 21 * 86400,
+    "weekly-backup": 21 * 86400,
+    "daily-backup": 3 * 86400,
+    "cleanup": 3 * 86400,
+    "probe": 3 * 86400,
+}
+FORCED_TIMEOUT = 5400  # 90 minutes; the worker's cron slots are hours apart.
 
 
 def _porcelain_paths(status: bytes) -> list[str]:
@@ -54,12 +76,94 @@ def _logs_only(paths: list[str]) -> bool:
     return bool(paths) and all(path == "logs" or path.startswith("logs/") for path in paths)
 
 
+def _task_health_path(root: Path) -> Path:
+    return root / ".rp/task-health.json"
+
+
+def load_task_health(root: Path) -> dict:
+    value = read_json(_task_health_path(root), {})
+    return value if isinstance(value, dict) else {}
+
+
+def record_task_health(root: Path, task: str, *, ok: bool):
+    health = load_task_health(root)
+    entry = health.get(task) if isinstance(health.get(task), dict) else {}
+    entry["last_success" if ok else "last_failure"] = time.time()
+    entry["consecutive_failures"] = 0 if ok else int(entry.get("consecutive_failures", 0)) + 1
+    entry["updated_at"] = time.time()
+    health[task] = entry
+    write_json(_task_health_path(root), health)
+
+
+def overdue_tasks(root: Path, config: dict) -> list[str]:
+    """Tasks with two consecutive unsuccessful cycles, highest priority first.
+
+    Two rounds rather than two calendar days: with the Cloudflare scheduler the
+    wake cadence is fixed, so "two missed wakes" is the reliable signal that a
+    task needs the unconditional third-round catch-up.
+    """
+    health = load_task_health(root)
+    due = []
+    for task in config.get("maintenance_seconds", {}):
+        if task not in ESCALATION_SECONDS:
+            continue
+        entry = health.get(task) if isinstance(health.get(task), dict) else {}
+        if int(entry.get("consecutive_failures", 0)) >= 2:
+            due.append(task)
+    return sorted(due, key=lambda task: PRIORITY.get(task, 99))
+
+
+def _alert_email(level: str, subject: str, body: str):
+    account = (os.environ.get("CF_ACCOUNT_ID") or "").strip()
+    token = (os.environ.get("CF_EMAIL_TOKEN") or "").strip()
+    sender = (os.environ.get("CF_EMAIL_FROM") or "").strip()
+    recipient = (os.environ.get("CF_EMAIL_TO") or "").strip()
+    if not (account and token and sender and recipient):
+        return
+    sender_name = (
+        os.environ.get(f"CF_EMAIL_FROM_NAME_{level.upper()}") or ""
+    ).strip() or ("天子·严重" if level == "critical" else "天子·警告")
+    from_value = sender if "<" in sender else f"{sender_name} <{sender}>"
+    to_value = recipient if "<" in recipient else f"大小姐 <{recipient}>"
+    payload = json.dumps(
+        {"to": to_value, "from": from_value, "subject": subject, "text": body}, ensure_ascii=False
+    ).encode("utf-8")
+    request = urllib.request.Request(
+        f"https://api.cloudflare.com/client/v4/accounts/{account}/email/sending/send",
+        data=payload,
+        method="POST",
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=20) as response:
+        response.read()
+
+
+def alert(level: str, title: str, body: str):
+    """Surface a failure in the Actions log and push it to the owner by mail."""
+    annotation = "error" if level == "critical" else "warning"
+    print(f"::{annotation} title={title}::{body}", flush=True)
+    try:
+        _alert_email(level, f"[天子·{'严重' if level == 'critical' else '警告'}] {title}", body)
+    except Exception as error:
+        print(f"::warning title=RP 邮件告警发送失败::{error}", flush=True)
+
+
 def merge_staging(root: Path):
     root = root.resolve()
     if os.environ.get("RP_ALLOW_LIVE") != "1":
         raise RPCError("live_disabled", "Staging reconciliation requires explicit live enablement.")
     validate_layout(root)
     (root / "logs").mkdir(exist_ok=True)
+    dirty = subprocess.run(
+        ["git", "status", "--porcelain=v1", "--untracked-files=no"],
+        cwd=root,
+        capture_output=True,
+        check=False,
+    )
+    if dirty.stdout.strip():
+        # Merge protection: uncommitted private state from a crashed wake must be
+        # committed before merge-staging fast-forwards main, or it is lost.
+        persist(root, "main", task="reply", message="天子上朝：崩落前的残卷已封存")
     env = environment(root, root, shadow=False)
     with (root / "logs/merge-staging.log").open("ab") as log:
         shallow = subprocess.run(
@@ -152,7 +256,14 @@ def legacy_payload(item: dict) -> dict:
     return payload
 
 
-def persist(root: Path, branch="main", *, task="reply", message: str | None = None):
+def persist(
+    root: Path,
+    branch="main",
+    *,
+    task="reply",
+    message: str | None = None,
+    force: bool = False,
+):
     """Stage only private state; the mature sync helper handles retry/merge.
 
     Each task commits as its own author with its own one-line title, so private
@@ -227,6 +338,7 @@ def persist(root: Path, branch="main", *, task="reply", message: str | None = No
                 "--message",
                 title,
                 "--push-when-clean",
+                *(["--force-on-conflict"] if force else []),
                 "--files",
                 *files,
             ],
@@ -287,25 +399,31 @@ def persist(root: Path, branch="main", *, task="reply", message: str | None = No
         )
 
 
-def execute(root, task, payload, *, remote=False, branch="main"):
+def execute(root, task, payload, *, remote=False, branch="main", force=False):
     if task not in TASKS:
         raise RPCError("invalid_params", "Unknown full-runtime task.")
     if task == "reply":
         authorize(root, payload)
     try:
-        result = run_full(root, task, payload=payload)
+        result = run_full(
+            root,
+            task,
+            payload=payload,
+            force=force,
+            timeout=FORCED_TIMEOUT if force else 3600,
+        )
     except Exception as error:
         if task == "reply" and not (
             isinstance(error, RPCError) and error.code == "reply_retryable_failure"
         ):
             quarantine_reply(root, payload)
         if remote:
-            persist(root, branch, task=task)
+            persist(root, branch, task=task, force=force)
         raise
     if task == "reply" and result.get("status") == "delivery_unknown":
         quarantine_reply(root, payload)
     if remote:
-        persist(root, branch, task=task)
+        persist(root, branch, task=task, force=force)
     return result
 
 
@@ -347,6 +465,40 @@ def run_queue(root: Path, config: dict, *, event_id=None, require_remote=False):
         "failed": 0,
         "deferred": 0,
     }
+    overdue = overdue_tasks(root, config)
+    forced_attempted: set[str] = set()
+    if event_id is None and overdue:
+        alert(
+            "warning",
+            "任务连续两日未成功，开始强制补跑",
+            "强制补跑队列：" + "、".join(overdue),
+        )
+        done_ledger = read_json(root / ".rp/maintenance.json", {})
+        if not isinstance(done_ledger, dict):
+            done_ledger = {}
+        for task in overdue:
+            forced_attempted.add(task)
+            try:
+                result = execute(root, task, {}, remote=False, branch=branch, force=True)
+            except Exception as error:
+                record_task_health(root, task, ok=False)
+                alert("critical", f"强制补跑失败：{task}", f"{type(error).__name__}: {error}")
+                counts["failed"] += 1
+                if remote:
+                    persist(root, branch, task=task, force=True)
+                continue
+            status = result.get("status") if isinstance(result, dict) else None
+            if status in {"failed", "deferred", "skipped", "error"}:
+                record_task_health(root, task, ok=False)
+                alert("critical", f"强制补跑未完成：{task}", f"返回状态 {status}")
+                counts["failed"] += 1
+            else:
+                record_task_health(root, task, ok=True)
+                done_ledger[task] = time.time()
+                write_json(root / ".rp/maintenance.json", done_ledger)
+                counts.setdefault("forced", []).append(task)
+                if remote:
+                    persist(root, branch, task=task, force=True)
     items = []
     safe_tasks = {"probe", "summary", "archive", "cleanup", "daily-backup", "weekly-backup"}
     matched = False
@@ -425,6 +577,9 @@ def run_queue(root: Path, config: dict, *, event_id=None, require_remote=False):
     for _, _, identifier, task, payload, receipt, attempts in sorted(
         items, key=lambda row: row[:3]
     )[: config.get("max_events", 25)]:
+        if task in forced_attempted:
+            # Already handled at top priority above; never run twice in one wake.
+            continue
         if task == "summary":
             if summary_attempted:
                 continue
@@ -434,8 +589,15 @@ def run_queue(root: Path, config: dict, *, event_id=None, require_remote=False):
         attempts += 1
         # Persist the guard before launching any process capable of Telegram delivery.
         save_receipt(receipt, identifier, task, "running", attempts)
+        forced = task in overdue
         try:
-            result = run_full(root, task, payload=payload)
+            result = run_full(
+                root,
+                task,
+                payload=payload,
+                force=forced,
+                timeout=FORCED_TIMEOUT if forced else 3600,
+            )
         except Exception as error:
             safe = task in safe_tasks or (
                 isinstance(error, RPCError) and error.code == "reply_retryable_failure"
@@ -447,6 +609,7 @@ def run_queue(root: Path, config: dict, *, event_id=None, require_remote=False):
         outcome = result.get("status") if isinstance(result, dict) else None
         if task == "summary" and outcome == "deferred":
             save_receipt(receipt, identifier, task, "deferred", attempts - 1)
+            record_task_health(root, task, ok=False)
             counts["deferred"] += 1
             continue
         if task == "reply" and outcome not in ("sent", "no_send", "already_completed"):
@@ -457,6 +620,7 @@ def run_queue(root: Path, config: dict, *, event_id=None, require_remote=False):
             counts["failed" if status == "retryable_failure" else "quarantined"] += 1
             continue
         save_receipt(receipt, identifier, task, "completed", attempts, outcome=outcome)
+        record_task_health(root, task, ok=True)
         counts["processed"] += 1
     if event_id is not None and not matched:
         raise RPCError(
@@ -468,23 +632,33 @@ def run_queue(root: Path, config: dict, *, event_id=None, require_remote=False):
         for task, interval in config.get("maintenance_seconds", {}).items():
             if task not in TASKS or task == "reply":
                 raise RPCError("invalid_configuration", "Invalid maintenance task.")
+            if task in forced_attempted:
+                continue
             if task == "summary" and summary_attempted:
                 continue
             if time.time() - done.get(task, 0) < interval:
                 continue
             try:
                 result = execute(root, task, {}, remote=False, branch=branch)
-            except Exception:
+            except Exception as error:
                 counts["failed"] += 1
                 counts.setdefault("maintenance_failed", []).append(task)
+                record_task_health(root, task, ok=False)
+                failures = load_task_health(root).get(task, {}).get("consecutive_failures", 0)
+                if task in overdue or failures >= 2:
+                    alert("critical", f"维护任务失败：{task}", f"连续失败 {failures} 次：{error}")
             else:
                 status = result.get("status")
-                if task == "summary" and status in {"deferred", "skipped"}:
+                if status in {"deferred", "skipped"} or (
+                    task == "summary" and status in {"deferred", "skipped"}
+                ):
                     # The remaining work stays due through closed execution windows.
-                    counts[status] += 1
+                    counts[status if status in counts else "deferred"] += 1
+                    record_task_health(root, task, ok=False)
                 else:
                     done[task] = time.time()
                     write_json(ledger, done)
+                    record_task_health(root, task, ok=True)
             # Commit task data and the maintenance ledger together, also on failure.
             # Persistence failures remain fatal: no further delivery is safe then.
             if remote:

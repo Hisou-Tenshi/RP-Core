@@ -164,7 +164,7 @@ def test_queue_processes_once_and_orders_numeric_messages(root, monkeypatch):
     monkeypatch.setattr(
         service,
         "run_full",
-        lambda root, task, payload: calls.append(payload["msg_id"]) or {"status": "sent"},
+        lambda root, task, payload, **kwargs: calls.append(payload["msg_id"]) or {"status": "sent"},
     )
     config = {"persistence": {"driver": "local"}}
     assert service.run_queue(root, config)["processed"] == 2
@@ -203,7 +203,7 @@ def test_queue_failure_requires_reconciliation(root, monkeypatch):
     assert calls == ["probe", "cleanup"]
 
 
-@pytest.mark.parametrize(("configured", "expected"), [("1500", 720), ("300", 300), ("nan", 720)])
+@pytest.mark.parametrize(("configured", "expected"), [("1500", 750), ("300", 300), ("nan", 750)])
 def test_summary_host_reserves_time_for_finalization(root, monkeypatch, configured, expected):
     host.prepare(root)
     monkeypatch.setenv("RP_ALLOW_LIVE", "1")
@@ -225,6 +225,7 @@ def test_summary_host_reserves_time_for_finalization(root, monkeypatch, configur
 def test_maintenance_saves_summary_progress_without_advancing_its_schedule(root, monkeypatch):
     monkeypatch.setenv("RP_ALLOW_LIVE", "1")
     monkeypatch.setattr(service, "merge_staging", lambda root: None)
+    monkeypatch.setattr(service, "overdue_tasks", lambda root, config: [])
     ledger = root / ".rp/maintenance.json"
     write_json(ledger, {"summary": 1})
     states = iter(["deferred", "skipped", "completed"])
@@ -259,6 +260,7 @@ def test_maintenance_saves_summary_progress_without_advancing_its_schedule(root,
 
 def test_queued_summary_can_resume_without_spending_failure_attempts(root, monkeypatch):
     monkeypatch.setenv("RP_ALLOW_LIVE", "1")
+    monkeypatch.setattr(service, "overdue_tasks", lambda root, config: [])
     write_json(root / "inbox/summary.json", {"full_task": "summary"})
     outcomes = iter(["deferred"] * 4 + ["completed"])
     monkeypatch.setattr(service, "run_full", lambda *a, **kw: {"status": next(outcomes)})

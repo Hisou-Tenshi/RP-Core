@@ -104,6 +104,42 @@ Worker 先把消息全文、引用、附件和定时 note 写入私密 inbox，�
 分钟级随机/定时调度可独立启用。所有同角色任务共用 concurrency group。
 full.json 默认交由 Worker 做分钟级感知轮询，不再额外执行 15 分钟感知，避免双重轮询。
 
+## 调度与追赶（Cloudflare scheduler）
+
+定时入口只有一个：Cloudflare Worker 的 Cron Trigger `0 * * * *`。Worker 自己决定每个
+整点做什么，GitHub 仓内不再保留 `schedule:`：
+
+- 探测：`hour % PROBE_INTERVAL_HOURS == 0`（默认 3）时派发 `rp_provider_health`；
+- 唤醒：`WAKE_HOURS_UTC`（默认 `2,5,8,11,14,17,20,23`，即北京 10/13/16/19/22/01/04/07 点）
+  派发 `rp_event`，与 Telegram 回复共用同一个 `run_queue`；
+- 每月 1 日 00:00 UTC 派发 `rp_keepalive`（`KEEPALIVE=0` 可关）。
+
+引擎侧的旧门禁默认关闭：`SUMMARY_EXECUTION_GUARD_ENABLED=0`、执行窗口
+`00:00-24:00`、空闲等待 0 分钟、回补上限 72 小时。醒着就干活，不再把工作留给
+22:00-08:00 的静默窗。
+
+吞吐：`max_events` 默认 60，单批总结 soft timeout 45 分钟、进程 timeout 60 分钟；
+强制补跑进程 timeout 90 分钟。
+
+连续两轮没有成功的任务会在下一次唤醒时进入**强制补跑**，优先级固定为
+summary → archive → weekly-backup → daily-backup → cleanup → probe：
+
+- `LOG_UPDATE_FORCE=1`：忽略观察窗与 02~06 日界，把当前时刻直接作为封账切点；
+- `tenshi_git_sync.py push --force-on-conflict`：常规推送被拒时用
+  `--force-with-lease` 覆盖远端，覆盖前先把远端 head 打一个
+  `tenshi-backup-<ts>` tag，保证被覆盖的历史还能捞回来；
+- merge-staging 前若工作区有未提交的私有状态，先落库再汇流，避免崩溃残留被
+  `reset --hard` 冲掉。
+
+归档保护：`weekly_archive_tenshi_log.py` 默认保留 8 周，且在把消息移出
+`tenshi_log.json` 前检查 `data/summary_cursor.json`；只要将归档的消息晚于游标就
+exit 75 延后本轮，等总结补齐。归档完成后会回读日志与分片做一致性校验。
+
+严重告警：引擎在强制补跑失败、维护任务连续失败时打印 Actions `::error`，并通过
+Cloudflare Email Sending 发信（`CF_ACCOUNT_ID`、`CF_EMAIL_TOKEN`、`CF_EMAIL_FROM`、
+`CF_EMAIL_TO`；发件名按级别取 `CF_EMAIL_FROM_NAME_CRITICAL/WARNING`，收件名统一
+“大小姐”）。Worker 端的派发失败同样发信；没有 `CF_*` 配置时静默降级为日志。
+
 ## 失败与恢复
 
 完整引擎在可能对外发送前先把 running 回执提交到私密仓；成功后再标记 completed。

@@ -13,8 +13,10 @@ on:
         type: string
   repository_dispatch:
     types: [rp_event]
-  schedule:
-    - cron: '*/15 * * * *'
+# There is deliberately no `schedule:` block: the Cloudflare scheduler
+# (integrations/cloudflare/provider-health-trigger.mjs, Cron Trigger `0 * * * *`)
+# posts rp_event at fixed UTC hours, so a GitHub cron can no longer drift or be
+# silently disabled after 60 days without public activity.
 permissions:
   contents: read
 jobs:

@@ -1,8 +1,10 @@
 name: Monthly public keepalive
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '37 0 1 * *'
+  repository_dispatch:
+    types: [rp_keepalive]
+# The monthly marker is dispatched by the Cloudflare scheduler on day 1, 00:00 UTC;
+# no GitHub `schedule:` because it can be auto-disabled for public repositories.
 permissions:
   contents: read
 concurrency:

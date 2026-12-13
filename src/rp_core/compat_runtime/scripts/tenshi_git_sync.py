@@ -748,6 +748,7 @@ def push_direct(
     attempts: int | None = None,
     base_delay: float | None = None,
     max_delay: float | None = None,
+    force: bool = False,
 ) -> bool:
     """带正确同步与退避的重试推送。被抢推时重试，绝不静默失败。"""
     default_attempts, default_base, default_max = TIER_BUDGET.get(tier, TIER_BUDGET["edge"])
@@ -756,6 +757,7 @@ def push_direct(
     max_delay = max_delay if max_delay is not None else default_max
 
     last_error = ""
+    forced_attempt = False
     for attempt in range(1, attempts + 1):
 
         repo.refresh_head()
@@ -768,6 +770,36 @@ def push_direct(
         else:
             last_error = (push.stderr or push.stdout or "").strip()
             log(f"推送被拒（第 {attempt}/{attempts} 次）：{last_error.splitlines()[-1] if last_error else '未知原因'}")
+
+        if force and not forced_attempt:
+            # Escalated catch-up (third day after two failed days): overwrite the
+            # remote branch instead of reconciling. The lease still protects against
+            # a push that appeared after our last fetch.
+            forced_attempt = True
+            repo.git("fetch", "origin", branch, check=False)
+            # Protection: pin the remote head we are about to overwrite under a backup
+            # tag first, so an unexpected force push never erases a real turn.
+            try:
+                remote_head = repo.out("rev-parse", f"origin/{branch}").strip()
+                if remote_head:
+                    tag = f"refs/tags/tenshi-backup-{int(time.time())}"
+                    repo.git("push", "origin", f"{remote_head}:{tag}", check=False)
+                    log(f"强制覆盖前已备份远端 {branch} 到 {tag}")
+            except Exception as error:  # noqa: BLE001 - backup is best effort but logged
+                warn(f"强制覆盖前的备份标签失败：{error}")
+            forced = repo.git(
+                "push",
+                "--force-with-lease",
+                "origin",
+                f"HEAD:refs/heads/{branch}",
+                check=False,
+            )
+            if forced.returncode == 0:
+                log(f"常规推送被拒，已按强制模式覆盖远端 {branch}（--force-with-lease）")
+                if verify_landed(repo, branch, repo.pushed_sha):
+                    return True
+            last_error = (forced.stderr or forced.stdout or "").strip() or last_error
+            warn(f"强制覆盖也失败：{last_error.splitlines()[-1] if last_error else '未知原因'}")
 
         if attempt == attempts:
             break
@@ -950,7 +982,7 @@ def cmd_push(args: argparse.Namespace) -> int:
         return 0
 
     if tier in DIRECT_TIERS:
-        ok = push_direct(repo, args.branch, tier=tier)
+        ok = push_direct(repo, args.branch, tier=tier, force=getattr(args, "force_on_conflict", False))
     else:
         run_id = args.run_id or os.environ.get("GITHUB_RUN_ID") or str(int(time.time()))
         workflow = args.workflow or os.environ.get("GITHUB_WORKFLOW") or "tenshi"
@@ -997,6 +1029,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--push-when-clean",
         action="store_true",
         help="没有任何变更时也照样走一次 push（一般不需要）",
+    )
+    push.add_argument(
+        "--force-on-conflict",
+        action="store_true",
+        help="推送被拒时用 --force-with-lease 覆盖远端（仅强制补跑使用）",
     )
     push.set_defaults(func=cmd_push)
 

@@ -5,7 +5,7 @@
     "driver": "git",
     "branch": "main"
   },
-  "max_events": 25,
+  "max_events": 60,
   "maintenance_seconds": {
     "summary": 10800,
     "archive": 604800,

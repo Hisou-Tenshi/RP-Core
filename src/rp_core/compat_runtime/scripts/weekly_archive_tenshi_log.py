@@ -322,6 +322,45 @@ def main() -> int:
             print("[weekly_archive] computed archive_week_starts empty (skip)")
             return 0
 
+        # Archive protection: never move messages out of tenshi_log.json before the
+        # summary cursor has read them. If the cursor lags behind anything this run
+        # would archive, defer (exit 75) so the maintenance wake retries after the
+        # summary catch-up instead of silently dropping unsummarized history.
+        allow_behind = (os.environ.get("TENSHI_ARCHIVE_ALLOW_BEHIND_CURSOR") or "").strip().lower() in (
+            "1",
+            "true",
+            "yes",
+            "on",
+        )
+        cursor_path = os.path.join(os.path.dirname(log_path), "summary_cursor.json")
+        try:
+            with open(cursor_path, "r", encoding="utf-8") as fh:
+                last_summarized = float(json.load(fh).get("last_summarized_time") or 0)
+        except Exception:
+            last_summarized = 0.0
+        if not allow_behind and last_summarized > 0:
+            unread = 0
+            for conv in current_data:
+                if not isinstance(conv, dict):
+                    continue
+                for msg in conv.get("chat_history", []) or []:
+                    try:
+                        msg_ts = int(float(msg.get("time") or 0))
+                    except (TypeError, ValueError):
+                        continue
+                    if msg_ts <= last_summarized:
+                        continue
+                    if _week_start_utc_ts(msg_ts) in archive_week_starts:
+                        unread += 1
+            if unread:
+                print(
+                    f"[weekly_archive] 归档保护：{unread} 条将归档的消息晚于 summary cursor"
+                    f"（{datetime.fromtimestamp(last_summarized, timezone.utc).isoformat()}），"
+                    "本轮 defer，等待总结补齐。",
+                    file=sys.stderr,
+                )
+                return 75
+
         print(f"[weekly_archive] planning slices={slices} (min_slice={min_slice}) kept_count={kept_count}")
 
         if args.dry_run:
@@ -486,6 +525,21 @@ def main() -> int:
                     pass
             return 1
 
+
+        # Verification: the written log and every touched slice must stay loadable and
+        # the touched slices must carry exactly the planned payloads.
+        try:
+            verify_data = _load_json_text(log_path)
+            if not isinstance(verify_data, list):
+                raise ValueError("tenshi_log.json 不再是数组")
+            for base in slices_to_update:
+                written = _load_json_text(_archive_paths_for_slice(base)[0])
+                if written != merged_slice_payloads[base]:
+                    raise ValueError(f"归档分片 {base} 校验不一致")
+            print("[weekly_archive] 校验通过：日志与归档分片一致")
+        except Exception as e:
+            print(f"[weekly_archive] VERIFY FAILED: {e}", file=sys.stderr)
+            return 1
 
         for tmp_json, tmp_gz in tmp_archive_paths:
             try:

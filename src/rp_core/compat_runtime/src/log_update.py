@@ -1187,8 +1187,21 @@ def latest_effective_message_time(log_data) -> float | None:
     return latest
 
 
+def summary_force_mode() -> bool:
+    """Forced runs bypass the quiet-window gate and the 02~06 seal.
+
+    The host sets LOG_UPDATE_FORCE when a task has not succeeded for two consecutive
+    days; a forced run must not be allowed to skip again and spend another day idle.
+    """
+    return os.environ.get("LOG_UPDATE_FORCE", "").strip().lower() in ("1", "true", "yes", "on")
+
+
 def evaluate_summary_execution_guard(now_local: datetime.datetime, latest_msg_ts: float | None):
     """Return (should_skip, reason). reason is always a short Chinese log line."""
+    if summary_force_mode():
+        return False, (
+            f"强制模式：本地 {now_local.strftime('%Y-%m-%d %H:%M')} 无条件执行总结（忽略执行门禁）。"
+        )
     if not bool(getattr(tenshi_config, "SUMMARY_EXECUTION_GUARD_ENABLED", True)):
         return False, (
             f"执行门禁已关闭；本地 {now_local.strftime('%Y-%m-%d %H:%M')} 继续总结。"
@@ -1256,6 +1269,8 @@ def global_segment_and_summarize(pending_messages, start_monotonic=None, soft_ti
         today's 02~06 cut. If 02~06 never had a qualifying gap, skip this run.
     """
 
+
+    force_mode = summary_force_mode()
 
     pending_messages = [m for m in pending_messages if not is_context_masked_message(m)]
     if not pending_messages:
@@ -1401,14 +1416,27 @@ def global_segment_and_summarize(pending_messages, start_monotonic=None, soft_ti
         effective_times_all = _effective_times_in_range()
         period_start_cut = None
 
-        if not summary_cut_observation_complete(now_local, calendar_today, last_cut_hour):
+        observation_complete = summary_cut_observation_complete(
+            now_local, calendar_today, last_cut_hour
+        )
+        if not observation_complete and not force_mode:
             logger.info(
                 f"今晚 02~{last_cut_hour:02d} 观察窗尚未结束（本地 {now_local.strftime('%Y-%m-%d %H:%M')}）；"
                 f"开放式沉默不能当作切点（之后仍可能在 02~{last_cut_hour:02d} 出现对话）。本轮跳过，不推进 cursor。"
             )
             return None, None, "skipped"
 
-        if pre_cutoff:
+        if force_mode and (not observation_complete or pre_cutoff):
+            # Forced catch-up in one pass: freeze everything up to now instead of
+            # waiting for the 02~06 seal / day boundary. Per-day splits still apply.
+            gate_date = calendar_today
+            today_cut = float(now_local.timestamp())
+            period_start_cut = None
+            logger.warning(
+                f"强制模式（本地 {now_local.strftime('%Y-%m-%d %H:%M')}）：忽略 02~{last_cut_hour:02d} "
+                f"观察窗与日界限制，封账切点取当前时间。"
+            )
+        elif pre_cutoff:
             period_end_date = calendar_today
             period_start_date = calendar_today - datetime.timedelta(days=1)
             period_end_cut = _best_hour_cut_for_date(period_end_date, effective_times_all)
@@ -1429,8 +1457,14 @@ def global_segment_and_summarize(pending_messages, start_monotonic=None, soft_ti
             gate_date = calendar_today
             today_cut = _best_hour_cut_for_date(gate_date, effective_times_all)
             if today_cut is None:
-                logger.info("当日 02~06 未找到满足沉默阈值的切点；按硬门禁本次不做任何总结。")
-                return None, None, "skipped"
+                if force_mode:
+                    today_cut = float(now_local.timestamp())
+                    logger.warning(
+                        "当日 02~06 没有满足沉默阈值的切点；强制模式改用当前时间封账。"
+                    )
+                else:
+                    logger.info("当日 02~06 未找到满足沉默阈值的切点；按硬门禁本次不做任何总结。")
+                    return None, None, "skipped"
             today_cut = float(today_cut)
             logger.info(
                 f"日界后调度（本地 {now_local.strftime('%Y-%m-%d %H:%M')}）："
@@ -1463,7 +1497,11 @@ def global_segment_and_summarize(pending_messages, start_monotonic=None, soft_ti
         while cur_date <= end_date:
             ts = _best_hour_cut_for_date(cur_date, effective_times_all)
             if ts is None:
-                if cur_date != gate_date:
+                if force_mode:
+                    ts = _fallback_48h_longest_gap_cut(cur_date, effective_times_all) or _split_ts_for_day(
+                        cur_date, cutoff_hour
+                    )
+                elif cur_date != gate_date:
                     ts = _fallback_48h_longest_gap_cut(cur_date, effective_times_all)
             if ts is not None and float(ts) < float(today_cut):
                 split_points.append(float(ts))
