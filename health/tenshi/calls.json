@@ -1,69 +1,64 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-14T09:00:53+00:00",
+  "generated_at_utc": "2026-12-14T12:00:53+00:00",
   "window": 500,
   "sample_size": 500,
   "providers": {
-    "gemini": {
+    "gpt": {
+      "dragon": {
+        "calls": 109,
+        "success": 102,
+        "failure": 7
+      },
       "codeyu": {
-        "calls": 39,
-        "success": 28,
+        "calls": 4,
+        "success": 4,
+        "failure": 0
+      },
+      "totokens": {
+        "calls": 9,
+        "success": 5,
+        "failure": 4
+      }
+    },
+    "gemini": {
+      "totokens": {
+        "calls": 11,
+        "success": 5,
+        "failure": 6
+      },
+      "codeyu": {
+        "calls": 40,
+        "success": 29,
         "failure": 11
       },
       "dragon": {
-        "calls": 195,
+        "calls": 197,
         "success": 157,
-        "failure": 38
+        "failure": 40
       },
       "official": {
-        "calls": 7,
+        "calls": 6,
         "success": 5,
-        "failure": 2
-      },
-      "coderplan": {
-        "calls": 7,
-        "success": 0,
-        "failure": 7
-      },
-      "totokens": {
-        "calls": 11,
-        "success": 4,
-        "failure": 7
-      }
-    },
-    "gpt": {
-      "dragon": {
-        "calls": 105,
-        "success": 98,
-        "failure": 7
-      },
-      "codeyu": {
-        "calls": 5,
-        "success": 4,
         "failure": 1
       },
-      "totokens": {
-        "calls": 14,
-        "success": 9,
-        "failure": 5
-      },
       "coderplan": {
-        "calls": 1,
+        "calls": 6,
         "success": 0,
-        "failure": 1
+        "failure": 6
       }
     },
     "qwen": {
       "official": {
-        "calls": 47,
-        "success": 47,
+        "calls": 49,
+        "success": 49,
         "failure": 0
       }
     },
     "deepseek": {
       "official": {
-        "calls": 49,
-        "success": 49,
+        "calls": 51,
+        "success": 51,
         "failure": 0
       }
     },
@@ -79,8 +74,8 @@
         "failure": 0
       },
       "totokens": {
-        "calls": 7,
-        "success": 4,
+        "calls": 5,
+        "success": 2,
         "failure": 3
       }
     },
