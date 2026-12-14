@@ -1,9 +1,33 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-13T21:00:55+00:00",
+  "generated_at_utc": "2026-12-14T00:00:50+00:00",
   "window": 500,
   "sample_size": 500,
   "providers": {
+    "qwen": {
+      "official": {
+        "calls": 35,
+        "success": 35,
+        "failure": 0
+      }
+    },
+    "claude": {
+      "dragon": {
+        "calls": 6,
+        "success": 2,
+        "failure": 4
+      },
+      "codeyu_base": {
+        "calls": 3,
+        "success": 3,
+        "failure": 0
+      },
+      "totokens": {
+        "calls": 18,
+        "success": 15,
+        "failure": 3
+      }
+    },
     "gpt": {
       "dragon": {
         "calls": 71,
@@ -16,8 +40,8 @@
         "failure": 5
       },
       "totokens": {
-        "calls": 40,
-        "success": 31,
+        "calls": 39,
+        "success": 30,
         "failure": 9
       },
       "coderplan": {
@@ -28,9 +52,9 @@
     },
     "gemini": {
       "dragon": {
-        "calls": 217,
-        "success": 176,
-        "failure": 41
+        "calls": 214,
+        "success": 174,
+        "failure": 40
       },
       "codeyu": {
         "calls": 27,
@@ -38,8 +62,8 @@
         "failure": 12
       },
       "totokens": {
-        "calls": 30,
-        "success": 18,
+        "calls": 29,
+        "success": 17,
         "failure": 12
       },
       "official": {
@@ -53,13 +77,6 @@
         "failure": 1
       }
     },
-    "qwen": {
-      "official": {
-        "calls": 32,
-        "success": 32,
-        "failure": 0
-      }
-    },
     "deepseek": {
       "official": {
         "calls": 35,
@@ -67,27 +84,10 @@
         "failure": 0
       }
     },
-    "claude": {
-      "codeyu_base": {
-        "calls": 2,
-        "success": 2,
-        "failure": 0
-      },
-      "totokens": {
-        "calls": 18,
-        "success": 16,
-        "failure": 2
-      },
-      "dragon": {
-        "calls": 4,
-        "success": 1,
-        "failure": 3
-      }
-    },
     "magmarouter": {
       "official": {
-        "calls": 4,
-        "success": 4,
+        "calls": 3,
+        "success": 3,
         "failure": 0
       }
     }
