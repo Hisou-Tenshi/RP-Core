@@ -1,24 +1,51 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-14T03:01:00+00:00",
+  "generated_at_utc": "2026-12-14T06:00:59+00:00",
   "window": 500,
   "sample_size": 500,
   "providers": {
-    "gpt": {
+    "gemini": {
       "dragon": {
-        "calls": 87,
-        "success": 80,
+        "calls": 197,
+        "success": 157,
+        "failure": 40
+      },
+      "official": {
+        "calls": 7,
+        "success": 5,
+        "failure": 2
+      },
+      "coderplan": {
+        "calls": 7,
+        "success": 0,
+        "failure": 7
+      },
+      "totokens": {
+        "calls": 13,
+        "success": 6,
         "failure": 7
       },
       "codeyu": {
-        "calls": 7,
+        "calls": 38,
+        "success": 27,
+        "failure": 11
+      }
+    },
+    "gpt": {
+      "dragon": {
+        "calls": 100,
+        "success": 93,
+        "failure": 7
+      },
+      "codeyu": {
+        "calls": 6,
         "success": 4,
-        "failure": 3
+        "failure": 2
       },
       "totokens": {
-        "calls": 27,
-        "success": 20,
-        "failure": 7
+        "calls": 17,
+        "success": 11,
+        "failure": 6
       },
       "coderplan": {
         "calls": 2,
@@ -26,51 +53,24 @@
         "failure": 2
       }
     },
-    "gemini": {
-      "dragon": {
-        "calls": 209,
-        "success": 165,
-        "failure": 44
-      },
-      "codeyu": {
-        "calls": 33,
-        "success": 25,
-        "failure": 8
-      },
-      "official": {
-        "calls": 4,
-        "success": 2,
-        "failure": 2
-      },
-      "coderplan": {
-        "calls": 3,
-        "success": 0,
-        "failure": 3
-      },
-      "totokens": {
-        "calls": 21,
-        "success": 15,
-        "failure": 6
-      }
-    },
     "qwen": {
       "official": {
-        "calls": 41,
-        "success": 41,
+        "calls": 45,
+        "success": 45,
         "failure": 0
       }
     },
     "deepseek": {
       "official": {
-        "calls": 42,
-        "success": 42,
+        "calls": 47,
+        "success": 47,
         "failure": 0
       }
     },
     "claude": {
       "dragon": {
-        "calls": 6,
-        "success": 2,
+        "calls": 7,
+        "success": 3,
         "failure": 4
       },
       "codeyu_base": {
@@ -79,8 +79,8 @@
         "failure": 0
       },
       "totokens": {
-        "calls": 12,
-        "success": 9,
+        "calls": 8,
+        "success": 5,
         "failure": 3
       }
     },
