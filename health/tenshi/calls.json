@@ -1,13 +1,57 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-15T06:00:46+00:00",
+  "generated_at_utc": "2026-12-15T09:00:55+00:00",
   "window": 500,
   "sample_size": 500,
   "providers": {
+    "claude": {
+      "dragon": {
+        "calls": 9,
+        "success": 8,
+        "failure": 1
+      },
+      "codeyu_base": {
+        "calls": 1,
+        "success": 1,
+        "failure": 0
+      },
+      "totokens": {
+        "calls": 1,
+        "success": 0,
+        "failure": 1
+      }
+    },
+    "gpt": {
+      "coderplan": {
+        "calls": 2,
+        "success": 0,
+        "failure": 2
+      },
+      "77": {
+        "calls": 3,
+        "success": 1,
+        "failure": 2
+      },
+      "codeyu": {
+        "calls": 5,
+        "success": 2,
+        "failure": 3
+      },
+      "totokens": {
+        "calls": 20,
+        "success": 15,
+        "failure": 5
+      },
+      "dragon": {
+        "calls": 99,
+        "success": 79,
+        "failure": 20
+      }
+    },
     "gemini": {
       "dragon": {
-        "calls": 191,
-        "success": 140,
+        "calls": 185,
+        "success": 134,
         "failure": 51
       },
       "codeyu": {
@@ -31,52 +75,18 @@
         "failure": 14
       }
     },
-    "gpt": {
-      "totokens": {
-        "calls": 14,
-        "success": 12,
-        "failure": 2
-      },
-      "dragon": {
-        "calls": 103,
-        "success": 89,
-        "failure": 14
-      },
-      "codeyu": {
-        "calls": 2,
-        "success": 2,
+    "deepseek": {
+      "official": {
+        "calls": 42,
+        "success": 42,
         "failure": 0
       }
     },
     "qwen": {
       "official": {
-        "calls": 43,
-        "success": 43,
+        "calls": 40,
+        "success": 40,
         "failure": 0
-      }
-    },
-    "deepseek": {
-      "official": {
-        "calls": 45,
-        "success": 45,
-        "failure": 0
-      }
-    },
-    "claude": {
-      "dragon": {
-        "calls": 7,
-        "success": 6,
-        "failure": 1
-      },
-      "codeyu_base": {
-        "calls": 1,
-        "success": 1,
-        "failure": 0
-      },
-      "totokens": {
-        "calls": 1,
-        "success": 0,
-        "failure": 1
       }
     }
   }
