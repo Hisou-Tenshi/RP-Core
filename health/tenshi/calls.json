@@ -1,26 +1,9 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-15T03:00:56+00:00",
+  "generated_at_utc": "2026-12-15T06:00:46+00:00",
   "window": 500,
   "sample_size": 500,
   "providers": {
-    "gpt": {
-      "totokens": {
-        "calls": 12,
-        "success": 9,
-        "failure": 3
-      },
-      "dragon": {
-        "calls": 103,
-        "success": 91,
-        "failure": 12
-      },
-      "codeyu": {
-        "calls": 4,
-        "success": 4,
-        "failure": 0
-      }
-    },
     "gemini": {
       "dragon": {
         "calls": 191,
@@ -48,10 +31,20 @@
         "failure": 14
       }
     },
-    "deepseek": {
-      "official": {
-        "calls": 45,
-        "success": 45,
+    "gpt": {
+      "totokens": {
+        "calls": 14,
+        "success": 12,
+        "failure": 2
+      },
+      "dragon": {
+        "calls": 103,
+        "success": 89,
+        "failure": 14
+      },
+      "codeyu": {
+        "calls": 2,
+        "success": 2,
         "failure": 0
       }
     },
@@ -59,6 +52,13 @@
       "official": {
         "calls": 43,
         "success": 43,
+        "failure": 0
+      }
+    },
+    "deepseek": {
+      "official": {
+        "calls": 45,
+        "success": 45,
         "failure": 0
       }
     },
