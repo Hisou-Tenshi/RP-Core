@@ -1,51 +1,24 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-15T21:00:49+00:00",
+  "generated_at_utc": "2026-12-16T00:00:59+00:00",
   "window": 500,
   "sample_size": 500,
   "providers": {
-    "gemini": {
-      "codeyu": {
-        "calls": 50,
-        "success": 34,
-        "failure": 16
-      },
-      "dragon": {
-        "calls": 161,
-        "success": 111,
-        "failure": 50
-      },
-      "official": {
-        "calls": 13,
-        "success": 8,
-        "failure": 5
-      },
-      "coderplan": {
-        "calls": 15,
-        "success": 3,
-        "failure": 12
-      },
-      "totokens": {
-        "calls": 12,
-        "success": 1,
-        "failure": 11
-      }
-    },
     "gpt": {
       "77": {
-        "calls": 11,
-        "success": 7,
+        "calls": 12,
+        "success": 8,
         "failure": 4
       },
       "codeyu": {
-        "calls": 38,
-        "success": 22,
-        "failure": 16
+        "calls": 40,
+        "success": 23,
+        "failure": 17
       },
       "dragon": {
         "calls": 86,
-        "success": 32,
-        "failure": 54
+        "success": 30,
+        "failure": 56
       },
       "coderplan": {
         "calls": 8,
@@ -58,11 +31,31 @@
         "failure": 5
       }
     },
-    "qwen": {
+    "gemini": {
       "official": {
-        "calls": 31,
-        "success": 31,
-        "failure": 0
+        "calls": 12,
+        "success": 8,
+        "failure": 4
+      },
+      "coderplan": {
+        "calls": 13,
+        "success": 3,
+        "failure": 10
+      },
+      "codeyu": {
+        "calls": 50,
+        "success": 35,
+        "failure": 15
+      },
+      "dragon": {
+        "calls": 161,
+        "success": 111,
+        "failure": 50
+      },
+      "totokens": {
+        "calls": 9,
+        "success": 1,
+        "failure": 8
       }
     },
     "deepseek": {
@@ -72,16 +65,23 @@
         "failure": 0
       }
     },
+    "qwen": {
+      "official": {
+        "calls": 33,
+        "success": 33,
+        "failure": 0
+      }
+    },
     "claude": {
+      "dragon": {
+        "calls": 16,
+        "success": 13,
+        "failure": 3
+      },
       "codeyu_prime": {
         "calls": 3,
         "success": 2,
         "failure": 1
-      },
-      "dragon": {
-        "calls": 15,
-        "success": 12,
-        "failure": 3
       },
       "codeyu_max": {
         "calls": 1,
