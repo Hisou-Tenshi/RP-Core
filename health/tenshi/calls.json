@@ -1,19 +1,19 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-16T12:01:15+00:00",
+  "generated_at_utc": "2026-12-16T15:01:01+00:00",
   "window": 500,
   "sample_size": 500,
   "providers": {
     "gpt": {
       "codeyu": {
-        "calls": 63,
-        "success": 40,
+        "calls": 67,
+        "success": 44,
         "failure": 23
       },
       "dragon": {
-        "calls": 85,
+        "calls": 88,
         "success": 4,
-        "failure": 81
+        "failure": 84
       },
       "77": {
         "calls": 18,
@@ -26,56 +26,56 @@
         "failure": 6
       },
       "totokens": {
-        "calls": 18,
-        "success": 15,
+        "calls": 17,
+        "success": 14,
         "failure": 3
       }
     },
     "gemini": {
-      "dragon": {
-        "calls": 120,
-        "success": 71,
-        "failure": 49
-      },
       "codeyu": {
-        "calls": 50,
-        "success": 32,
-        "failure": 18
+        "calls": 48,
+        "success": 31,
+        "failure": 17
+      },
+      "dragon": {
+        "calls": 122,
+        "success": 74,
+        "failure": 48
       },
       "official": {
-        "calls": 15,
+        "calls": 14,
         "success": 10,
-        "failure": 5
+        "failure": 4
       },
       "coderplan": {
-        "calls": 18,
+        "calls": 17,
         "success": 3,
-        "failure": 15
+        "failure": 14
       },
       "totokens": {
-        "calls": 6,
+        "calls": 5,
         "success": 0,
-        "failure": 6
+        "failure": 5
       }
     },
     "qwen": {
       "official": {
-        "calls": 34,
-        "success": 34,
+        "calls": 33,
+        "success": 33,
         "failure": 0
       }
     },
     "deepseek": {
       "official": {
-        "calls": 38,
-        "success": 38,
+        "calls": 39,
+        "success": 39,
         "failure": 0
       }
     },
     "claude": {
       "dragon": {
-        "calls": 21,
-        "success": 17,
+        "calls": 18,
+        "success": 14,
         "failure": 4
       },
       "codeyu_prime": {
