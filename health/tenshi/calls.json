@@ -1,24 +1,24 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-16T06:00:46+00:00",
+  "generated_at_utc": "2026-12-16T09:00:55+00:00",
   "window": 500,
   "sample_size": 500,
   "providers": {
     "gpt": {
       "77": {
-        "calls": 17,
-        "success": 12,
+        "calls": 18,
+        "success": 13,
         "failure": 5
       },
       "codeyu": {
-        "calls": 52,
-        "success": 30,
-        "failure": 22
+        "calls": 54,
+        "success": 31,
+        "failure": 23
       },
       "dragon": {
         "calls": 82,
-        "success": 12,
-        "failure": 70
+        "success": 10,
+        "failure": 72
       },
       "coderplan": {
         "calls": 9,
@@ -32,15 +32,15 @@
       }
     },
     "claude": {
+      "dragon": {
+        "calls": 22,
+        "success": 18,
+        "failure": 4
+      },
       "codeyu_prime": {
         "calls": 4,
         "success": 3,
         "failure": 1
-      },
-      "dragon": {
-        "calls": 21,
-        "success": 17,
-        "failure": 4
       },
       "codeyu_max": {
         "calls": 1,
@@ -51,8 +51,8 @@
     "gemini": {
       "official": {
         "calls": 15,
-        "success": 10,
-        "failure": 5
+        "success": 9,
+        "failure": 6
       },
       "coderplan": {
         "calls": 17,
@@ -65,27 +65,27 @@
         "failure": 18
       },
       "dragon": {
-        "calls": 134,
-        "success": 83,
+        "calls": 132,
+        "success": 81,
         "failure": 51
       },
       "totokens": {
-        "calls": 8,
+        "calls": 7,
         "success": 0,
-        "failure": 8
-      }
-    },
-    "qwen": {
-      "official": {
-        "calls": 34,
-        "success": 34,
-        "failure": 0
+        "failure": 7
       }
     },
     "deepseek": {
       "official": {
         "calls": 35,
         "success": 35,
+        "failure": 0
+      }
+    },
+    "qwen": {
+      "official": {
+        "calls": 33,
+        "success": 33,
         "failure": 0
       }
     }
