@@ -1,58 +1,51 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-17T03:01:03+00:00",
+  "generated_at_utc": "2026-12-17T06:01:07+00:00",
   "window": 500,
   "sample_size": 500,
   "providers": {
     "gpt": {
-      "dragon": {
-        "calls": 90,
-        "success": 13,
-        "failure": 77
-      },
       "codeyu": {
-        "calls": 73,
-        "success": 52,
+        "calls": 71,
+        "success": 50,
         "failure": 21
       },
+      "dragon": {
+        "calls": 92,
+        "success": 17,
+        "failure": 75
+      },
       "coderplan": {
-        "calls": 9,
+        "calls": 8,
         "success": 3,
-        "failure": 6
+        "failure": 5
       },
       "77": {
-        "calls": 17,
+        "calls": 16,
         "success": 12,
-        "failure": 5
+        "failure": 4
       }
     },
     "gemini": {
-      "codeyu": {
-        "calls": 51,
-        "success": 34,
-        "failure": 17
-      },
       "dragon": {
-        "calls": 121,
-        "success": 70,
-        "failure": 51
+        "calls": 120,
+        "success": 73,
+        "failure": 47
       },
       "official": {
-        "calls": 14,
+        "calls": 15,
         "success": 8,
-        "failure": 6
+        "failure": 7
       },
       "coderplan": {
-        "calls": 17,
+        "calls": 18,
         "success": 3,
-        "failure": 14
-      }
-    },
-    "qwen": {
-      "official": {
-        "calls": 35,
-        "success": 35,
-        "failure": 0
+        "failure": 15
+      },
+      "codeyu": {
+        "calls": 47,
+        "success": 29,
+        "failure": 18
       }
     },
     "deepseek": {
@@ -63,24 +56,36 @@
       }
     },
     "claude": {
+      "codeyu_prime": {
+        "calls": 9,
+        "success": 7,
+        "failure": 2
+      },
       "dragon": {
-        "calls": 24,
-        "success": 15,
-        "failure": 9
+        "calls": 25,
+        "success": 14,
+        "failure": 11
+      },
+      "coderplan": {
+        "calls": 1,
+        "success": 1,
+        "failure": 0
+      },
+      "codeyu_max": {
+        "calls": 2,
+        "success": 1,
+        "failure": 1
       },
       "codeyu_base": {
         "calls": 2,
         "success": 2,
         "failure": 0
-      },
-      "codeyu_prime": {
-        "calls": 7,
-        "success": 6,
-        "failure": 1
-      },
-      "codeyu_max": {
-        "calls": 1,
-        "success": 1,
+      }
+    },
+    "qwen": {
+      "official": {
+        "calls": 35,
+        "success": 35,
         "failure": 0
       }
     }
