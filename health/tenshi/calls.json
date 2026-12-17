@@ -1,57 +1,64 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-17T09:00:54+00:00",
+  "generated_at_utc": "2026-12-17T12:01:03+00:00",
   "window": 500,
   "sample_size": 500,
   "providers": {
     "gpt": {
       "dragon": {
-        "calls": 92,
-        "success": 19,
-        "failure": 73
+        "calls": 97,
+        "success": 32,
+        "failure": 65
       },
       "codeyu": {
-        "calls": 70,
-        "success": 50,
-        "failure": 20
+        "calls": 61,
+        "success": 47,
+        "failure": 14
       },
       "coderplan": {
-        "calls": 8,
-        "success": 3,
-        "failure": 5
+        "calls": 6,
+        "success": 2,
+        "failure": 4
       },
       "77": {
-        "calls": 15,
-        "success": 11,
-        "failure": 4
+        "calls": 10,
+        "success": 8,
+        "failure": 2
       }
     },
     "gemini": {
-      "dragon": {
-        "calls": 122,
-        "success": 75,
-        "failure": 47
-      },
       "official": {
-        "calls": 15,
-        "success": 8,
-        "failure": 7
+        "calls": 17,
+        "success": 9,
+        "failure": 8
       },
       "coderplan": {
-        "calls": 18,
+        "calls": 20,
         "success": 3,
-        "failure": 15
+        "failure": 17
       },
       "codeyu": {
-        "calls": 47,
-        "success": 29,
-        "failure": 18
+        "calls": 52,
+        "success": 32,
+        "failure": 20
+      },
+      "dragon": {
+        "calls": 124,
+        "success": 72,
+        "failure": 52
+      }
+    },
+    "qwen": {
+      "official": {
+        "calls": 36,
+        "success": 36,
+        "failure": 0
       }
     },
     "deepseek": {
       "official": {
-        "calls": 39,
-        "success": 39,
+        "calls": 40,
+        "success": 40,
         "failure": 0
       }
     },
@@ -62,8 +69,8 @@
         "failure": 2
       },
       "dragon": {
-        "calls": 25,
-        "success": 14,
+        "calls": 23,
+        "success": 12,
         "failure": 11
       },
       "coderplan": {
@@ -79,13 +86,6 @@
       "codeyu_base": {
         "calls": 2,
         "success": 2,
-        "failure": 0
-      }
-    },
-    "qwen": {
-      "official": {
-        "calls": 35,
-        "success": 35,
         "failure": 0
       }
     }
