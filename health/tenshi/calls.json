@@ -1,9 +1,53 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-18T06:00:56+00:00",
+  "generated_at_utc": "2026-12-18T09:01:09+00:00",
   "window": 500,
   "sample_size": 500,
   "providers": {
+    "gemini": {
+      "dragon": {
+        "calls": 128,
+        "success": 75,
+        "failure": 53
+      },
+      "codeyu": {
+        "calls": 54,
+        "success": 32,
+        "failure": 22
+      },
+      "official": {
+        "calls": 22,
+        "success": 11,
+        "failure": 11
+      },
+      "coderplan": {
+        "calls": 22,
+        "success": 0,
+        "failure": 22
+      }
+    },
+    "gpt": {
+      "dragon": {
+        "calls": 100,
+        "success": 55,
+        "failure": 45
+      },
+      "codeyu": {
+        "calls": 44,
+        "success": 39,
+        "failure": 5
+      },
+      "77": {
+        "calls": 5,
+        "success": 4,
+        "failure": 1
+      },
+      "coderplan": {
+        "calls": 1,
+        "success": 0,
+        "failure": 1
+      }
+    },
     "qwen": {
       "official": {
         "calls": 40,
@@ -11,21 +55,28 @@
         "failure": 0
       }
     },
+    "deepseek": {
+      "official": {
+        "calls": 41,
+        "success": 41,
+        "failure": 0
+      }
+    },
     "claude": {
+      "codeyu_prime": {
+        "calls": 13,
+        "success": 12,
+        "failure": 1
+      },
       "dragon": {
         "calls": 23,
-        "success": 7,
-        "failure": 16
+        "success": 5,
+        "failure": 18
       },
       "codeyu_base": {
         "calls": 5,
         "success": 5,
         "failure": 0
-      },
-      "codeyu_prime": {
-        "calls": 11,
-        "success": 10,
-        "failure": 1
       },
       "coderplan": {
         "calls": 1,
@@ -36,57 +87,6 @@
         "calls": 1,
         "success": 0,
         "failure": 1
-      }
-    },
-    "gemini": {
-      "codeyu": {
-        "calls": 53,
-        "success": 31,
-        "failure": 22
-      },
-      "dragon": {
-        "calls": 122,
-        "success": 69,
-        "failure": 53
-      },
-      "official": {
-        "calls": 22,
-        "success": 12,
-        "failure": 10
-      },
-      "coderplan": {
-        "calls": 22,
-        "success": 0,
-        "failure": 22
-      }
-    },
-    "gpt": {
-      "dragon": {
-        "calls": 99,
-        "success": 47,
-        "failure": 52
-      },
-      "codeyu": {
-        "calls": 50,
-        "success": 42,
-        "failure": 8
-      },
-      "77": {
-        "calls": 8,
-        "success": 6,
-        "failure": 2
-      },
-      "coderplan": {
-        "calls": 2,
-        "success": 0,
-        "failure": 2
-      }
-    },
-    "deepseek": {
-      "official": {
-        "calls": 41,
-        "success": 41,
-        "failure": 0
       }
     }
   }
