@@ -179,7 +179,7 @@ flowchart TD
 
 - Claude、GPT、Gemini、Grok、DeepSeek、GLM 等模型接入，以及 OpenRouter / MagmaRouter / 代理通路与故障切换；已适配的部分通路支持 Responses。
 - 内心计划与对外表达两阶段回复、主动不发、流式编辑、分段、贴纸及表情回应；评估与重写不开放写工具。
-- 图片、文档、音频等附件处理、相册合批、引用消息、网页搜索、天气与位置上下文；实际能力取决于模型和服务配置。
+- 图片、文档、音频等附件处理、相册合批、引用消息、网页搜索、天气与位置上下文；中国内地定位时天气改由和风天气 JWT 接口提供，并由每小时定时任务把小时/日预报、CN AQI 与预警整理成自然语言快照持久化到私密仓，详见 [天气快照](docs/weather.md)。实际能力取决于模型和服务配置。
 - SQLite、FTS、FAISS、Qwen embedding、进程内相同请求合并及批处理缓存。
 - 日记、知识分片、摘要、上下文压缩、关系证据与反思、延迟意图，以及随机/定时感知。
 - Git 持久化与 staging 恢复、回执隔离、日志轮转、附件引用保护及私密备份。
@@ -284,6 +284,7 @@ uv run --no-sync rp-core full --task preflight --data-root ../tenshi-data
 | Environment Secret | `RP_TELEGRAM_TOKEN` | 该角色 Bot 的 token；兼容旧 `TG_TOKEN` |
 | Environment Secret | `OPENROUTER_API_KEY` / `RP_MODEL_API_KEY` | OpenRouter 通路；后者作为兼容别名 |
 | Environment Secret | `QWEN_API_KEY` | 使用 Qwen embedding 的记忆检索/写入 |
+| Environment Secret / Variable | `QWEATHER_API_HOST`、`QWEATHER_KID`、`QWEATHER_PROJECT_ID`、`QWEATHER_DEVELOPER_ID`、`QWEATHER_PRIVATE_KEY` | 和风天气 JWT 凭据；中国内地定位时替代 OpenWeather，见 [天气快照](docs/weather.md) |
 | Environment Secrets | 对应供应商和代理 key | 按实际启用的公开通路配置；不需要填写所有厂商 |
 | Environment Secret | `PERCEPTION_SCHEDULE_SYNC_URL` | Worker 的 `/internal/perception-schedule` 地址 |
 | Environment Secret | `PERCEPTION_SCHEDULE_SYNC_SECRET` | 与 Worker 使用相同的定时同步密钥 |
@@ -311,10 +312,13 @@ node scripts/build_cloudflare.mjs
 | Secret | `DISPATCH_TOKEN` | 向公开 fork 发送 `repository_dispatch` 的权限 |
 | Secret | `TELEGRAM_WEBHOOK_SECRET` | 与 Telegram `setWebhook` 的 `secret_token` 一致 |
 | Secret | `PERCEPTION_SCHEDULE_SYNC_SECRET` | 与 GitHub 中的同名同步密钥一致 |
+| 普通变量（可选） | `WEATHER_REFRESH_HOURS` | 天气快照刷新派发的 UTC 整点列表，默认 `*` 每小时；`off` 关闭 |
 
 将 Bot webhook 指向自己的 Worker，并设置匹配的 `secret_token`。需要分钟级感知时，另在 Worker 配置 Cron Trigger，例如每分钟一次；随机和指定时间的感知不是 GitHub 15 分钟补扫本身提供的。
 
 Worker 先存私密事件，再派发公开事件。定时日程用独立 KV 消费确认，避免消费时覆盖新的日程同步。`GET /health` 提供简要状态；控制接口需要同步密钥认证。
+
+每小时 Cron Trigger 还会派发 `rp_weather_refresh`，由 `weather.yml` 刷新并提交私密仓 `data/weather_context.json`；对话轮次读取该自然语言快照，不逐轮请求天气接口。调度器 `integrations/cloudflare/provider-health-trigger.mjs` 的改动需要重新部署，步骤与凭据见 [天气快照](docs/weather.md)。
 
 ### 4. 启用并检查
 
@@ -436,6 +440,7 @@ docs/                        架构、接入、接口与恢复说明
 | [完整运行时](docs/full-runtime.md) | 完整功能、旧布局、正式接入与切换细节 |
 | [控制台](docs/console.md) | OAuth、公开模型目录、探活与 Vercel 设置 |
 | [数据接口](docs/private-adapter.md) | 声明式私密数据 I/O；部分内容针对原生引擎 |
+| [天气快照](docs/weather.md) | 和风天气 JWT、小时/日预报与 CN AQI、定时刷新与私密仓快照 |
 | [原生引擎部署](docs/deploy.md) | 轻量轮询与 webhook 路径 |
 | [rp/1 协议](docs/protocol-v1.md) | 编排及可选标准输入/输出扩展接口 |
 | [兼容承诺](docs/compatibility.md) | 数据与协议兼容约定 |

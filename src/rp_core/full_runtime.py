@@ -83,6 +83,11 @@ def preflight(root: Path) -> dict:
                 "GEMINI_API_KEY",
                 "GPT_API_KEY",
                 "GLM_API_KEY",
+                "QWEATHER_API_HOST",
+                "QWEATHER_KID",
+                "QWEATHER_PROJECT_ID",
+                "QWEATHER_DEVELOPER_ID",
+                "QWEATHER_PRIVATE_KEY",
             )
         },
         "modified": False,
@@ -394,7 +399,15 @@ def run_full(
         from rp_core.maintenance import backup
 
         return backup(root, environment(root, root, shadow=False), weekly=task == "weekly-backup")
-    if not all(dependency_status().values()):
+    if task == "weather":
+        missing = [
+            name for name in ("requests", "cryptography") if importlib.util.find_spec(name) is None
+        ]
+        if missing:
+            raise RPCError(
+                "weather_dependencies_required", "Install the public weather dependency extra."
+            )
+    elif not all(dependency_status().values()):
         raise RPCError("full_dependencies_required", "Install the public full dependency extra.")
     scripts = {
         "reply": ["src/telegram_tenshi_logger.py"],
@@ -405,6 +418,7 @@ def run_full(
         "cleanup": ["scripts/clean_tenshi_log.py", "--no-backup"],
         "probe": ["scripts/probe_provider_paths.py", "--no-all-models", "--timeout", "8"],
         "selfcheck": ["scripts/deps_selfcheck.py"],
+        "weather": ["src/weather_refresh.py"],
     }
     if task not in scripts:
         raise RPCError("invalid_params", "Unknown full-runtime task.")

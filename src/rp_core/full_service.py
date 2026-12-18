@@ -30,6 +30,7 @@ TASKS = (
     "probe",
     "daily-backup",
     "weekly-backup",
+    "weather",
 )
 
 # Escalation: after two missed cycles a task runs first, ignores its quiet-window
@@ -500,7 +501,15 @@ def run_queue(root: Path, config: dict, *, event_id=None, require_remote=False):
                 if remote:
                     persist(root, branch, task=task, force=True)
     items = []
-    safe_tasks = {"probe", "summary", "archive", "cleanup", "daily-backup", "weekly-backup"}
+    safe_tasks = {
+        "probe",
+        "summary",
+        "archive",
+        "cleanup",
+        "daily-backup",
+        "weekly-backup",
+        "weather",
+    }
     matched = False
     for path in (root / "inbox").glob("*.json"):
         item = read_json(path)

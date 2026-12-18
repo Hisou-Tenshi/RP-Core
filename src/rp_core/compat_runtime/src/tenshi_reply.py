@@ -1531,7 +1531,7 @@ def _format_project_tree_and_purpose(max_depth: int = 3) -> str:
     purpose_notes = {
         "src/telegram_tenshi_logger.py": "Telegram 入口处理器。负责校验/识别来信用户、解析消息携带的定位/附件、把本次对话追加/更新到 data/tenshi_log.json（带文件锁防并发冲突），再以子进程方式运行 src/tenshi_reply.py 生成回复并把结果回传到 Telegram，同时保留调试/备份产物。",
         "src/perception_layer.py": "天子“感知层”触发逻辑。根据上次互动时间、静默时长、随机触发概率、以及外部上下文（例如天气、最近 Git 提交摘要等）构造“是否开口/保持沉默”的判断提示，必要时调用 LLM 生成主动消息，并把感知触发结果/日志写回对话日志，供后续总结与检索使用。",
-        "src/weather_utils.py": "天气信息获取与格式化工具。封装对 OpenWeatherMap 的调用，生成可直接嵌入提示词的天气简报（包括当前/预报/告警等），并提供对旧接口/多端点的兜底逻辑；供感知层与回复生成使用。",
+        "src/weather_utils.py": "天气信息获取与格式化工具。优先读取私密仓 data/weather_context.json 中由定时任务持久化的自然语言天气快照；中国内地走和风天气 JWT 接口（实时/小时/日预报、CN AQI、天气预警，见 src/qweather.py），其他地区保持 OpenWeatherMap，并保留在线兜底；供感知层与回复生成使用。",
         "src/tenshi_config.py": "全局配置与提示词/工具规范中心。集中定义项目根目录、关键文件路径、模型优先级、长期记忆与日志保留策略；同时保存大量 SYSTEM_PROMPT_TEMPLATE、意图分析与总结模板、以及把“项目结构树/引导说明”作为 tool 输出的格式化规则与工具声明内容。",
         "src/log_update.py": "后台“日志总结/知识库合并/内存同步”主流程。把 tenshi_log.json 的对话按分段策略总结、用 DeepSeek 为缺失分数消息打重要性分数（CHAT_IMPORTANCE_RUBRIC_V1），再把新增/汇总信息通过智能 JSON merge/patch 方式写入 knowledge_base.json，并同步到 SQLite 长期记忆系统；最后执行必要的 Git 提交与归档。",
         "src/grok_modules.py": "OpenAI 兼容路由/NSFW 能力封装：call_grok / call_gpt / call_gpt_with_tools / call_magmarouter / call_openrouter 与合并“前置分流+对话分级” run_pre_dialog_routing（GPT-6.2 Sol(gpt-6.2-sol)→Gemini Lite→Grok→MagmaRouter→OpenRouter→DeepSeek 逐级容灾；每个 provider 内部走 代理→OpenRouter→官方），以及 NSFW 检测与 SFW 改写等。",

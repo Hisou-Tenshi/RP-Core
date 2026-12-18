@@ -270,3 +270,30 @@ def test_provider_health_is_dispatched_by_cloudflare_not_github_schedule():
     )
     assert "schedule" not in keepalive
     assert keepalive["repository_dispatch"]["types"] == ["rp_keepalive"]
+
+
+def test_weather_refresh_is_dispatched_by_cloudflare_and_persisted_privately():
+    root = Path(__file__).resolve().parents[1]
+    text = (root / ".github/workflows/weather.yml").read_text()
+    workflow = yaml.safe_load(text)
+    triggers = next(value for key, value in workflow.items() if key is True or key == "on")
+    assert "schedule" not in triggers
+    assert triggers["repository_dispatch"]["types"] == ["rp_weather_refresh"]
+    assert "workflow_dispatch" in triggers
+    assert "uv sync --locked --extra weather" in text
+    assert "--task weather" in text and "--persist" in text
+    assert "persist-credentials: false" in text
+    assert "actions/upload-artifact" not in text
+    assert 'gh api "repos/$RP_DATA_REPOSITORY" --jq .private' in text
+    assert "QWEATHER_PRIVATE_KEY" in text
+    source = (root / "integrations/cloudflare/provider-health-trigger.mjs").read_text()
+    assert "rp_weather_refresh" in source and "WEATHER_REFRESH_HOURS" in source
+    instance = (root / ".github/workflows/instance.yml").read_text()
+    for name in (
+        "QWEATHER_API_HOST",
+        "QWEATHER_KID",
+        "QWEATHER_PROJECT_ID",
+        "QWEATHER_DEVELOPER_ID",
+        "QWEATHER_PRIVATE_KEY",
+    ):
+        assert name in instance

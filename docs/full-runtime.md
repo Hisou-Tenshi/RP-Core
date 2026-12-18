@@ -24,7 +24,7 @@ io.json，以及历史、日记、知识、记忆数据库、向量缓存、贴�
 | SQLite/FTS/FAISS、Qwen embedding、缓存 | tenshi_memory_manager、embedding_client、rag_modules | 原检索/embedding 回归；保留旧二进制文件 |
 | 日记、摘要、KB 月分片、上下文压缩 | log_update、kb_storage、context_compression | 原回归；定期任务由 full 配置调度 |
 | 关系证据、反思、延迟意图、回复预算 | bond_state、bond_reflect、deferred_intent、reply_budget | 原回归 |
-| 网页、搜索、天气、位置、工具手册 | fetch_tools、weather_utils、user_location、skills | 原回归；位置默认值由私密角色数据给出 |
+| 网页、搜索、天气、位置、工具手册 | fetch_tools、weather_utils、qweather、user_location、skills | 原回归；位置默认值由私密角色数据给出；中国内地天气走和风天气 JWT 并持久化快照 |
 | 随机/定时/强制感知、沉默冷却、KV 同步 | perception_*、full.mjs | 原回归 + Node 定时队列回归 |
 | Git 重试、并发合并、staging 汇流、周归档、清理 | tenshi_git_sync、full_service、维护脚本 | 原 Git 回归 + 新队列隔离测试 |
 
@@ -110,6 +110,9 @@ full.json 默认交由 Worker 做分钟级感知轮询，不再额外执行 15 �
 整点做什么，GitHub 仓内不再保留 `schedule:`：
 
 - 探测：`hour % PROBE_INTERVAL_HOURS == 0`（默认 3）时派发 `rp_provider_health`；
+- 天气：`WEATHER_REFRESH_HOURS` 命中的整点（默认 `*`，即每小时）派发 `rp_weather_refresh`，
+  由 `.github/workflows/weather.yml` 运行 `rp-core full --task weather --persist`，把自然语言
+  天气快照写入私密仓 `data/weather_context.json`；
 - 唤醒：`WAKE_HOURS_UTC`（默认 `2,5,8,11,14,17,20,23`，即北京 10/13/16/19/22/01/04/07 点）
   派发 `rp_event`，与 Telegram 回复共用同一个 `run_queue`；
 - 每月 1 日 00:00 UTC 派发 `rp_keepalive`（`KEEPALIVE=0` 可关）。
@@ -139,6 +142,19 @@ exit 75 延后本轮，等总结补齐。归档完成后会回读日志与分片
 Cloudflare Email Sending 发信（`CF_ACCOUNT_ID`、`CF_EMAIL_TOKEN`、`CF_EMAIL_FROM`、
 `CF_EMAIL_TO`；发件名按级别取 `CF_EMAIL_FROM_NAME_CRITICAL/WARNING`，收件名统一
 “大小姐”）。Worker 端的派发失败同样发信；没有 `CF_*` 配置时静默降级为日志。
+
+## 天气快照（和风天气）
+
+中国内地定位且 `QWEATHER_*` 凭据齐全时，定时任务使用和风天气 v1 接口（实时、24 小时、7 天、
+CN AQI `cn-mee`、实时预警）生成自然语言报告并持久化到私密仓 `data/weather_context.json`；
+其他地区或凭据不全时保持 OpenWeather。感知层与回复层调用 `weather_utils.get_weather_report()`
+优先读取有效快照（默认 3 小时内、观测点一致），缺失/过期/移动后才实时兜底。
+私密仓中保存的定位记录不再按天数失效，注入行踪与天气时会动态标注「定位更新于几小时/天/周/月/年前」。
+
+部署需要在 GitHub Environment 配置 `QWEATHER_API_HOST`、`QWEATHER_KID`、`QWEATHER_PROJECT_ID`、
+`QWEATHER_DEVELOPER_ID`、`QWEATHER_PRIVATE_KEY`，并在 Cloudflare 重新部署
+`integrations/cloudflare/provider-health-trigger.mjs`（可选变量 `WEATHER_REFRESH_HOURS`）。
+完整说明见 [天气快照](weather.md)。
 
 ## 失败与恢复
 

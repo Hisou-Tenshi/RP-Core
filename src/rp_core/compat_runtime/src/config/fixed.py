@@ -28,6 +28,7 @@ LOCK_FILE_PATH = os.path.join(PROJECT_ROOT, 'data', LOG_FILE_NAME)
 CONTEXT_COMPRESSION_FILE_PATH = os.path.join(PROJECT_ROOT, 'data', 'context_compressions.json')
 CONTEXT_COMPRESSION_LOCK_FILE_PATH = CONTEXT_COMPRESSION_FILE_PATH
 KB_FILE_PATH = os.path.join(PROJECT_ROOT, 'data', 'knowledge_base.json')
+WEATHER_SNAPSHOT_FILE_PATH = os.path.join(PROJECT_ROOT, 'data', 'weather_context.json')
 
 
 BOND_STATE_FILE_PATH = os.path.join(PROJECT_ROOT, 'data', 'bond_state.json')
@@ -79,6 +80,17 @@ ADMIN_ID = int(os.getenv('ADMIN_ID')) if os.getenv('ADMIN_ID') else None
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN")
 REPO_NAME = os.getenv("REPO_NAME")
 OWM_API_KEY = os.getenv("OWM_API_KEY")
+
+QWEATHER_API_HOST = os.getenv("QWEATHER_API_HOST") or ""
+QWEATHER_KID = (
+    os.getenv("QWEATHER_KID")
+    or os.getenv("QWEATHER_KEY_ID")
+    or os.getenv("QWEATHER_CREDENTIAL_ID")
+    or ""
+)
+QWEATHER_PROJECT_ID = os.getenv("QWEATHER_PROJECT_ID") or ""
+QWEATHER_DEVELOPER_ID = os.getenv("QWEATHER_DEVELOPER_ID") or ""
+QWEATHER_PRIVATE_KEY = os.getenv("QWEATHER_PRIVATE_KEY") or ""
 
 AMAP_API_KEY = os.getenv("AMAP_API_KEY") or os.getenv("GAODE_API_KEY")
 

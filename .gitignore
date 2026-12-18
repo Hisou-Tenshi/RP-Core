@@ -19,3 +19,4 @@ state/
 .DS_Store
 node_modules/
 .vercel/
+jwt.txt

@@ -7,7 +7,7 @@ from __future__ import annotations
 import copy
 import json
 import logging
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import tenshi_config
@@ -19,8 +19,6 @@ logger = logging.getLogger("TenshiUserLocation")
 
 KB_TOP_LEVEL_KEY = "user_location"
 
-WEATHER_VALID_DAYS = int(tenshi_config.LOCATION_WEATHER_VALID_DAYS)
-DIALOGUE_CUTOFF_HOUR = int(tenshi_config.DAILY_SUMMARY_CUTOFF_HOUR)
 DEFAULT_LAT = float(getattr(tenshi_config, "WEATHER_DEFAULT_LAT", 0.0))
 DEFAULT_LON = float(getattr(tenshi_config, "WEATHER_DEFAULT_LON", 0.0))
 DEFAULT_PLACE_LABEL = getattr(tenshi_config, "WEATHER_DEFAULT_PLACE_LABEL", "未设置默认位置")
@@ -115,47 +113,91 @@ def save_user_location_from_coords(
     return record
 
 
-def _recorded_local_date(recorded_at: int) -> date:
-    return datetime.fromtimestamp(recorded_at, _local_tz()).date()
+def format_location_age(recorded_at: int | float | None, now: datetime | None = None) -> str:
+    """把定位记录时间转成自然语言相对时长：几小时/天/周/月/年前。"""
+    if recorded_at is None:
+        return ""
+    try:
+        recorded_ts = float(recorded_at)
+    except (TypeError, ValueError):
+        return ""
+    if recorded_ts <= 0:
+        return ""
+    moment = now or _now_local()
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=_local_tz())
+    delta_seconds = moment.timestamp() - recorded_ts
+    if delta_seconds < 60:
+        return "刚刚"
+    if delta_seconds < 3600:
+        return "不到 1 小时前"
+    hours = int(delta_seconds // 3600)
+    if hours < 24:
+        return f"{hours} 小时前"
+    days = int(delta_seconds // 86400)
+    if days < 7:
+        return f"{days} 天前"
+    if days < 30:
+        return f"{days // 7} 周前"
+    if days < 365:
+        return f"{days // 30} 个月前"
+    return f"{days // 365} 年前"
+
+
+def location_age_text(loc: dict[str, Any] | None, now: datetime | None = None) -> str:
+    if not isinstance(loc, dict):
+        return ""
+    return format_location_age(loc.get("recorded_at"), now=now)
+
+
+def format_location_for_injection(loc: dict[str, Any] | None, now: datetime | None = None) -> str:
+    """注入行踪/天气时使用的定位文案：地名 + 上次定位更新时间。"""
+    if not isinstance(loc, dict):
+        return "（未提供）"
+    place_name = str(loc.get("place_name") or "").strip()
+    if not place_name:
+        try:
+            place_name = f"{float(loc['latitude']):.4f},{float(loc['longitude']):.4f}"
+        except (KeyError, TypeError, ValueError):
+            place_name = "（未提供）"
+    age = location_age_text(loc, now=now)
+    if age:
+        return f"{place_name}（定位更新于 {age}）"
+    return place_name
 
 
 def is_weather_location_active(loc: dict[str, Any], now: datetime | None = None) -> bool:
-    """定位日起连续 LOCATION_WEATHER_VALID_DAYS 个自然日有效；第 8 日 0 点起失效。"""
-    now = now or _now_local()
-    recorded_at = int(loc["recorded_at"])
-    return (now.date() - _recorded_local_date(recorded_at)).days < WEATHER_VALID_DAYS
+    """兼容旧调用：有可解析的定位记录即持续有效，不再按天数强制失效。"""
+    if not isinstance(loc, dict):
+        return False
+    try:
+        float(loc["latitude"])
+        float(loc["longitude"])
+        int(loc["recorded_at"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    return True
 
 
 def is_dialogue_location_active(loc: dict[str, Any], now: datetime | None = None) -> bool:
-    """
-    定位当日（自然日）在对话/感知层展示地名；
-    次日凌晨 DAILY_SUMMARY_CUTOFF_HOUR（默认 4:00）起不再展示。
-    """
-    now = now or _now_local()
-    recorded_at = int(loc["recorded_at"])
-    recorded_date = _recorded_local_date(recorded_at)
-    expire = datetime.combine(
-        recorded_date + timedelta(days=1),
-        time(hour=DIALOGUE_CUTOFF_HOUR, minute=0, second=0),
-        tzinfo=_local_tz(),
-    )
-    return now < expire
+    """兼容旧调用：有可解析的定位记录即持续有效，不再按次日凌晨隐藏。"""
+    return is_weather_location_active(loc, now=now)
 
 
 def resolve_for_weather() -> tuple[float, float, str]:
-    """天气观测点：有效期内用 KB 坐标，否则默认箕面。"""
+    """天气观测点：有 KB 定位记录就持续使用（不强制失效），从未记录时才回退默认位置。"""
     loc = load_user_location()
-    if loc and is_weather_location_active(loc):
+    if loc:
         label = loc.get("place_name") or DEFAULT_PLACE_LABEL
         return float(loc["latitude"]), float(loc["longitude"]), label
     return float(DEFAULT_LAT), float(DEFAULT_LON), DEFAULT_PLACE_LABEL
 
 
 def resolve_for_dialogue() -> str:
-    """对话/感知层行踪文案：有效期内返回地名，否则（未提供）。"""
+    """对话/感知层行踪文案：有记录就返回地名并标注定位更新距今多久，否则（未提供）。"""
     loc = load_user_location()
-    if loc and is_dialogue_location_active(loc):
-        return loc.get("place_name") or "（未提供）"
+    if loc:
+        return format_location_for_injection(loc)
     return "（未提供）"
 
 

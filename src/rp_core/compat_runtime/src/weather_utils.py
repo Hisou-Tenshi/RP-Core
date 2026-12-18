@@ -4,7 +4,8 @@ import logging
 import os
 import re
 import sys
-from datetime import datetime, timezone, timedelta
+import time
+from datetime import datetime, timedelta, timezone
 
 import requests
 
@@ -12,10 +13,9 @@ _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SRC_DIR not in sys.path:
     sys.path.insert(0, _SRC_DIR)
 
+import qweather
 import tenshi_config
 from error_text import format_exception_inline
-
-
 
 OWM_API_KEY = tenshi_config.OWM_API_KEY
 AMAP_API_KEY = getattr(tenshi_config, "AMAP_API_KEY", None) or ""
@@ -23,8 +23,15 @@ TZ_OFFSET = tenshi_config.TIMEZONE_OFFSET
 DEFAULT_LAT = getattr(tenshi_config, "WEATHER_DEFAULT_LAT", 0.0)
 DEFAULT_LON = getattr(tenshi_config, "WEATHER_DEFAULT_LON", 0.0)
 DEFAULT_PLACE_LABEL = getattr(tenshi_config, "WEATHER_DEFAULT_PLACE_LABEL", "未设置默认位置")
+WEATHER_SNAPSHOT_SCHEMA_VERSION = 1
+DEFAULT_WEATHER_SNAPSHOT_MAX_AGE_SECONDS = 3 * 3600
 
 logger = logging.getLogger("TenshiWeather")
+
+
+class WeatherNotConfigured(RuntimeError):
+    """No weather provider credentials are configured for the resolved location."""
+
 
 _LAT_LON_LINE_RE = re.compile(
     r"Lat:\s*([+-]?\d+\.?\d*)\s*,\s*Lon:\s*([+-]?\d+\.?\d*)",
@@ -67,8 +74,8 @@ def parse_lat_lon_from_text(text: str | None) -> tuple[float | None, float | Non
 
 
 def _is_mainland_china(lat: float, lon: float) -> bool:
-    """粗略判断是否为「中国大陆」适用高德逆地理的范围（排除台港澳）。"""
-    if lat < 17.5 or lat > 54.5 or lon < 72.5 or lon > 135.5:
+    """粗略判断是否位于「中国大陆」范围（排除台港澳；东西/南北端点按国境收紧）。"""
+    if lat < 17.5 or lat > 53.6 or lon < 73.4 or lon > 134.8:
         return False
     if 21.7 <= lat <= 25.6 and 119.2 <= lon <= 122.1:
         return False
@@ -175,6 +182,102 @@ def _local_tz():
     return timezone(timedelta(hours=TZ_OFFSET))
 
 
+def weather_snapshot_path() -> str:
+    """私密仓库中的自然语言天气快照路径（data/weather_context.json）。"""
+    configured = getattr(tenshi_config, "WEATHER_SNAPSHOT_FILE_PATH", "")
+    if isinstance(configured, str) and configured.strip():
+        return configured
+    return os.path.join(os.path.dirname(tenshi_config.KB_FILE_PATH), "weather_context.json")
+
+
+def _snapshot_max_age_seconds() -> int:
+    raw = (os.getenv("WEATHER_SNAPSHOT_MAX_AGE_SECONDS") or "").strip()
+    try:
+        value = int(float(raw))
+    except ValueError:
+        return DEFAULT_WEATHER_SNAPSHOT_MAX_AGE_SECONDS
+    return value if value > 0 else DEFAULT_WEATHER_SNAPSHOT_MAX_AGE_SECONDS
+
+
+def load_weather_snapshot() -> dict | None:
+    path = weather_snapshot_path()
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or data.get("schema_version") != WEATHER_SNAPSHOT_SCHEMA_VERSION:
+        return None
+    if data.get("provider") not in ("qweather", "openweather"):
+        return None
+    location = data.get("location")
+    report = data.get("report")
+    if not isinstance(location, dict) or not isinstance(report, str) or not report.strip():
+        return None
+    try:
+        float(location["latitude"])
+        float(location["longitude"])
+        int(data["generated_at"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return data
+
+
+def save_weather_snapshot(snapshot: dict) -> bool:
+    path = weather_snapshot_path()
+    temporary = path + ".tmp"
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(temporary, "w", encoding="utf-8") as handle:
+            json.dump(snapshot, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+        os.replace(temporary, path)
+        return True
+    except OSError as error:
+        logger.error("写入天气快照失败：%s", format_exception_inline(error))
+        try:
+            if os.path.exists(temporary):
+                os.remove(temporary)
+        except OSError:
+            pass
+        return False
+
+
+def snapshot_is_usable(
+    snapshot: dict | None,
+    lat: float,
+    lon: float,
+    provider: str,
+    now: float | None = None,
+) -> bool:
+    if not isinstance(snapshot, dict) or snapshot.get("provider") != provider:
+        return False
+    now_ts = float(time.time() if now is None else now)
+    try:
+        generated_at = float(snapshot.get("generated_at") or 0)
+        location = snapshot.get("location") or {}
+        snap_lat = float(location.get("latitude"))
+        snap_lon = float(location.get("longitude"))
+    except (TypeError, ValueError):
+        return False
+    if generated_at <= 0 or generated_at > now_ts + 300:
+        return False
+    if now_ts - generated_at > _snapshot_max_age_seconds():
+        return False
+    return round(snap_lat, 2) == round(float(lat), 2) and round(snap_lon, 2) == round(float(lon), 2)
+
+
+def _qweather_configured() -> bool:
+    return qweather.load_config() is not None
+
+
+def _preferred_provider(lat: float, lon: float) -> str:
+    """中国内地且和风天气凭据齐全时走和风天气；其余情况保持 OpenWeather。"""
+    if _is_mainland_china(lat, lon) and _qweather_configured():
+        return "qweather"
+    return "openweather"
+
+
 def _fmt_ts(ts: int) -> str:
     return datetime.fromtimestamp(ts, _local_tz()).strftime("%H:%M")
 
@@ -265,12 +368,129 @@ def _onecall_url_v3(lat: float, lon: float) -> str:
     )
 
 
-def get_weather_report(lat: float | None = None, lon: float | None = None, place_label: str | None = None):
+def _get_qweather_report_live(lat: float, lon: float, label: str) -> str:
+    try:
+        return qweather.fetch_weather_report(lat, lon, label, tz_offset=TZ_OFFSET)
+    except Exception as e:
+        logger.warning("和风天气获取失败：%s", format_exception_inline(e))
+        if OWM_API_KEY and str(OWM_API_KEY).strip():
+            fallback = _get_openweather_report(lat, lon, label)
+            if not fallback.startswith(("（天气数据获取失败", "（天气数据完全获取失败")):
+                logger.info("已回退到 OpenWeather 天气报告。")
+                return fallback
+        return "（天气数据获取失败：和风天气请求异常，请稍后重试）"
+
+
+def _annotate_weather_report_location(
+    report: str, lat: float, lon: float, label: str
+) -> str:
+    """在天气报告首行标注观测点与上次定位更新时间（按读取时刻动态计算）。"""
+    if not isinstance(report, str) or not report:
+        return report
+    lines = report.splitlines()
+    if not lines or not lines[0].startswith("观测点："):
+        return report
+    from user_location import load_user_location, location_age_text
+
+    age_text = ""
+    location = load_user_location()
+    if location:
+        try:
+            same_place = round(float(location["latitude"]), 2) == round(float(lat), 2) and round(
+                float(location["longitude"]), 2
+            ) == round(float(lon), 2)
+        except (KeyError, TypeError, ValueError):
+            same_place = False
+        if same_place:
+            age_text = location_age_text(location)
+    suffix = f"；定位更新于 {age_text}" if age_text else ""
+    lines[0] = f"观测点：{label}（经纬度 {float(lat):.4f}, {float(lon):.4f}{suffix}）"
+    return "\n".join(lines)
+
+
+def get_weather_report(
+    lat: float | None = None, lon: float | None = None, place_label: str | None = None
+):
     """
-    从 OpenWeatherMap 获取天气：区分「当前」与「今日」日汇总，并附降水开始/停止推测（若接口提供）。
+    统一天气入口：优先读取私密仓中由定时任务持久化的自然语言快照；
+    快照缺失、过期或观测点变化时再实时获取（中国内地走和风天气，其他地区走 OpenWeather）。
+    返回前按当前时刻为观测点标注定位更新时间。
     """
     use_lat = float(lat) if lat is not None else float(DEFAULT_LAT)
     use_lon = float(lon) if lon is not None else float(DEFAULT_LON)
+    label = (place_label or "").strip() or DEFAULT_PLACE_LABEL
+    provider = _preferred_provider(use_lat, use_lon)
+
+    snapshot = load_weather_snapshot()
+    if snapshot_is_usable(snapshot, use_lat, use_lon, provider):
+        return _annotate_weather_report_location(snapshot["report"], use_lat, use_lon, label)
+
+    if provider == "qweather":
+        report = _get_qweather_report_live(use_lat, use_lon, label)
+    else:
+        report = _get_openweather_report(use_lat, use_lon, label)
+    return _annotate_weather_report_location(report, use_lat, use_lon, label)
+
+
+def refresh_weather_snapshot(now: float | None = None) -> dict:
+    """定时刷新私密仓天气快照；没有可用凭据时抛出 WeatherNotConfigured。"""
+    from user_location import load_user_location, resolve_for_weather
+
+    lat, lon, label = resolve_for_weather()
+    location = load_user_location()
+    if location:
+        location_source = "knowledge_base.user_location"
+        recorded_at = int(location["recorded_at"])
+    else:
+        location_source = "character.weather_defaults"
+        recorded_at = None
+
+    mainland = _is_mainland_china(lat, lon)
+    qweather_missing = qweather.missing_config_fields()
+    if mainland and not qweather_missing:
+        provider = "qweather"
+        report = qweather.fetch_weather_report(lat, lon, label, tz_offset=TZ_OFFSET)
+    else:
+        provider = "openweather"
+        if not OWM_API_KEY or not str(OWM_API_KEY).strip():
+            if mainland:
+                raise WeatherNotConfigured(
+                    "和风天气凭据未配置（缺少 " + "、".join(qweather_missing) + "），且未配置 OWM_API_KEY"
+                )
+            raise WeatherNotConfigured("未配置 OWM_API_KEY，无法刷新天气快照")
+        report = _get_openweather_report(lat, lon, label)
+        if report.startswith(("（天气数据获取失败", "（天气数据完全获取失败")):
+            raise qweather.QWeatherError("OpenWeather 天气快照刷新失败")
+
+    generated_at = int(time.time() if now is None else now)
+    snapshot = {
+        "schema_version": WEATHER_SNAPSHOT_SCHEMA_VERSION,
+        "provider": provider,
+        "generated_at": generated_at,
+        "generated_at_iso": datetime.fromtimestamp(generated_at, _local_tz()).isoformat(
+            timespec="seconds"
+        ),
+        "mainland_china": mainland,
+        "location": {
+            "latitude": round(float(lat), 2),
+            "longitude": round(float(lon), 2),
+            "place_label": label,
+            "source": location_source,
+            "recorded_at": recorded_at,
+        },
+        "report": report,
+    }
+    if not save_weather_snapshot(snapshot):
+        raise qweather.QWeatherError("天气快照写入失败")
+    return snapshot
+
+
+def _get_openweather_report(lat: float, lon: float, place_label: str):
+    """
+    从 OpenWeatherMap 获取天气：区分「当前」与「今日」日汇总，并附降水开始/停止推测（若接口提供）。
+    """
+    use_lat = float(lat)
+    use_lon = float(lon)
     label = (place_label or "").strip() or DEFAULT_PLACE_LABEL
 
     try:

@@ -41,6 +41,7 @@ TASKS = {
     "probe": ("system:probe", "探活", "通路健康快照"),
     "daily-backup": ("system:maintenance", "维护", "每日备份已封存"),
     "weekly-backup": ("system:maintenance", "维护", "每周备份已封存"),
+    "weather": ("system:maintenance", "天候", "天气快照已刷新"),
     "recovery": ("system:sync", "恢复", "私有状态已保全"),
 }
 FALLBACK = ("system:maintenance", "维护", "状态已落档")

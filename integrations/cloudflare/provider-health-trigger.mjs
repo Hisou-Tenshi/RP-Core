@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Cloudflare Cron Trigger scheduler for the RP deployment: provider-health probes,
-// full-engine maintenance wakes and the monthly public keepalive.
+// hourly weather-snapshot refreshes, full-engine maintenance wakes and the monthly
+// public keepalive.
 //
 // Recommended Cron Trigger: `0 * * * *` (UTC, hourly at :00). The Worker decides what
 // each tick means, so probe cadence stays every three hours even though the trigger
 // fires hourly:
 //   * PROBE_INTERVAL_HOURS (default 3): one rp_provider_health dispatch at :00.
+//   * WEATHER_REFRESH_HOURS (default `*`, every hour): one rp_weather_refresh dispatch.
+//     The weather workflow signs a QWeather JWT, refreshes hourly/daily forecasts,
+//     CN AQI and alerts for the location saved in the private data repo and commits
+//     data/weather_context.json, so dialogue turns only read the snapshot.
 //   * WAKE_HOURS_UTC (default 2,5,8,11,14,17,20,23, i.e. 10:00/13:00/16:00/19:00/22:00
 //     and 01:00/04:00/07:00 UTC+8): one rp_event dispatch that wakes the private full
 //     engine. The engine processes whatever maintenance (summary / archive / cleanup /
@@ -23,9 +28,11 @@
 //   INSTANCE_ID          plain variable, default `tenshi`
 // Optional:
 //   PROBE_INTERVAL_HOURS default 3
+//   WEATHER_REFRESH_HOURS comma separated UTC hours, `*` for every hour (default),
+//                        or `off` to disable the hourly weather dispatch
 //   WAKE_HOURS_UTC       comma separated UTC hours, default `2,5,8,11,14,17,20,23`
 //   KEEPALIVE            default `1`; `0` disables the monthly keepalive dispatch
-//   TRIGGER_SECRET       secret; enables POST /trigger and POST /wake with
+//   TRIGGER_SECRET       secret; enables POST /trigger, /weather and /wake with
 //                        `Authorization: Bearer <TRIGGER_SECRET>`
 //   CF_ACCOUNT_ID / CF_EMAIL_TOKEN / CF_EMAIL_FROM / CF_EMAIL_TO
 //                        secrets for Cloudflare Email Sending (REST). When all are set,
@@ -84,6 +91,13 @@ function probeInterval(env) {
   return Number.isInteger(value) && value > 0 && value <= 24 ? value : 3;
 }
 
+function weatherHours(env) {
+  const raw = String(env.WEATHER_REFRESH_HOURS ?? '*').trim().toLowerCase();
+  if (raw === '' || raw === 'off' || raw === 'none' || raw === 'false' || raw === 'disabled') return [];
+  if (raw === '*' || raw === 'all' || raw === 'every') return Array.from({ length: 24 }, (_, hour) => hour);
+  return hours(env, 'WEATHER_REFRESH_HOURS', '*').sort((a, b) => a - b);
+}
+
 async function dispatch(env, eventType, payload) {
   const repositoryName = repository(env);
   const response = await fetch('https://api.github.com/repos/' + repositoryName + '/dispatches', {
@@ -106,6 +120,10 @@ async function dispatch(env, eventType, payload) {
 
 export async function dispatchProviderHealth(env) {
   return dispatch(env, 'rp_provider_health', {});
+}
+
+export async function dispatchWeather(env) {
+  return dispatch(env, 'rp_weather_refresh', {});
 }
 
 export async function dispatchWake(env) {
@@ -185,6 +203,9 @@ export default {
     if (at.getUTCMinutes() !== 0) return;
 
     if (hour % probeInterval(env) === 0) await dispatchOrAlert(env, 'rp_provider_health @ ' + at.toISOString(), () => dispatchProviderHealth(env));
+    if (weatherHours(env).includes(hour)) {
+      await dispatchOrAlert(env, 'rp_weather_refresh @ ' + at.toISOString(), () => dispatchWeather(env));
+    }
     if (hours(env, 'WAKE_HOURS_UTC', '2,5,8,11,14,17,20,23').includes(hour)) {
       await dispatchOrAlert(env, 'rp_event @ ' + at.toISOString(), () => dispatchWake(env));
     }
@@ -200,6 +221,7 @@ export default {
         service: 'rp-core-scheduler',
         ok: true,
         probe_interval_hours: probeInterval(env),
+        weather_refresh_hours: weatherHours(env).length === 24 ? 'all' : weatherHours(env),
         wake_hours_utc: hours(env, 'WAKE_HOURS_UTC', '2,5,8,11,14,17,20,23').sort((a, b) => a - b),
         instance_id: (env.INSTANCE_ID || 'tenshi').trim(),
       });
@@ -211,6 +233,15 @@ export default {
       if (!authorized) return reply(403, { error: 'forbidden' });
       try {
         return reply(200, await dispatchProviderHealth(env));
+      } catch (error) {
+        return reply(502, { error: String((error && error.message) || error) });
+      }
+    }
+    if (url.pathname === '/weather' && request.method === 'POST') {
+      if (!secret) return reply(404, { error: 'not configured' });
+      if (!authorized) return reply(403, { error: 'forbidden' });
+      try {
+        return reply(200, await dispatchWeather(env));
       } catch (error) {
         return reply(502, { error: String((error && error.message) || error) });
       }

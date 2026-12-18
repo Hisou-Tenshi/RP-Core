@@ -126,6 +126,7 @@ def main(argv: list[str] | None = None) -> int:
             "cleanup",
             "daily-backup",
             "weekly-backup",
+            "weather",
             "merge-staging",
         ],
         default="preflight",

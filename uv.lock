@@ -1703,12 +1703,17 @@ full = [
     { name = "requests" },
     { name = "zai-sdk" },
 ]
+weather = [
+    { name = "cryptography" },
+    { name = "requests" },
+]
 
 [package.metadata]
 requires-dist = [
     { name = "anthropic", marker = "extra == 'full'", specifier = "==1.5.0" },
     { name = "build", marker = "extra == 'dev'", specifier = ">=1.2,<2" },
     { name = "cryptography", marker = "extra == 'full'", specifier = "==50.0.1" },
+    { name = "cryptography", marker = "extra == 'weather'", specifier = "==50.0.1" },
     { name = "ddgs", marker = "extra == 'full'", specifier = "==9.16.0" },
     { name = "duckduckgo-search", marker = "extra == 'full'", specifier = "==8.1.1" },
     { name = "faiss-cpu", marker = "extra == 'full'", specifier = "==1.15.0" },
@@ -1729,11 +1734,12 @@ requires-dist = [
     { name = "python-telegram-bot", marker = "extra == 'full'", specifier = "==22.8" },
     { name = "pyyaml", marker = "extra == 'dev'", specifier = ">=6,<7" },
     { name = "requests", marker = "extra == 'full'", specifier = "==2.34.2" },
+    { name = "requests", marker = "extra == 'weather'", specifier = "==2.34.2" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.11,<1" },
     { name = "setuptools", marker = "extra == 'dev'", specifier = ">=77" },
     { name = "zai-sdk", marker = "extra == 'full'", specifier = "==0.2.3" },
 ]
-provides-extras = ["dev", "full"]
+provides-extras = ["dev", "weather", "full"]
 
 [[package]]
 name = "rpds-py"
