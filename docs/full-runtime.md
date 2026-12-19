@@ -143,6 +143,12 @@ Cloudflare Email Sending 发信（`CF_ACCOUNT_ID`、`CF_EMAIL_TOKEN`、`CF_EMAIL
 `CF_EMAIL_TO`；发件名按级别取 `CF_EMAIL_FROM_NAME_CRITICAL/WARNING`，收件名统一
 “大小姐”）。Worker 端的派发失败同样发信；没有 `CF_*` 配置时静默降级为日志。
 
+回复失败告警：回复未能生成、生成未完成或从追踪日志抢救落盘时，除发送 Telegram 系统报错外，
+还会通过同一套 Cloudflare Email Sending 凭据给主人发一封详情邮件（发件名取
+`CF_EMAIL_FROM_NAME_CRITICAL`，默认 `天子·严重`）。邮件包含错误代码、情况说明、关联消息 ID、
+抢救落盘字数、子进程返回码、补充错误文本、`logs/debug.log` 最近一段 ERROR/CRITICAL 日志以及
+排查线索；邮件发送失败只记警告日志，不影响 Telegram 通知与回复主流程。
+
 ## 天气快照（和风天气）
 
 中国内地定位且 `QWEATHER_*` 凭据齐全时，定时任务使用和风天气 v1 接口（实时、24 小时、7 天、

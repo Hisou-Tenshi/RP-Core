@@ -27,6 +27,7 @@ from tenshi_utils import (
     persist_partial_bot_answer,
     is_reply_marked_incomplete,
     format_reply_failure_telegram_message,
+    send_reply_failure_email,
     format_no_reply_notice_telegram_message,
 )
 import tenshi_config
@@ -56,7 +57,7 @@ logger = setup_logger("TenshiLogger", DEBUG_LOG_PATH, level=logging.DEBUG)
 
 
 async def _notify_reply_failure(bot: Bot, chat_id: int, **kwargs) -> None:
-    """发送报错 Telegram 消息（不落盘）。"""
+    """发送报错 Telegram 消息，并同步发送含详细错误信息的邮件（均不落盘）。"""
     text = format_reply_failure_telegram_message(**kwargs)
     if len(text) > 4000:
         text = text[:3990] + "\n…（略）"
@@ -64,6 +65,14 @@ async def _notify_reply_failure(bot: Bot, chat_id: int, **kwargs) -> None:
         await bot.send_message(chat_id=chat_id, text=text, parse_mode=None)
     except Exception as e:
         logger.error(f"Failed to send reply failure notice: {format_exception_inline(e)}")
+    try:
+        sent = await asyncio.to_thread(send_reply_failure_email, **kwargs)
+        if sent:
+            logger.info("已发送回复失败详情邮件。")
+        else:
+            logger.info("未配置 Cloudflare 邮件凭据，跳过回复失败详情邮件。")
+    except Exception as e:
+        logger.warning(f"发送回复失败详情邮件失败：{format_exception_inline(e)}")
 
 
 def is_intentional_no_send(msg: dict) -> bool:

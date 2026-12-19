@@ -16,6 +16,7 @@ from perception_policy import _perception_bot_answer_is_silence_only
 from message_split import newlines_to_br
 from llm_tool_text import sanitize_model_text
 import json
+import urllib.request
 from datetime import datetime, timezone, timedelta
 import re
 
@@ -848,6 +849,150 @@ def format_reply_failure_telegram_message(
     if detail and str(detail).strip():
         lines.extend(["", f"补充：{str(detail).strip()}"])
     return "\n".join(lines)
+
+
+_REPLY_FAILURE_REASON_SUBJECT = {
+    "timeout": "回复脚本执行超时",
+    "incomplete": "回复生成未完成",
+    "incomplete_sent": "回复已发出但未完整生成",
+    "missing_answer_recovered": "缺少完整回复，已抢救部分内容",
+    "final_recovered": "内容未落盘，已从追踪日志找回",
+    "missing_answer": "未能生成可落盘的回复内容",
+    "crash": "回复脚本异常退出",
+}
+
+_REPLY_FAILURE_EMAIL_LOG_MAX_LINES = 25
+
+
+def _recent_error_log_excerpt(max_lines: int = _REPLY_FAILURE_EMAIL_LOG_MAX_LINES) -> str:
+    """从 logs/debug.log 末尾截取最近一段 ERROR/CRITICAL 日志（含堆栈），用于报错邮件。"""
+    path = getattr(tenshi_config, "DEBUG_LOG_PATH", None)
+    if not path:
+        return ""
+    try:
+        if not os.path.isfile(path):
+            return ""
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            f.seek(max(0, size - 128 * 1024))
+            raw = f.read()
+        lines = raw.decode("utf-8", errors="replace").splitlines()
+    except Exception:
+        return ""
+    start = None
+    for index, line in enumerate(lines):
+        if " - ERROR - " in line or " - CRITICAL - " in line:
+            start = index
+    if start is None:
+        for index, line in enumerate(lines):
+            if "Traceback (most recent call last)" in line:
+                start = index
+    if start is None:
+        return ""
+    excerpt = "\n".join(lines[start:][-max(0, int(max_lines)) :]).strip()
+    if len(excerpt) > 4000:
+        excerpt = excerpt[:4000] + "\n…（日志过长，已截断）"
+    return excerpt
+
+
+def format_reply_failure_email(
+    *,
+    reason: str,
+    msg_id=None,
+    partial_saved: bool = False,
+    partial_chars: int = 0,
+    return_code: Optional[int] = None,
+    detail: str = "",
+    log_excerpt: Optional[str] = None,
+) -> Tuple[str, str]:
+    """构造发往主人的回复失败详情邮件，返回 ``(subject, body)``。"""
+    timeout_min = int(REPLY_SCRIPT_TIMEOUT_SEC // 60)
+    situation = _REPLY_FAILURE_REASON_TEXT.get(reason, "回复生成失败").format(timeout_min=timeout_min)
+    if reason == "crash" and return_code is not None:
+        situation += f"（退出码 {return_code}）"
+    short_reason = _REPLY_FAILURE_REASON_SUBJECT.get(reason, "回复生成失败")
+    subject = f"[天子·严重] 回复未能正常完成：{short_reason}"
+    if msg_id is not None and str(msg_id).strip():
+        subject += f"（msg_id={str(msg_id).strip()}）"
+
+    try:
+        tz = timezone(timedelta(hours=int(getattr(tenshi_config, "TIMEZONE_OFFSET", 8))))
+        occurred_at = datetime.now(tz).strftime("%Y-%m-%d %H:%M:%S %z")
+    except Exception:
+        occurred_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    lines = [
+        "【系统报错】回复未能正常完成",
+        "",
+        "一、错误摘要",
+        f"· 发生时间：{occurred_at}",
+        f"· 错误代码：{reason or 'unknown'}",
+        f"· 情况说明：{situation}",
+    ]
+    if msg_id is not None and str(msg_id).strip():
+        lines.append(f"· 关联消息 ID：{msg_id}")
+    if partial_saved:
+        n = max(0, int(partial_chars or 0))
+        lines.append(f"· 已抢救落盘：是（约 {n} 字）")
+    else:
+        lines.append("· 已抢救落盘：否")
+    if return_code is not None:
+        lines.append(f"· 子进程返回码：{return_code}")
+    lines.append(f"· 回复脚本超时上限：{timeout_min} 分钟")
+
+    lines.extend(["", "二、详细错误信息"])
+    detail_text = str(detail).strip() if detail is not None else ""
+    if detail_text:
+        lines.append(detail_text)
+    else:
+        lines.append("本次通知未附带额外异常文本，请结合下方最近错误日志与运行日志定位。")
+
+    lines.extend(["", "三、最近错误日志（logs/debug.log）"])
+    excerpt = _recent_error_log_excerpt() if log_excerpt is None else str(log_excerpt).strip()
+    lines.append(excerpt if excerpt else "（未找到可用的 ERROR/CRITICAL 日志片段）")
+
+    lines.extend(
+        [
+            "",
+            "四、排查线索",
+            "· 若 Telegram 上已有半截回复，请以日志存档为准；未完整回复会在正文末尾标注。",
+            "· 详细技术日志见 GitHub Actions / logs/debug.log、logs/llm_trace.jsonl。",
+            "· 本条为系统通知，不会写入对话记录。",
+        ]
+    )
+    return subject, "\n".join(lines)
+
+
+def send_reply_failure_email(**kwargs) -> bool:
+    """通过 Cloudflare Email Sending 发送回复失败详情邮件。
+
+    未配置 CF 凭据时返回 False（静默跳过）；HTTP 调用失败时抛出异常，由调用方记录，
+    绝不影响 Telegram 通知与主流程。
+    """
+    account = (os.environ.get("CF_ACCOUNT_ID") or "").strip()
+    token = (os.environ.get("CF_EMAIL_TOKEN") or "").strip()
+    sender = (os.environ.get("CF_EMAIL_FROM") or "").strip()
+    recipient = (os.environ.get("CF_EMAIL_TO") or "").strip()
+    if not (account and token and sender and recipient):
+        return False
+    subject, body = format_reply_failure_email(**kwargs)
+    sender_name = (os.environ.get("CF_EMAIL_FROM_NAME_CRITICAL") or "").strip() or "天子·严重"
+    from_value = sender if "<" in sender else f"{sender_name} <{sender}>"
+    to_value = recipient if "<" in recipient else f"大小姐 <{recipient}>"
+    payload = json.dumps(
+        {"to": to_value, "from": from_value, "subject": subject, "text": body},
+        ensure_ascii=False,
+    ).encode("utf-8")
+    request = urllib.request.Request(
+        f"https://api.cloudflare.com/client/v4/accounts/{account}/email/sending/send",
+        data=payload,
+        method="POST",
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=20) as response:  # noqa: S310 - fixed Cloudflare HTTPS URL
+        response.read()
+    return True
 
 
 def format_no_reply_notice_telegram_message() -> str:

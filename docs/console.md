@@ -216,7 +216,7 @@ Bindings:
 | `WAKE_HOURS_UTC` | plain, optional | comma-separated UTC hours, default `2,5,8,11,14,17,20,23` |
 | `KEEPALIVE` | plain, optional | `0` disables the monthly keepalive dispatch |
 | `TRIGGER_SECRET` | secret, optional | enables `POST /trigger` and `POST /wake` with `Authorization: Bearer <TRIGGER_SECRET>` |
-| `CF_ACCOUNT_ID`, `CF_EMAIL_TOKEN`, `CF_EMAIL_FROM`, `CF_EMAIL_TO` | secrets, optional | Cloudflare Email Sending (REST) for dispatch-failure alerts |
+| `CF_ACCOUNT_ID`, `CF_EMAIL_TOKEN`, `CF_EMAIL_FROM`, `CF_EMAIL_TO` | secrets, optional | Cloudflare Email Sending (REST) for dispatch-failure and reply-failure alerts |
 
 Deploy steps:
 
@@ -232,7 +232,9 @@ Deploy steps:
    even when no workflow matches, so the run is the proof.
 
 Optional alerts: when the four `CF_*` secrets are present, a failed dispatch sends mail
-to `CF_EMAIL_TO` addressed to `大小姐`. The sender name is `天子·严重` by default; set
+to `CF_EMAIL_TO` addressed to `大小姐`, and reply failures (generation incomplete,
+missing answer, rescued partial persistence, timeout, crash) send a detailed error mail
+in addition to the Telegram notice. The sender name is `天子·严重` by default; set
 `CF_EMAIL_FROM_NAME_CRITICAL` / `CF_EMAIL_FROM_NAME_WARNING` to override. Email Sending
 must be enabled for the account (Email → Email Sending).
 
