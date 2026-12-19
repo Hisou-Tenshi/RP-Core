@@ -1,7 +1,7 @@
 # Provider site names and Actions secret migration
 
 Route IDs and labels use upstream site names: `77` (77), `totokens` (To-Tokens),
-`dragon` (Dragon), `codeyu` (Codeyu), `coderplan` (CoderPlan), `fireworks_pro`
+`dragon` (Dragon), `codeyu` (Codeyu), `fireworks_pro`
 (Fireworks DeepSeek Pro), and `official`. Claude's Codeyu routes retain separate
 `base`, `prime`, and `max` tiers. Current first routes are 77 for Claude, Dragon
 for Gemini, Grok and GPT, DeepSeek official for DeepSeek, and the official
@@ -31,15 +31,11 @@ uses the value you configured separately.
 | `CLAUDE_PROXY_KEY_BASE` | `CLAUDE_CODEYU_BASE_API_KEY` |
 | `CLAUDE_PROXY_KEY_PRIME` | `CLAUDE_CODEYU_PRIME_API_KEY` |
 | `CLAUDE_PROXY_KEY_MAX` | `CLAUDE_CODEYU_MAX_API_KEY` |
-| `CLAUDE_PROXY_KEY_2` | `CLAUDE_CODERPLAN_API_KEY` |
 | `GEMINI_PROXY3_KEY` | `GEMINI_TOTOKENS_API_KEY` |
 | `GEMINI_PROXY_KEY` | `GEMINI_CODEYU_API_KEY` |
-| `GEMINI_PROXY2_KEY` | `GEMINI_CODERPLAN_API_KEY` |
 | `GPT_PROXY3_KEY` | `GPT_TOTOKENS_API_KEY` |
 | `GPT_PROXY_KEY` | `GPT_CODEYU_API_KEY` |
-| `GPT_PROXY2_KEY` | `GPT_CODERPLAN_API_KEY` |
 | `GROK_PROXY2_KEY` | `GROK_TOTOKENS_API_KEY` |
-| `GROK_PROXY_KEY` | `GROK_CODERPLAN_API_KEY` |
 | Newly added | `GROK_CODEYU_API_KEY` |
 
 Gateway secrets added for 77 and Dragon (`sk-...` values are stored only in

@@ -281,7 +281,7 @@ class TypingStageTest(unittest.TestCase):
         self.assertEqual(out, ("", False, ""))
         self.assertEqual(len(calls), 2)
 
-    def test_deterministic_error_marks_provider_dead(self):
+    def test_deterministic_error_does_not_kill_whole_provider(self):
         def bad(provider, model_id, system, messages, max_sec=None):
             if provider == "claude":
                 raise TypeError("schema invalid")
@@ -289,9 +289,9 @@ class TypingStageTest(unittest.TestCase):
 
         with mock.patch.object(self.tr, "_plain_text_call", side_effect=bad),\
              mock.patch.object(self.tr, "should_skip_provider_on_error",
-                               side_effect=lambda e: (True, "400") if "schema" in str(e) else (False, "")):
+                               side_effect=lambda e: (True, "HTTP 400") if "schema" in str(e) else (False, "")):
             out = self._run()
-        self.assertTrue(self.tr._provider_is_dead_this_round("claude"))
+        self.assertFalse(self.tr._provider_is_dead_this_round("claude"))
         self.assertEqual(out, ("嗯", False, "deepseek-flash"))
 
     def test_skips_grok_slot_and_uses_next_non_grok_model(self):

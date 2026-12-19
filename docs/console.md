@@ -106,7 +106,7 @@ disabled until all credentials and the administrator list are present.
 
 Route checkboxes use **checked = enabled**, unchecked = disabled. With the current
 empty disabled lists all routes are checked. Proxy labels, IDs and credentials use
-77, To-Tokens, Dragon, Codeyu and CoderPlan instead of numbered proxies.
+77, To-Tokens, Dragon and Codeyu instead of numbered proxies.
 
 Provider order on every page is Claude, Gemini, Grok, ChatGPT, DeepSeek, GLM, KIMI,
 Qwen, OpenRouter, MagmaRouter. Routing rows and provider cards can be reordered by

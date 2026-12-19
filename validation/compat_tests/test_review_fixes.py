@@ -475,20 +475,20 @@ class ReviewRegressions(unittest.TestCase):
             tr.tenshi_config.PROVIDER_ROUTE_POLICIES = {
                 **original,
                 "gpt": {
-                    "order": ("official", "totokens", "codeyu", "coderplan", "openrouter"),
+                    "order": ("official", "totokens", "codeyu", "dragon", "openrouter"),
                     "disabled": frozenset({"codeyu"}),
                 },
             }
             paths = [
                 {"name": "To-Tokens", "route_id": "totokens"},
                 {"name": "Codeyu", "route_id": "codeyu"},
-                {"name": "CoderPlan", "route_id": "coderplan"},
+                {"name": "Dragon", "route_id": "dragon"},
                 {"name": "OpenAI", "is_official": True},
             ]
             actual = llm_routing.apply_provider_route_policy("gpt", paths)
         finally:
             tr.tenshi_config.PROVIDER_ROUTE_POLICIES = original
-        self.assertEqual([path["name"] for path in actual], ["OpenAI", "To-Tokens", "CoderPlan"])
+        self.assertEqual([path["name"] for path in actual], ["OpenAI", "To-Tokens", "Dragon"])
 
     def test_withdraw_waits_for_pending_send_before_deleting_message(self):
         streamer = reply_streaming.TelegramStreamer("token", 1)

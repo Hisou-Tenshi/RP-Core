@@ -179,6 +179,8 @@ def is_retryable_error(exc: BaseException) -> bool:
     if isinstance(exc, LlmDeadlineExceeded):
 
         return False
+    if isinstance(exc, (ValueError, TypeError)) and not isinstance(exc, UnicodeError):
+        return False
     try:
         skip, _reason = should_skip_provider_on_error(exc)
     except Exception:

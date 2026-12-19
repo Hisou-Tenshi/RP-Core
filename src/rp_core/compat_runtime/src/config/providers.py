@@ -36,32 +36,20 @@ __all__ = [
     "CLAUDE_CODEYU_BASE_API_KEY",
     "CLAUDE_CODEYU_PRIME_API_KEY",
     "CLAUDE_CODEYU_MAX_API_KEY",
-    "CLAUDE_CODERPLAN_BASE_URL",
-    "CLAUDE_CODERPLAN_API_KEY",
     "CLAUDE_CODEYU_TIERS",
-    "CLAUDE_CODERPLAN",
     "CLAUDE_PROXIES",
     "GEMINI_CODEYU_BASE_URL",
     "GEMINI_CODEYU_API_KEY",
     "GEMINI_CODEYU",
-    "GEMINI_CODERPLAN_BASE_URL",
-    "GEMINI_CODERPLAN_API_KEY",
-    "GEMINI_CODERPLAN",
     "GEMINI_OPENROUTER",
     "GEMINI_PROXIES",
     "GPT_CODEYU_BASE_URL",
     "GPT_CODEYU_API_KEY",
     "GPT_CODEYU",
-    "GPT_CODERPLAN_BASE_URL",
-    "GPT_CODERPLAN_API_KEY",
-    "GPT_CODERPLAN",
     "GPT_PROXIES",
     "GROK_CODEYU_BASE_URL",
     "GROK_CODEYU_API_KEY",
     "GROK_CODEYU",
-    "GROK_CODERPLAN_BASE_URL",
-    "GROK_CODERPLAN_API_KEY",
-    "GROK_CODERPLAN",
     "GROK_PROXIES",
     "DEEPSEEK_PROXIES",
     "ProviderPathPolicy",
@@ -95,13 +83,10 @@ GEMINI_OFFICIAL_BASE_URL = _env(
 )
 
 
-CODERPLAN_DEFAULT_BASE_URL = "https://api.coderplan.ai"
-
-
 def _ensure_openai_v1(url: str | None) -> str | None:
     """OpenAI 兼容代理的 base_url 纯字符串兜底:URL 里没有 ``/v1`` 就补上。
 
-    coderplan 这类网关的 OpenAI 兼容端点是挂在 ``/v1`` 下的
+    OpenAI 兼容网关的端点通常挂在 ``/v1`` 下的
     (``/v1/models``、``/v1/chat/completions``)。配置里若只写了根域名,
     OpenAI SDK **不会**替你补 ``/v1``,请求会落到 ``/chat/completions`` 直接 404;
     探活拼 ``{base}/models`` 同样 404,还会被 fail-open 记成「没结论」。
@@ -167,9 +152,6 @@ CLAUDE_CODEYU_PRIME_API_KEY = _env("CLAUDE_CODEYU_PRIME_API_KEY")
 CLAUDE_CODEYU_MAX_API_KEY = _env("CLAUDE_CODEYU_MAX_API_KEY")
 
 
-CLAUDE_CODERPLAN_BASE_URL = _env("CLAUDE_CODERPLAN_BASE_URL", default=CODERPLAN_DEFAULT_BASE_URL)
-CLAUDE_CODERPLAN_API_KEY = _env("CLAUDE_CODERPLAN_API_KEY")
-
 # To-Tokens is first in the fallback order; route labels use the upstream site.
 CLAUDE_TOTOKENS_BASE_URL = _env("CLAUDE_TOTOKENS_BASE_URL", default="https://drc.totokens.cc")
 CLAUDE_TOTOKENS_API_KEY = _env("CLAUDE_TOTOKENS_API_KEY")
@@ -207,15 +189,6 @@ if CLAUDE_CODEYU_BASE_URL:
             "api_key": CLAUDE_CODEYU_MAX_API_KEY,
             "base_url": CLAUDE_CODEYU_BASE_URL,
         }
-
-CLAUDE_CODERPLAN: dict | None = None
-if CLAUDE_CODERPLAN_API_KEY and CLAUDE_CODERPLAN_BASE_URL:
-    CLAUDE_CODERPLAN = {
-        "name": "CoderPlan",
-        "route_id": "coderplan",
-        "api_key": CLAUDE_CODERPLAN_API_KEY,
-        "base_url": CLAUDE_CODERPLAN_BASE_URL,
-    }
 
 
 CLAUDE_77_BASE_URL = _env("CLAUDE_77_BASE_URL", default="https://api.a77ai.cn")
@@ -264,8 +237,6 @@ for _tier in ("base", "prime", "max"):
             }
         )
         break
-if CLAUDE_CODERPLAN is not None:
-    CLAUDE_PROXIES.append(dict(CLAUDE_CODERPLAN))
 if CLAUDE_77 is not None:
     CLAUDE_PROXIES.append(dict(CLAUDE_77))
 if CLAUDE_DRAGON is not None:
@@ -284,8 +255,6 @@ if GEMINI_CODEYU_BASE_URL and GEMINI_CODEYU_API_KEY:
     }
 
 
-GEMINI_CODERPLAN_BASE_URL = _env("GEMINI_CODERPLAN_BASE_URL", default=CODERPLAN_DEFAULT_BASE_URL)
-GEMINI_CODERPLAN_API_KEY = _env("GEMINI_CODERPLAN_API_KEY")
 GEMINI_TOTOKENS_BASE_URL = _env("GEMINI_TOTOKENS_BASE_URL", default="https://drc.totokens.cc")
 GEMINI_TOTOKENS_API_KEY = _env("GEMINI_TOTOKENS_API_KEY")
 GEMINI_TOTOKENS = (
@@ -298,16 +267,6 @@ GEMINI_TOTOKENS = (
     if GEMINI_TOTOKENS_API_KEY and GEMINI_TOTOKENS_BASE_URL
     else None
 )
-GEMINI_CODERPLAN: dict | None = None
-if GEMINI_CODERPLAN_API_KEY and GEMINI_CODERPLAN_BASE_URL:
-    GEMINI_CODERPLAN = {
-        "name": "CoderPlan",
-        "route_id": "coderplan",
-        "api_key": GEMINI_CODERPLAN_API_KEY,
-        "base_url": GEMINI_CODERPLAN_BASE_URL,
-    }
-
-
 GEMINI_DRAGON_BASE_URL = _ensure_openai_v1(
     _env("GEMINI_DRAGON_BASE_URL", default="https://newapi.dragon3api.com")
 )
@@ -343,17 +302,8 @@ if GEMINI_TOTOKENS is not None:
     GEMINI_PROXIES.append(dict(GEMINI_TOTOKENS))
 if GEMINI_CODEYU is not None:
     GEMINI_PROXIES.append(dict(GEMINI_CODEYU))
-if GEMINI_CODERPLAN is not None:
-    GEMINI_PROXIES.append(dict(GEMINI_CODERPLAN))
 if GEMINI_DRAGON is not None:
     GEMINI_PROXIES.append(dict(GEMINI_DRAGON))
-
-if GEMINI_CODERPLAN_BASE_URL and not GEMINI_CODERPLAN_API_KEY:
-    if GEMINI_CODERPLAN_BASE_URL != CODERPLAN_DEFAULT_BASE_URL:
-        _PROXY_CONFIG_WARNINGS.append(
-            "GEMINI_CODERPLAN_BASE_URL 已设置但 GEMINI_CODERPLAN_API_KEY 缺失：Gemini CoderPlan 被禁用。"
-        )
-
 
 GPT_CODEYU_BASE_URL = _ensure_openai_v1(
     _env("GPT_CODEYU_BASE_URL", default="https://codeyu.shop/v1")
@@ -369,10 +319,6 @@ if GPT_CODEYU_API_KEY and GPT_CODEYU_BASE_URL:
     }
 
 
-GPT_CODERPLAN_BASE_URL = _ensure_openai_v1(
-    _env("GPT_CODERPLAN_BASE_URL", default=CODERPLAN_DEFAULT_BASE_URL)
-)
-GPT_CODERPLAN_API_KEY = _env("GPT_CODERPLAN_API_KEY")
 GPT_TOTOKENS_BASE_URL = _ensure_openai_v1(
     _env("GPT_TOTOKENS_BASE_URL", default="https://drc.totokens.cc/v1")
 )
@@ -389,16 +335,6 @@ GPT_TOTOKENS = (
     if GPT_TOTOKENS_API_KEY and GPT_TOTOKENS_BASE_URL
     else None
 )
-GPT_CODERPLAN: dict | None = None
-if GPT_CODERPLAN_API_KEY and GPT_CODERPLAN_BASE_URL:
-    GPT_CODERPLAN = {
-        "name": "CoderPlan",
-        "route_id": "coderplan",
-        "api_key": GPT_CODERPLAN_API_KEY,
-        "base_url": GPT_CODERPLAN_BASE_URL,
-    }
-
-
 GPT_77_BASE_URL = _ensure_openai_v1(_env("GPT_77_BASE_URL", default="https://api.a77ai.cn"))
 GPT_77_API_KEY = _env("GPT_77_API_KEY")
 GPT_77: dict | None = None
@@ -429,19 +365,10 @@ if GPT_TOTOKENS is not None:
     GPT_PROXIES.append(dict(GPT_TOTOKENS))
 if GPT_CODEYU is not None:
     GPT_PROXIES.append(dict(GPT_CODEYU))
-if GPT_CODERPLAN is not None:
-    GPT_PROXIES.append(dict(GPT_CODERPLAN))
 if GPT_77 is not None:
     GPT_PROXIES.append(dict(GPT_77))
 if GPT_DRAGON is not None:
     GPT_PROXIES.append(dict(GPT_DRAGON))
-
-if GPT_CODERPLAN_BASE_URL and not GPT_CODERPLAN_API_KEY:
-    if GPT_CODERPLAN_BASE_URL != _ensure_openai_v1(CODERPLAN_DEFAULT_BASE_URL):
-        _PROXY_CONFIG_WARNINGS.append(
-            "GPT_CODERPLAN_BASE_URL 已设置但 GPT_CODERPLAN_API_KEY 缺失:GPT CoderPlan 被禁用。"
-        )
-
 
 GROK_CODEYU_BASE_URL = _ensure_openai_v1(
     _env("GROK_CODEYU_BASE_URL", default="https://codeyu.shop/v1")
@@ -456,18 +383,6 @@ if GROK_CODEYU_API_KEY and GROK_CODEYU_BASE_URL:
         "base_url": GROK_CODEYU_BASE_URL,
     }
 
-GROK_CODERPLAN_BASE_URL = _ensure_openai_v1(
-    _env("GROK_CODERPLAN_BASE_URL", default=CODERPLAN_DEFAULT_BASE_URL)
-)
-GROK_CODERPLAN_API_KEY = _env("GROK_CODERPLAN_API_KEY")
-GROK_CODERPLAN: dict | None = None
-if GROK_CODERPLAN_API_KEY and GROK_CODERPLAN_BASE_URL:
-    GROK_CODERPLAN = {
-        "name": "CoderPlan",
-        "route_id": "coderplan",
-        "api_key": GROK_CODERPLAN_API_KEY,
-        "base_url": GROK_CODERPLAN_BASE_URL,
-    }
 GROK_DRAGON_BASE_URL = _ensure_openai_v1(
     _env("GROK_DRAGON_BASE_URL", default="https://newapi.dragon3api.com")
 )
@@ -499,8 +414,6 @@ GROK_TOTOKENS = (
 )
 if GROK_TOTOKENS is not None:
     GROK_PROXIES.append(dict(GROK_TOTOKENS))
-if GROK_CODERPLAN is not None:
-    GROK_PROXIES.append(dict(GROK_CODERPLAN))
 if GROK_CODEYU is not None:
     GROK_PROXIES.insert(0, dict(GROK_CODEYU))
 if GROK_DRAGON is not None:
@@ -591,12 +504,11 @@ _sort_proxies_by_name(
         "Codeyu Base",
         "Codeyu Prime",
         "Codeyu Max",
-        "CoderPlan",
     ),
 )
-_sort_proxies_by_name(GEMINI_PROXIES, ("Dragon", "To-Tokens", "Codeyu", "CoderPlan"))
-_sort_proxies_by_name(GPT_PROXIES, ("To-Tokens", "Codeyu", "77", "Dragon", "CoderPlan"))
-_sort_proxies_by_name(GROK_PROXIES, ("Dragon", "To-Tokens", "Codeyu", "CoderPlan"))
+_sort_proxies_by_name(GEMINI_PROXIES, ("Dragon", "To-Tokens", "Codeyu"))
+_sort_proxies_by_name(GPT_PROXIES, ("To-Tokens", "Codeyu", "77", "Dragon"))
+_sort_proxies_by_name(GROK_PROXIES, ("Dragon", "To-Tokens", "Codeyu"))
 _sort_proxies_by_name(DEEPSEEK_PROXIES, ("Dragon", "Fireworks DeepSeek Pro"))
 _sort_proxies_by_name(GLM_PROXIES, ("Dragon",))
 _sort_proxies_by_name(KIMI_PROXIES, ("Dragon",))
@@ -636,7 +548,7 @@ PROVIDER_PATH_POLICIES: dict[str, ProviderPathPolicy] = {
         "Official",
         "anthropic/",
         True,
-        "77 → To-Tokens → Dragon → Codeyu 三档 → CoderPlan → OpenRouter → 官方(官方仅 sonnet 系列)",
+        "77 → To-Tokens → Dragon → Codeyu 三档 → OpenRouter → 官方(官方仅 sonnet 系列)",
     ),
     "gemini": ProviderPathPolicy(
         "gemini",
@@ -644,7 +556,7 @@ PROVIDER_PATH_POLICIES: dict[str, ProviderPathPolicy] = {
         "Official",
         "google/",
         True,
-        "Dragon → Codeyu → To-Tokens → CoderPlan → 官方 → OpenRouter",
+        "Dragon → Codeyu → To-Tokens → 官方 → OpenRouter",
     ),
     "grok": ProviderPathPolicy(
         "grok",
@@ -652,7 +564,7 @@ PROVIDER_PATH_POLICIES: dict[str, ProviderPathPolicy] = {
         "Official",
         "x-ai/",
         True,
-        "Dragon → To-Tokens → Codeyu → CoderPlan → OpenRouter → 官方",
+        "Dragon → To-Tokens → Codeyu → OpenRouter → 官方",
     ),
     "gpt": ProviderPathPolicy(
         "gpt",
@@ -660,7 +572,7 @@ PROVIDER_PATH_POLICIES: dict[str, ProviderPathPolicy] = {
         "OpenAI",
         "openai/",
         True,
-        "Dragon → To-Tokens → Codeyu → 77 → CoderPlan → OpenRouter → 官方",
+        "Dragon → To-Tokens → Codeyu → 77 → OpenRouter → 官方",
     ),
     "deepseek": ProviderPathPolicy(
         "deepseek",
@@ -723,15 +635,14 @@ PROVIDER_ROUTE_CATALOG = {
         "codeyu_base",
         "codeyu_prime",
         "codeyu_max",
-        "coderplan",
         "77",
         "dragon",
         "openrouter",
         "official",
     ),
-    "gemini": ("totokens", "codeyu", "coderplan", "dragon", "openrouter", "official"),
-    "gpt": ("totokens", "codeyu", "coderplan", "77", "dragon", "openrouter", "official"),
-    "grok": ("codeyu", "totokens", "coderplan", "dragon", "openrouter", "official"),
+    "gemini": ("totokens", "codeyu", "dragon", "openrouter", "official"),
+    "gpt": ("totokens", "codeyu", "77", "dragon", "openrouter", "official"),
+    "grok": ("codeyu", "totokens", "dragon", "openrouter", "official"),
     "deepseek": ("official", "dragon", "fireworks_pro", "openrouter"),
     "glm": ("official", "dragon", "openrouter"),
     "kimi": ("dragon", "official"),
@@ -826,20 +737,6 @@ PROXY_ENV_SPECS: list[dict] = [
         "default": "",
     },
     {
-        "provider": "claude",
-        "proxy": "CoderPlan",
-        "role": "url",
-        "env": "CLAUDE_CODERPLAN_BASE_URL",
-        "default": "https://api.coderplan.ai",
-    },
-    {
-        "provider": "claude",
-        "proxy": "CoderPlan",
-        "role": "key",
-        "env": "CLAUDE_CODERPLAN_API_KEY",
-        "default": "",
-    },
-    {
         "provider": "gemini",
         "proxy": "Codeyu",
         "role": "url",
@@ -851,20 +748,6 @@ PROXY_ENV_SPECS: list[dict] = [
         "proxy": "Codeyu",
         "role": "key",
         "env": "GEMINI_CODEYU_API_KEY",
-        "default": "",
-    },
-    {
-        "provider": "gemini",
-        "proxy": "CoderPlan",
-        "role": "url",
-        "env": "GEMINI_CODERPLAN_BASE_URL",
-        "default": "https://api.coderplan.ai",
-    },
-    {
-        "provider": "gemini",
-        "proxy": "CoderPlan",
-        "role": "key",
-        "env": "GEMINI_CODERPLAN_API_KEY",
         "default": "",
     },
     {
@@ -882,20 +765,6 @@ PROXY_ENV_SPECS: list[dict] = [
         "default": "",
     },
     {
-        "provider": "gpt",
-        "proxy": "CoderPlan",
-        "role": "url",
-        "env": "GPT_CODERPLAN_BASE_URL",
-        "default": "https://api.coderplan.ai/v1",
-    },
-    {
-        "provider": "gpt",
-        "proxy": "CoderPlan",
-        "role": "key",
-        "env": "GPT_CODERPLAN_API_KEY",
-        "default": "",
-    },
-    {
         "provider": "grok",
         "proxy": "Codeyu",
         "role": "url",
@@ -907,20 +776,6 @@ PROXY_ENV_SPECS: list[dict] = [
         "proxy": "Codeyu",
         "role": "key",
         "env": "GROK_CODEYU_API_KEY",
-        "default": "",
-    },
-    {
-        "provider": "grok",
-        "proxy": "CoderPlan",
-        "role": "url",
-        "env": "GROK_CODERPLAN_BASE_URL",
-        "default": "https://api.coderplan.ai/v1",
-    },
-    {
-        "provider": "grok",
-        "proxy": "CoderPlan",
-        "role": "key",
-        "env": "GROK_CODERPLAN_API_KEY",
         "default": "",
     },
     {

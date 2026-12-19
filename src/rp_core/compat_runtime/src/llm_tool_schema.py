@@ -158,7 +158,9 @@ _TRANSIENT_ERROR_MARKERS = (
 )
 
 
-_DETERMINISTIC_STATUS_CODES = frozenset({400, 401, 403, 502, 503})
+# 只有这五个 HTTP 状态码会熔断通路；其余状态码/超时/网络错误都放行，
+# 允许后续通路或下一个模型从头再试。
+_DETERMINISTIC_STATUS_CODES = frozenset({400, 401, 402, 403, 422})
 
 
 def _extract_status_code(*candidates: Any) -> int | None:
@@ -180,21 +182,17 @@ def _extract_status_code(*candidates: Any) -> int | None:
 
 
 def should_skip_provider_on_error(exc: BaseException) -> tuple[bool, str]:
-    """判断某个 provider 的错误是否「确定性」到可以直接跳过该 provider 剩余候选。
+    """判断某个 provider 通路错误是否属于「确定性、应熔断该通路」的错误。
 
-    返回 (是否跳过, 原因)。纯函数，不依赖 SDK，便于单测。
+    返回 (是否熔断, 原因)。纯函数，不依赖 SDK，便于单测。
 
-    - 本地 ValueError / TypeError（工具声明、参数解析）→ 跳过。
-      这类错误对同 provider 的所有模型完全一样，重试无意义。
-    - HTTP 400/401/403/502/503 → 跳过。
-    - 超时 / 连接失败 / 429 / 500 / 504 / 524 → 不跳过（瞬时，值得换通路再试）。
+    口径（2026-12 收紧）：
+    - 只有 HTTP 400 / 401 / 402 / 403 / 422 这五个状态码熔断通路；
+    - 其余状态码（含 429/5xx/502/503/504/524）、超时、连接失败、空响应、
+      本地参数/工具声明错误等全部放行，不熔断，交由上层换通路/换下一个模型重试。
     """
     if exc is None:
         return False, ""
-
-
-    if isinstance(exc, (ValueError, TypeError)) and not isinstance(exc, UnicodeError):
-        return True, f"local {type(exc).__name__}"
 
     text = ""
     try:
@@ -202,9 +200,6 @@ def should_skip_provider_on_error(exc: BaseException) -> tuple[bool, str]:
     except Exception:
         text = type(exc).__name__
     lowered = text.lower()
-
-    if any(marker in lowered for marker in _TRANSIENT_ERROR_MARKERS):
-        return False, "transient"
 
     status = _extract_status_code(
         getattr(exc, "code", None),
@@ -214,9 +209,8 @@ def should_skip_provider_on_error(exc: BaseException) -> tuple[bool, str]:
     if status is not None and status in _DETERMINISTIC_STATUS_CODES:
         return True, f"HTTP {status}"
 
-    for marker in _DETERMINISTIC_ERROR_MARKERS:
-        if marker in lowered:
-            return True, f"marker:{marker}"
+    if any(marker in lowered for marker in _TRANSIENT_ERROR_MARKERS):
+        return False, "transient"
 
     return False, ""
 

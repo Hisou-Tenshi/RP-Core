@@ -172,6 +172,25 @@ def test_queue_processes_once_and_orders_numeric_messages(root, monkeypatch):
     assert service.run_queue(root, config)["processed"] == 0
 
 
+def test_queue_prioritizes_reply_before_other_events(root, monkeypatch):
+    monkeypatch.setenv("RP_ALLOW_LIVE", "1")
+    queue(root, "reply", 10)
+    write_json(
+        root / "inbox/probe.json",
+        {"full_task": "probe", "legacy_payload": {"date": 0, "msg_id": "1"}},
+    )
+    calls = []
+
+    def run(root, task, payload, **kwargs):
+        calls.append(task)
+        return {"status": "sent" if task == "reply" else "completed"}
+
+    monkeypatch.setattr(service, "run_full", run)
+    result = service.run_queue(root, {"persistence": {"driver": "local"}})
+    assert result["processed"] == 2
+    assert calls == ["reply", "probe"]
+
+
 def test_queue_failure_requires_reconciliation(root, monkeypatch):
     monkeypatch.setenv("RP_ALLOW_LIVE", "1")
     queue(root)

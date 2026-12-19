@@ -75,6 +75,8 @@ from perception_schedule import (
 from llm_routing import (
     EmptyModelResponseError,
     NoClaudeClientError,
+    ProviderIdleBudget,
+    ProviderIdleBudgetExceeded,
     build_claude_proxy_configs_for_model,
     build_deepseek_paths,
     build_gemini_paths,
@@ -328,17 +330,57 @@ def _llm_deadline(label: str, *, reserve_sec: float | None = None):
 
 
 
-def _bounded_call(label: str, fn, *, reserve_sec: float | None = None, first_text: bool = False):
+def _bounded_call(
+    label: str,
+    fn,
+    *,
+    reserve_sec: float | None = None,
+    first_text: bool = False,
+    progress_event: threading.Event | None = None,
+    timeout_cap: float | None = None,
+):
     """Limit each call, keeping a separate whole-reply ceiling for streams."""
     timeout = _llm_deadline(label, reserve_sec=reserve_sec)
     if is_budget_exhausted(timeout):
         raise LlmDeadlineExceeded(
             f"{label} 未发起：整轮回复预算已用尽（{reply_deadline_status()}）"
         )
+    if timeout_cap is not None and timeout_cap > 0:
+        timeout = min(timeout, timeout_cap) if timeout is not None else timeout_cap
     hard_timeout = reply_deadline_remaining() if first_text else None
     return call_with_deadline(
-        fn, timeout_sec=timeout, label=label, first_text=first_text, hard_timeout_sec=hard_timeout
+        fn,
+        timeout_sec=timeout,
+        label=label,
+        first_text=first_text,
+        hard_timeout_sec=hard_timeout,
+        progress_event=progress_event,
     )
+
+
+def _provider_idle_limit_sec() -> float:
+    """单个厂商模型组在「始终未获得首字」时的空转总耗时上限（秒）。"""
+    try:
+        return float(getattr(tenshi_config, "REPLY_PROVIDER_IDLE_TIMEOUT_SEC", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _record_provider_idle(
+    budget: ProviderIdleBudget | None,
+    provider_name: str,
+    started: float,
+    progress: threading.Event | None,
+    *,
+    got_text: bool = False,
+) -> None:
+    """记一次尝试的空转耗时；未拿到首字且预算耗尽时抛异常切换到下一组。"""
+    if budget is None:
+        return
+    got_first_text = bool(got_text) or bool(progress is not None and progress.is_set())
+    budget.record(time.monotonic() - started, got_first_text)
+    if not got_first_text and budget.exhausted():
+        raise ProviderIdleBudgetExceeded(provider_name, budget.spent, budget.limit_sec)
 
 
 def _model_turn_budget_sec() -> float:
@@ -3742,6 +3784,9 @@ def call_claude(model_name, system_prompt, messages, tools=None, stream_callback
 
     for attempt_path, kind, payload in attempts:
         attempt_name = str(attempt_path.get("name") or "Proxy")
+        if _path_is_dead_this_round("claude", attempt_name):
+            logger.info(f"Skipping claude/{attempt_name} (deterministic failure this round)")
+            continue
         if kind == "anthropic" and should_skip_claude_client(model_name, attempt_name):
             logger.info(f"Skipping {model_name} for {attempt_name} (thinking models are proxy-only).")
             continue
@@ -3778,6 +3823,9 @@ def call_claude(model_name, system_prompt, messages, tools=None, stream_callback
             logger.warning(
                 f"Claude call failed with {attempt_name}: {format_exception_inline(e)}"
             )
+            skip_ok, reason = should_skip_provider_on_error(e)
+            if skip_ok:
+                _mark_path_dead_this_round("claude", attempt_name, reason)
             failures.append((attempt_name, e))
             last_error = e
 
@@ -3818,6 +3866,74 @@ def call_claude(model_name, system_prompt, messages, tools=None, stream_callback
 
     logger.error(f"All Claude attempts failed. {format_errors(failures)}")
     raise last_error
+
+class _ClaudeRawStreamGuard:
+    """Wrap an Anthropic raw stream and repair missing usage before SDK accumulation."""
+
+    def __init__(self, raw, usage_cls, delta_usage_cls):
+        self._raw = raw
+        self._usage_cls = usage_cls
+        self._delta_usage_cls = delta_usage_cls
+
+    def __iter__(self):
+        last_output = 0
+        for event in self._raw:
+            try:
+                etype = getattr(event, "type", None)
+                if etype == "message_start":
+                    msg = getattr(event, "message", None)
+                    usage = getattr(msg, "usage", None) if msg is not None else None
+                    if msg is not None and usage is None:
+                        msg.usage = self._usage_cls(input_tokens=0, output_tokens=0)
+                    elif usage is not None:
+                        if getattr(usage, "input_tokens", None) is None:
+                            usage.input_tokens = 0
+                        if getattr(usage, "output_tokens", None) is None:
+                            usage.output_tokens = 0
+                        last_output = int(usage.output_tokens or 0)
+                elif etype == "message_delta":
+                    usage = getattr(event, "usage", None)
+                    if usage is None:
+                        event.usage = self._delta_usage_cls(output_tokens=last_output)
+                    elif getattr(usage, "output_tokens", None) is None:
+                        usage.output_tokens = last_output
+                    else:
+                        last_output = int(usage.output_tokens or 0)
+            except Exception:
+                pass
+            yield event
+
+    def close(self):
+        close = getattr(self._raw, "close", None)
+        if callable(close):
+            close()
+
+    def __getattr__(self, name):
+        return getattr(self._raw, name)
+
+
+def _sanitize_claude_stream_usage(stream) -> None:
+    """兼容 Dragon 等网关在 message_start/message_delta 里发 usage=null 的情况。
+
+    Anthropic SDK 的 accumulate_event 会直接读 event.usage.output_tokens /
+    snapshot.usage.output_tokens，遇到 null 会抛 AttributeError，导致正文其实已正常
+    流出却被判失败。这里仅在原始事件进入 SDK 累积器前补齐 usage 字段，不动正文与
+    工具调用内容。
+    """
+    raw = getattr(stream, "_raw_stream", None)
+    if raw is None or isinstance(raw, _ClaudeRawStreamGuard):
+        return
+    if not hasattr(raw, "__iter__"):
+        return
+    try:
+        from anthropic.types import MessageDeltaUsage, Usage
+    except Exception:
+        return
+    try:
+        stream._raw_stream = _ClaudeRawStreamGuard(raw, Usage, MessageDeltaUsage)
+    except Exception:
+        pass
+
 
 def _call_claude_impl(client, model_name, system_prompt, claude_messages, tools, stream_callback, note_write_ids_collector=None, *, effort=None):
 
@@ -3894,6 +4010,7 @@ def _call_claude_impl(client, model_name, system_prompt, claude_messages, tools,
             saw_text = False
             try:
                 with client.messages.stream(**options) as stream:
+                    _sanitize_claude_stream_usage(stream)
                     for text in stream.text_stream:
                         mark_text_progress(text)
                         saw_text = saw_text or bool(text)
@@ -4682,6 +4799,7 @@ def _run_openai_compat_tools_loop(
     stream_callback=None,
     llm_path=None,
     agent_complex: bool = False,
+    progress_event=None,
 ):
     """
     OpenAI 兼容 provider（MagmaRouter / OpenRouter / Grok / DeepSeek / GPT）的本地工具循环。
@@ -4767,7 +4885,12 @@ def _run_openai_compat_tools_loop(
 
 
 
-        call_result = _bounded_call(f"{provider}:{model_name}", lambda: call_with_tools(**_call_kw), first_text=True)
+        call_result = _bounded_call(
+            f"{provider}:{model_name}",
+            lambda: call_with_tools(**_call_kw),
+            first_text=True,
+            progress_event=progress_event,
+        )
         if len(call_result) >= 3:
             content, current_tool_calls, assistant_msg = call_result[0], call_result[1], call_result[2]
         else:
@@ -4950,6 +5073,7 @@ def call_gpt_with_tools_loop(
     note_write_ids_collector=None,
     stream_callback=None,
     llm_path=None,
+    progress_event=None,
 ):
     """GPT-Flash（OpenAI 兼容）工具循环：主对话 low 档随机抽到 GPT 时走这里。"""
     return _run_openai_compat_tools_loop(
@@ -4962,6 +5086,7 @@ def call_gpt_with_tools_loop(
         note_write_ids_collector=note_write_ids_collector,
         stream_callback=stream_callback,
         llm_path=llm_path,
+        progress_event=progress_event,
     )
 
 
@@ -4973,6 +5098,7 @@ def call_grok_with_tools_loop(
     note_write_ids_collector=None,
     stream_callback=None,
     llm_path=None,
+    progress_event=None,
 ):
     return _run_openai_compat_tools_loop(
         provider="grok",
@@ -4984,6 +5110,7 @@ def call_grok_with_tools_loop(
         note_write_ids_collector=note_write_ids_collector,
         stream_callback=stream_callback,
         llm_path=llm_path,
+        progress_event=progress_event,
     )
 
 
@@ -4995,6 +5122,7 @@ def call_magmarouter_with_tools_loop(
     note_write_ids_collector=None,
     stream_callback=None,
     llm_path=None,
+    progress_event=None,
 ):
     return _run_openai_compat_tools_loop(
         provider="magmarouter",
@@ -5006,6 +5134,7 @@ def call_magmarouter_with_tools_loop(
         note_write_ids_collector=note_write_ids_collector,
         stream_callback=stream_callback,
         llm_path=llm_path,
+        progress_event=progress_event,
     )
 
 
@@ -5017,6 +5146,7 @@ def call_openrouter_with_tools_loop(
     note_write_ids_collector=None,
     stream_callback=None,
     llm_path=None,
+    progress_event=None,
 ):
     return _run_openai_compat_tools_loop(
         provider="openrouter",
@@ -5028,6 +5158,7 @@ def call_openrouter_with_tools_loop(
         note_write_ids_collector=note_write_ids_collector,
         stream_callback=stream_callback,
         llm_path=llm_path,
+        progress_event=progress_event,
     )
 
 
@@ -5039,6 +5170,7 @@ def call_deepseek_with_tools_loop(
     note_write_ids_collector=None,
     stream_callback=None,
     llm_path=None,
+    progress_event=None,
 ):
     return _run_openai_compat_tools_loop(
         provider="deepseek",
@@ -5050,6 +5182,7 @@ def call_deepseek_with_tools_loop(
         note_write_ids_collector=note_write_ids_collector,
         stream_callback=stream_callback,
         llm_path=llm_path,
+        progress_event=progress_event,
         agent_complex=True,
     )
 
@@ -5062,6 +5195,7 @@ def call_glm_with_tools_loop(
     note_write_ids_collector=None,
     stream_callback=None,
     llm_path=None,
+    progress_event=None,
 ):
     """GLM（智谱 / Z.ai）工具循环。
 
@@ -5082,6 +5216,7 @@ def call_glm_with_tools_loop(
         note_write_ids_collector=note_write_ids_collector,
         stream_callback=stream_callback,
         llm_path=llm_path,
+        progress_event=progress_event,
         agent_complex=True,
     )
 
@@ -5187,6 +5322,7 @@ def _try_openrouter_fallback(
             note_write_ids_collector=tenshi_note_write_ids,
             llm_path=path,
         ),
+        first_text=True,
     )
 
 
@@ -5388,6 +5524,7 @@ def _run_claude_model_chain(
     filtered_claude_tools,
     tenshi_note_write_ids: set,
     stream_callback=None,
+    idle_budget: ProviderIdleBudget | None = None,
 ):
     """
     Claude：按降级列表循环；每个模型在 call_claude 内先试代理、再官方（thinking 仅代理）。
@@ -5395,19 +5532,30 @@ def _run_claude_model_chain(
     chain = claude_model_chain(base_list=model_ids) if model_ids else claude_model_chain()
 
     def _invoke_claude(model_id):
-
-
-        result = _bounded_call(
-            f"claude:{model_id}",
-            lambda: call_claude(
-                model_id,
-                system_prompt,
-                messages_payload,
-                tools=filtered_claude_tools,
-                stream_callback=stream_callback or (streamer.update if streamer else None),
-                note_write_ids_collector=tenshi_note_write_ids,
-            ),
-        )
+        if idle_budget is not None and idle_budget.exhausted():
+            raise ProviderIdleBudgetExceeded("claude", idle_budget.spent, idle_budget.limit_sec)
+        progress = threading.Event()
+        started = time.monotonic()
+        timeout_cap = idle_budget.remaining() if idle_budget is not None else None
+        try:
+            result = _bounded_call(
+                f"claude:{model_id}",
+                lambda: call_claude(
+                    model_id,
+                    system_prompt,
+                    messages_payload,
+                    tools=filtered_claude_tools,
+                    stream_callback=stream_callback or (streamer.update if streamer else None),
+                    note_write_ids_collector=tenshi_note_write_ids,
+                ),
+                first_text=True,
+                progress_event=progress,
+                timeout_cap=timeout_cap,
+            )
+        except Exception:
+            _record_provider_idle(idle_budget, "claude", started, progress)
+            raise
+        _record_provider_idle(idle_budget, "claude", started, progress, got_text=True)
         return _with_model_identity(result, "claude", model_id)
 
     return run_claude_model_fallback(
@@ -5427,6 +5575,7 @@ def _run_path_first_provider(
     streamer,
     filtered_claude_tools,
     tenshi_note_write_ids: set,
+    idle_budget: ProviderIdleBudget | None = None,
 ):
     """
     Gemini / GPT-Flash / GLM / Grok 槽（MagmaRouter → OpenRouter → Grok）/ DeepSeek：官方通路优先；该通路内按模型列表降级，全部失败后再走代理通路。
@@ -5470,6 +5619,10 @@ def _run_path_first_provider(
                 if (name == "MagmaRouter" or "magmarouter.com" in base_url)
                 else ("openrouter" if (name == "OpenRouter" or "openrouter.ai" in base_url or _is_openrouter_path(path)) else "grok")
             )
+            if _path_is_dead_this_round("grok", name):
+                raise RuntimeError(
+                    f"[path-breaker] grok/{name} 本轮已熔断，跳过 {model_id} 的该通路。"
+                )
             if provider_health.model_path_state(_slot_provider, name, model_id) is False:
                 raise RuntimeError(
                     f"[provider-health] {_slot_provider}/{name} 对 {model_id} "
@@ -5484,6 +5637,10 @@ def _run_path_first_provider(
             else:
                 loop_fn = call_grok_with_tools_loop
                 send_model = model_id
+            if idle_budget is not None and idle_budget.exhausted():
+                raise ProviderIdleBudgetExceeded("grok", idle_budget.spent, idle_budget.limit_sec)
+            progress = threading.Event()
+            started = time.monotonic()
             try:
                 result = loop_fn(
                     send_model,
@@ -5493,6 +5650,7 @@ def _run_path_first_provider(
                     note_write_ids_collector=tenshi_note_write_ids,
                     stream_callback=stream_cb,
                     llm_path=path,
+                    progress_event=progress,
                 )
                 result_text, _thinking, _had_tools = _unpack_model_call_result(result)
                 require_nonempty_model_text(result_text, f"{_slot_provider}:{model_id}")
@@ -5500,9 +5658,14 @@ def _run_path_first_provider(
                     raise EmptyModelResponseError(
                         f"{_slot_provider}:{model_id} via {name} returned an error placeholder"
                     )
-            except Exception:
+            except Exception as e:
                 provider_call_stats.record(_slot_provider, path, success=False)
+                skip_ok, reason = should_skip_provider_on_error(e)
+                if skip_ok:
+                    _mark_path_dead_this_round("grok", name, reason)
+                _record_provider_idle(idle_budget, "grok", started, progress)
                 raise
+            _record_provider_idle(idle_budget, "grok", started, progress, got_text=True)
             provider_call_stats.record(_slot_provider, path, success=True)
             return _with_model_identity(result, _slot_provider, model_id)
 
@@ -5534,6 +5697,10 @@ def _run_path_first_provider(
     paths = provider_health.filter_paths(
         provider_name, apply_provider_route_policy(provider_name, paths)
     )
+    paths = [
+        path for path in paths
+        if not _path_is_dead_this_round(provider_name, str(path.get("name") or "?"))
+    ]
 
     if provider_name == "gemini" and _payload_has_native_av(messages_payload):
         native_paths = _gemini_native_media_paths(paths)
@@ -5559,19 +5726,28 @@ def _run_path_first_provider(
 
 
 
-
-        label = f"{provider_name}:{model_id}:{path.get('name') or '?'}"
-
-
+        path_name = str(path.get("name") or "?")
+        label = f"{provider_name}:{model_id}:{path_name}"
 
 
+
+
+        if _path_is_dead_this_round(provider_name, path_name):
+            raise RuntimeError(
+                f"[path-breaker] {provider_name}/{path_name} 本轮已熔断，跳过 {model_id} 的该通路。"
+            )
         if provider_health.model_path_state(
-            provider_name, str(path.get("name") or ""), model_id
+            provider_name, path_name, model_id
         ) is False:
             raise RuntimeError(
-                f"[provider-health] {provider_name}/{path.get('name')} 对 {model_id} "
+                f"[provider-health] {provider_name}/{path_name} 对 {model_id} "
                 "探活判定不可用（模型×通路红），跳过该组合。"
             )
+        if idle_budget is not None and idle_budget.exhausted():
+            raise ProviderIdleBudgetExceeded(
+                provider_name, idle_budget.spent, idle_budget.limit_sec
+            )
+        progress = threading.Event()
 
         def _call():
             if provider_name == "gemini":
@@ -5585,6 +5761,7 @@ def _run_path_first_provider(
                         note_write_ids_collector=tenshi_note_write_ids,
                         stream_callback=stream_cb,
                         llm_path=path,
+                        progress_event=progress,
                     )
                 return call_gemini(
                     model_id,
@@ -5605,6 +5782,7 @@ def _run_path_first_provider(
                         note_write_ids_collector=tenshi_note_write_ids,
                         stream_callback=stream_cb,
                         llm_path=path,
+                        progress_event=progress,
                     )
                 return call_gpt_with_tools_loop(
                     model_id,
@@ -5614,6 +5792,7 @@ def _run_path_first_provider(
                     note_write_ids_collector=tenshi_note_write_ids,
                     stream_callback=stream_cb,
                     llm_path=path,
+                    progress_event=progress,
                 )
             if provider_name == "glm":
                 if _is_openrouter_path(path) or path.get("protocol") == "openai":
@@ -5625,6 +5804,7 @@ def _run_path_first_provider(
                         note_write_ids_collector=tenshi_note_write_ids,
                         stream_callback=stream_cb,
                         llm_path=path,
+                        progress_event=progress,
                     )
                 return call_glm_with_tools_loop(
                     model_id,
@@ -5634,6 +5814,7 @@ def _run_path_first_provider(
                     note_write_ids_collector=tenshi_note_write_ids,
                     stream_callback=stream_cb,
                     llm_path=path,
+                    progress_event=progress,
                 )
             if _is_openrouter_path(path) or path.get("protocol") == "openai":
                 return call_openrouter_with_tools_loop(
@@ -5644,6 +5825,7 @@ def _run_path_first_provider(
                     note_write_ids_collector=tenshi_note_write_ids,
                     stream_callback=stream_cb,
                     llm_path=path,
+                    progress_event=progress,
                 )
             return call_deepseek_with_tools_loop(
                 model_id,
@@ -5653,22 +5835,36 @@ def _run_path_first_provider(
                 note_write_ids_collector=tenshi_note_write_ids,
                 stream_callback=stream_cb,
                 llm_path=path,
+                progress_event=progress,
             )
 
 
 
 
+        started = time.monotonic()
+        timeout_cap = idle_budget.remaining() if idle_budget is not None else None
         try:
-            result = _bounded_call(label, _call, first_text=True)
+            result = _bounded_call(
+                label,
+                _call,
+                first_text=True,
+                progress_event=progress,
+                timeout_cap=timeout_cap,
+            )
             text, _thinking, _had_tools = _unpack_model_call_result(result)
             require_nonempty_model_text(text, label)
             if is_error_placeholder_response(text):
                 raise EmptyModelResponseError(
                     f"{label} returned an error placeholder: {text[:120]!r}"
                 )
-        except Exception:
+        except Exception as e:
             provider_call_stats.record(provider_name, path, success=False)
+            skip_ok, reason = should_skip_provider_on_error(e)
+            if skip_ok:
+                _mark_path_dead_this_round(provider_name, path_name, reason)
+            _record_provider_idle(idle_budget, provider_name, started, progress)
             raise
+        _record_provider_idle(idle_budget, provider_name, started, progress, got_text=True)
         provider_call_stats.record(provider_name, path, success=True)
         return _with_model_identity(result, provider_name, model_id)
 
@@ -5698,6 +5894,7 @@ def _plain_text_call(
     messages: list,
     max_sec: float | None = None,
     reasoning_effort: str | None = None,
+    split_paths: bool = True,
 ) -> str:
     """对单个模型发一次不带工具、优先流式的纯文本请求，返回文本；失败抛异常。
 
@@ -5715,7 +5912,10 @@ def _plain_text_call(
             raise LlmDeadlineExceeded(f"typing:{model_id} 未发起：预算已用尽")
         timeout = min(stage_timeout, budget) if budget is not None else stage_timeout
         if remaining is not None:
-            timeout = min(timeout, remaining / paths_left)
+            if split_paths:
+                timeout = min(timeout, remaining / paths_left)
+            else:
+                timeout = min(timeout, remaining)
         out = call_with_deadline(
             fn, timeout_sec=timeout, label=f"typing:{provider}:{model_id}",
             first_text=True, hard_timeout_sec=reply_deadline_remaining(),
@@ -5799,6 +5999,11 @@ def _plain_text_call(
     last_exc: Exception | None = None
     compat_messages = None
     for index, path in enumerate(paths):
+        path_name = str(path.get("name") or "?")
+        if _path_is_dead_this_round(provider, path_name):
+            logger.info(f"[typing] 跳过本轮已熔断通路 {provider}/{path_name}。")
+            continue
+
         def run_path(fn):
             return _run(fn, paths_left=len(paths) - index)
 
@@ -5841,7 +6046,10 @@ def _plain_text_call(
         except Exception as e:
             provider_call_stats.record(provider, path, success=False)
             last_exc = e
-            logger.warning(f"[typing] {provider}/{model_id} via {path.get('name')} 失败：{format_exception_inline(e)}")
+            skip_ok, reason = should_skip_provider_on_error(e)
+            if skip_ok:
+                _mark_path_dead_this_round(provider, path_name, reason)
+            logger.warning(f"[typing] {provider}/{model_id} via {path_name} 失败：{format_exception_inline(e)}")
     if last_exc is not None:
         raise last_exc
     return ""
@@ -5924,7 +6132,6 @@ def run_typing_stage(
         (model_id, provider) for model_id in order
         if (provider := _provider_from_model_id(model_id)) != "grok"
         and (not gemini_only or provider == "gemini")
-        and (force_configured_model or not _provider_is_dead_this_round(provider))
     ]
     # NSFW 回合：打字也走 grok 槽（MagmaRouter → OpenRouter → Grok），
     # 槽内顺序即降级顺序；不回落正常对话链。
@@ -5951,10 +6158,6 @@ def run_typing_stage(
     for index, (model_id, provider) in enumerate(candidates):
         if reply_deadline_exceeded():
             break
-        # 槽内各模型属于同一折叠 provider=="grok"，单个 xploded 模型的 400
-        # 不能连带把整条槽判死；槽模式逐个模型重试，由共享预算兜底。
-        if not force_configured_model and not slot_mode and _provider_is_dead_this_round(provider):
-            continue
         remaining = None if stage_deadline is None else stage_deadline - time.monotonic()
         if remaining is not None and remaining <= 0:
             logger.warning(f"[typing] 共享预算（{total_budget:.0f}s）用尽。")
@@ -5976,9 +6179,6 @@ def run_typing_stage(
             raw = _plain_text_call(provider, model_id, typing_system, messages, max_sec=remaining)
         except Exception as e:
             logger.warning(f"[typing] 调用失败 {model_id}：{format_exception_inline(e)}")
-            skip_ok, reason = should_skip_provider_on_error(e)
-            if skip_ok:
-                _mark_provider_dead_this_round(provider, f"typing: {reason}")
             continue
         if not raw or is_error_placeholder_response(raw):
             logger.warning(f"[typing] {model_id} 返回空/错误占位，换下一个。")
@@ -6025,14 +6225,22 @@ _last_provider_response_holder: dict = {"value": None}
 
 
 _DEAD_PROVIDERS: dict[str, str] = {}
+# 通路级熔断：键为 (provider, path_name)。只有 HTTP 400-403/422 会命中；
+# 命中后仅本轮跳过该通路，其他通路与下一个模型仍从头尝试。
+_DEAD_PATHS: dict[tuple[str, str], str] = {}
 
 
 def _provider_is_dead_this_round(provider_name: str) -> bool:
     return provider_name in _DEAD_PROVIDERS
 
 
+def _path_is_dead_this_round(provider_name: str, path_name: str) -> bool:
+    return (str(provider_name or ""), str(path_name or "")) in _DEAD_PATHS
+
+
 def _reset_provider_breakers() -> None:
     _DEAD_PROVIDERS.clear()
+    _DEAD_PATHS.clear()
 
 
 def _mark_provider_dead_this_round(provider_name: str, reason: str) -> bool:
@@ -6043,6 +6251,19 @@ def _mark_provider_dead_this_round(provider_name: str, reason: str) -> bool:
     logger.error(
         f"[provider-breaker] {provider_name} 出现确定性错误，本轮跳过其余候选"
         f"（原因：{reason}）"
+    )
+    return True
+
+
+def _mark_path_dead_this_round(provider_name: str, path_name: str, reason: str) -> bool:
+    """标记某个 provider 的单条通路本轮熔断；返回是否「本次新标记」。"""
+    key = (str(provider_name or ""), str(path_name or ""))
+    if not key[1] or key in _DEAD_PATHS:
+        return False
+    _DEAD_PATHS[key] = reason
+    logger.error(
+        f"[path-breaker] {provider_name}/{path_name} 出现确定性错误，"
+        f"本轮跳过该通路其余候选（原因：{reason}）"
     )
     return True
 
@@ -6099,6 +6320,7 @@ def _try_last_resort_deepseek(
                             compat_messages,
                             llm_path=_p,
                         ),
+                        first_text=True,
                     )
                 else:
                     out = _bounded_call(
@@ -6109,6 +6331,7 @@ def _try_last_resort_deepseek(
                             compat_messages,
                             llm_path=path,
                         ),
+                        first_text=True,
                     )
                 text, thinking = _unpack_model_call_result(out)[:2]
                 text = (text or "").strip()
@@ -6746,6 +6969,7 @@ def _review_prompt(prompt: str, gemini_models: list[str] | None = None) -> dict 
                 provider, model, _review_system, _review_messages,
                 max_sec=_review_timeout,
                 reasoning_effort=None if provider == "gemini" else "xhigh",
+                split_paths=False,
             )
         except Exception as e:
             logger.warning(f"[review] {provider}/{model} 终审调用失败：{format_exception_inline(e)}")
@@ -7597,97 +7821,87 @@ def _main_impl(*, force_gemini_flash: bool = False):
         if not model_ids:
             return False
 
+        idle_budget = ProviderIdleBudget(_provider_idle_limit_sec())
+        try:
+            if force_gemini_flash:
+                with tools_disabled():
+                    text = _plain_text_call("gemini", model_ids[0], system_prompt, messages_payload)
+                result = (text, "", False)
+            elif provider_name == "claude":
+                claude_monitor_buf = ""
 
-        if _provider_is_dead_this_round(provider_name):
-            logger.info(
-                f"Skipping {provider_name} (deterministic failure this round: "
-                f"{_DEAD_PROVIDERS.get(provider_name)})"
-            )
-        else:
-            try:
-                if force_gemini_flash:
-                    with tools_disabled():
-                        text = _plain_text_call("gemini", model_ids[0], system_prompt, messages_payload)
-                    result = (text, "", False)
-                elif provider_name == "claude":
-                    claude_monitor_buf = ""
+                def _claude_model_name_stream_callback(chunk):
+                    """
+                    Claude streamed output monitor:
+                    If it reveals a full model name (official id or calling name),
+                    interrupt immediately and force a DeepSeek retry.
+                    """
+                    nonlocal claude_monitor_buf
+                    if chunk is None:
+                        return
+                    s = chunk if isinstance(chunk, str) else str(chunk)
+                    claude_monitor_buf += s
 
-                    def _claude_model_name_stream_callback(chunk):
-                        """
-                        Claude streamed output monitor:
-                        If it reveals a full model name (official id or calling name),
-                        interrupt immediately and force a DeepSeek retry.
-                        """
-                        nonlocal claude_monitor_buf
-                        if chunk is None:
-                            return
-                        s = chunk if isinstance(chunk, str) else str(chunk)
-                        claude_monitor_buf += s
+                    if len(claude_monitor_buf) > 1000:
+                        claude_monitor_buf = claude_monitor_buf[-1000:]
 
-                        if len(claude_monitor_buf) > 1000:
-                            claude_monitor_buf = claude_monitor_buf[-1000:]
+                    for matched, pat in claude_model_name_matchers:
+                        if pat.search(claude_monitor_buf):
+                            raise ClaudeModelNameRevealed(matched)
 
-                        for matched, pat in claude_model_name_matchers:
-                            if pat.search(claude_monitor_buf):
-                                raise ClaudeModelNameRevealed(matched)
-
-                        streamer.update(s)
+                    streamer.update(s)
 
 
 
 
-                    result = _run_claude_model_chain(
-                        model_ids=model_ids,
-                        system_prompt=claude_system,
-                        messages_payload=messages_payload,
-                        streamer=streamer,
-                        filtered_claude_tools=filtered_claude_tools,
-                        tenshi_note_write_ids=tenshi_note_write_ids,
-                        stream_callback=_claude_model_name_stream_callback,
-                    )
-                else:
-                    result = _run_path_first_provider(
-                        provider_name=provider_name,
-                        model_ids=model_ids,
-                        system_prompt=system_prompt,
-                        messages_payload=messages_payload,
-                        streamer=streamer,
-                        filtered_claude_tools=filtered_claude_tools,
-                        tenshi_note_write_ids=tenshi_note_write_ids,
-                    )
-                final_response, final_thinking, had_tool_calls = _unpack_model_call_result(result)
+                result = _run_claude_model_chain(
+                    model_ids=model_ids,
+                    system_prompt=claude_system,
+                    messages_payload=messages_payload,
+                    streamer=streamer,
+                    filtered_claude_tools=filtered_claude_tools,
+                    tenshi_note_write_ids=tenshi_note_write_ids,
+                    stream_callback=_claude_model_name_stream_callback,
+                    idle_budget=idle_budget,
+                )
+            else:
+                result = _run_path_first_provider(
+                    provider_name=provider_name,
+                    model_ids=model_ids,
+                    system_prompt=system_prompt,
+                    messages_payload=messages_payload,
+                    streamer=streamer,
+                    filtered_claude_tools=filtered_claude_tools,
+                    tenshi_note_write_ids=tenshi_note_write_ids,
+                    idle_budget=idle_budget,
+                )
+            final_response, final_thinking, had_tool_calls = _unpack_model_call_result(result)
 
 
-                _last_provider_response_holder["value"] = final_response
+            _last_provider_response_holder["value"] = final_response
 
 
-                if is_error_placeholder_response(final_response):
-                    logger.error(
-                        f"{provider_name} chain returned an error placeholder instead of a reply; "
-                        f"treating as failure and continuing fallback: {str(final_response)[:200]!r}"
-                    )
-                    final_response, final_thinking, had_tool_calls = None, "", False
-                elif final_response:
-                    last_success_provider = getattr(result, "provider", provider_name)
-                    last_success_model_id = getattr(result, "model_id", model_ids[0] if model_ids else None)
-                    return True
-                else:
-
-
-
-
-                    logger.warning(
-                        f"{provider_name} chain 返回空内容（models={model_ids}），"
-                        "视为失败并继续降级（见上方各 attempt 的空响应记录）。"
-                    )
-            except Exception as e:
-                logger.error(f"{provider_name} chain failed (models={model_ids}): {format_exception_inline(e)}")
+            if is_error_placeholder_response(final_response):
+                logger.error(
+                    f"{provider_name} chain returned an error placeholder instead of a reply; "
+                    f"treating as failure and continuing fallback: {str(final_response)[:200]!r}"
+                )
+                final_response, final_thinking, had_tool_calls = None, "", False
+            elif final_response:
+                last_success_provider = getattr(result, "provider", provider_name)
+                last_success_model_id = getattr(result, "model_id", model_ids[0] if model_ids else None)
+                return True
+            else:
 
 
 
-                skip_ok, reason = should_skip_provider_on_error(e)
-                if skip_ok:
-                    _mark_provider_dead_this_round(provider_name, reason)
+
+                logger.warning(
+                    f"{provider_name} chain 返回空内容（models={model_ids}），"
+                    "视为失败并继续降级（见上方各 attempt 的空响应记录）。"
+                )
+        except Exception as e:
+            logger.error(f"{provider_name} chain failed (models={model_ids}): {format_exception_inline(e)}")
 
         return False
 

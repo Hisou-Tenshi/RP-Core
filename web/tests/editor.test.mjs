@@ -165,7 +165,6 @@ test('current routes start checked unless saved as disabled, with named sites an
     assert.ok(routes.every(route=>route.closest('label').textContent==='启用'));
     const policies=document.querySelector('.path-policy-grid').textContent;
     assert.match(policies,/Codeyu/);
-    assert.match(policies,/CoderPlan/);
     assert.match(policies,/To-Tokens/);
     assert.match(policies,/77/);
     assert.match(policies,/Dragon/);
@@ -176,7 +175,7 @@ test('current routes start checked unless saved as disabled, with named sites an
 
 test('per-vendor routes save named priorities and preserve existing disabled routes',async()=>{
   const catalog=structuredClone(config);
-  const order=['dragon','totokens','codeyu','coderplan','official','openrouter'];
+  const order=['dragon','totokens','codeyu','official','openrouter'];
   catalog.path_policies.gemini={order:[...order],disabled:['openrouter']};
   const {dom,writes}=await page({catalog});
   try{
@@ -190,7 +189,7 @@ test('per-vendor routes save named priorities and preserve existing disabled rou
     await document.querySelector('#save').onclick();
     assert.equal(writes.length,1);
     assert.deepEqual(writes[0].config.path_policies.gemini,{
-      order:['totokens','dragon','codeyu','coderplan','official','openrouter'],
+      order:['totokens','dragon','codeyu','official','openrouter'],
       disabled:['openrouter','official'],
     });
     assert.deepEqual(validateConfig(writes[0].config),[]);
@@ -224,11 +223,11 @@ test('partial route priorities still show all routes and can move an appended ro
   try{
     const {document}=dom.window;
     const routes=[...document.querySelectorAll('[data-provider="gpt"][data-route-enabled]')];
-    assert.equal(routes.length,7);
+    assert.equal(routes.length,6);
     assert.equal(routes[0].dataset.routeEnabled,'official');
     document.querySelector('[data-route-move][data-provider="gpt"][data-index="4"][data-direction="-1"]').click();
     await document.querySelector('#save').onclick();
-    assert.deepEqual(writes[0].config.path_policies.gpt.order,['official','totokens','codeyu','dragon','77','coderplan','openrouter']);
+    assert.deepEqual(writes[0].config.path_policies.gpt.order,['official','totokens','codeyu','dragon','77','openrouter']);
     assert.deepEqual(validateConfig(writes[0].config),[]);
   }finally{dom.window.close();}
 });
@@ -238,7 +237,7 @@ test('health labels and history bridge old numbered names and new site names',as
   const timestamp='2026-11-16T00:00:00Z';
   for(const [oldName,newName,provider] of [
     ['Proxy 1 Base','Codeyu Base','claude'],['Gemini Proxy 3','To-Tokens','gemini'],
-    ['GPT Proxy','Codeyu','gpt'],['Grok Proxy 2','To-Tokens','grok'],['Grok Proxy','CoderPlan','grok'],
+    ['GPT Proxy','Codeyu','gpt'],['Grok Proxy 2','To-Tokens','grok'],['Proxy 1','Codeyu','claude'],
   ]){
     for(const [latestName,historyName] of [[oldName,newName],[newName,oldName]]){
       const latest={instance_id:'example',generated_at_utc:timestamp,run_id:'1',providers:{[provider]:{paths:{[latestName]:ok}}}};
@@ -319,13 +318,13 @@ test('health keeps unverified models gray in legacy and current snapshots',async
   const generated_at_utc='2026-11-16T00:00:00Z';
   const reason='probe_endpoint_unsupported';
   const latest={instance_id:'example',generated_at_utc,run_id:'2',providers:{claude:{paths:{
-    CoderPlan:{ok:true,verdict:reason,severity:'unknown',models_ok:0,models_total:1,latency_ms:10,
+    Dragon:{ok:true,verdict:reason,severity:'unknown',models_ok:0,models_total:1,latency_ms:10,
       checks:{model:{verdict:reason,status:404}},
       models:{'claude-opus-5-5':{ok:null,verdict:reason,status:404,method:'model_detail'}}},
   }}}};
   const history=[
     {generated_at_utc:'2026-11-15T18:00:00Z',providers:{claude:{paths:{
-      CoderPlan:{ok:true,verdict:'ok',severity:'green',models_ok:0,models_total:1},
+      Dragon:{ok:true,verdict:'ok',severity:'green',models_ok:0,models_total:1},
     }}}},
     {generated_at_utc,run_id:'2'},
   ];

@@ -406,32 +406,12 @@
           "maxLength": 300,
           "pattern": "^https://[A-Za-z0-9.-]+(?::443)?(?:/[A-Za-z0-9_./-]*)?/?$"
         },
-        "CLAUDE_CODERPLAN_BASE_URL": {
-          "type": "string",
-          "maxLength": 300,
-          "pattern": "^https://[A-Za-z0-9.-]+(?::443)?(?:/[A-Za-z0-9_./-]*)?/?$"
-        },
         "GEMINI_CODEYU_BASE_URL": {
           "type": "string",
           "maxLength": 300,
           "pattern": "^https://[A-Za-z0-9.-]+(?::443)?(?:/[A-Za-z0-9_./-]*)?/?$"
         },
-        "GEMINI_CODERPLAN_BASE_URL": {
-          "type": "string",
-          "maxLength": 300,
-          "pattern": "^https://[A-Za-z0-9.-]+(?::443)?(?:/[A-Za-z0-9_./-]*)?/?$"
-        },
         "GPT_CODEYU_BASE_URL": {
-          "type": "string",
-          "maxLength": 300,
-          "pattern": "^https://[A-Za-z0-9.-]+(?::443)?(?:/[A-Za-z0-9_./-]*)?/?$"
-        },
-        "GPT_CODERPLAN_BASE_URL": {
-          "type": "string",
-          "maxLength": 300,
-          "pattern": "^https://[A-Za-z0-9.-]+(?::443)?(?:/[A-Za-z0-9_./-]*)?/?$"
-        },
-        "GROK_CODERPLAN_BASE_URL": {
           "type": "string",
           "maxLength": 300,
           "pattern": "^https://[A-Za-z0-9.-]+(?::443)?(?:/[A-Za-z0-9_./-]*)?/?$"

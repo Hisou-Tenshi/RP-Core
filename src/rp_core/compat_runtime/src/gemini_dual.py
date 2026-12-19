@@ -94,8 +94,6 @@ def build_gemini_dual_client() -> DualGeminiClient:
     * To-Tokens：key 取 ``GEMINI_TOTOKENS_API_KEY``，优先尝试。
     * Codeyu：key 取 ``GEMINI_CODEYU_API_KEY``（未配则不建），
       base_url 取 ``GEMINI_CODEYU_BASE_URL``（默认 codeyu.shop）。
-    * CoderPlan：key 取 ``GEMINI_CODERPLAN_API_KEY``（**不**回退官方 key，未配则不建），
-      base_url 取 ``GEMINI_CODERPLAN_BASE_URL``（默认 api.coderplan.ai）。
     * 官方路：key 取 ``GEMINI_API_KEY``；key 缺失时官方路不建。
     * 所有通路都缺失：返回空路客户端（调用时抛 RuntimeError，与旧版单 client
       在无 key 时调用必炸的行为等价，不会让模块 import 失败）。
@@ -118,10 +116,6 @@ def build_gemini_dual_client() -> DualGeminiClient:
     _codeyu_url = getattr(tenshi_config, "GEMINI_CODEYU_BASE_URL", None)
     if _codeyu_key and _codeyu_url:
         proxies.append({"name": "Codeyu", "api_key": _codeyu_key, "base_url": _codeyu_url})
-    _coderplan_key = getattr(tenshi_config, "GEMINI_CODERPLAN_API_KEY", None)
-    _coderplan_url = getattr(tenshi_config, "GEMINI_CODERPLAN_BASE_URL", None)
-    if _coderplan_key and _coderplan_url:
-        proxies.append({"name": "CoderPlan", "api_key": _coderplan_key, "base_url": _coderplan_url})
     if not proxies:
         proxies = [
             dict(p)

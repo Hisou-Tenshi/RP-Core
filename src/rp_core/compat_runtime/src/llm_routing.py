@@ -21,12 +21,60 @@ class NoClaudeClientError(RuntimeError):
     """
 
 
+class ProviderIdleBudget:
+    """单个厂商模型组的空转预算：只累计「始终未获得首字」的尝试耗时。
+
+    一旦某次尝试拿到首字开始生成，本组不再受该空转上限约束；中途失败按普通
+    失败处理，由上层继续换通路/换模型。
+    """
+
+    def __init__(self, limit_sec: float | None):
+        try:
+            self.limit_sec = float(limit_sec or 0.0)
+        except (TypeError, ValueError):
+            self.limit_sec = 0.0
+        self.spent = 0.0
+        self.first_text_seen = False
+
+    def active(self) -> bool:
+        return self.limit_sec > 0 and not self.first_text_seen
+
+    def remaining(self) -> float | None:
+        if not self.active():
+            return None
+        return max(0.0, self.limit_sec - self.spent)
+
+    def exhausted(self) -> bool:
+        remaining = self.remaining()
+        return remaining is not None and remaining <= 0.0
+
+    def record(self, elapsed: float, got_first_text: bool) -> None:
+        if got_first_text:
+            self.first_text_seen = True
+            return
+        if self.active():
+            self.spent += max(0.0, float(elapsed))
+
+
+class ProviderIdleBudgetExceeded(RuntimeError):
+    """单厂商模型组在始终未获得首字的情况下耗尽空转预算，直接换下一组。"""
+
+    def __init__(self, provider: str, spent: float, limit: float):
+        super().__init__(
+            f"{provider} 空转预算耗尽：{spent:.1f}s >= {limit:.0f}s（始终未获得首字），"
+            "切换下一个厂商的模型组"
+        )
+        self.provider = provider
+        self.spent = spent
+        self.limit = limit
+
+
 class EmptyModelResponseError(RuntimeError):
     """模型返回了「HTTP 成功但内容为空」的响应。
 
     这是 2026-10-29 事故的直接教训：claude-sonnet-5-5 在 Codeyu Prime 上拿到
     200 + 空流（无 text / 无 thinking / 无 tool_use），旧代码把它当「成功」直接
-    return，导致同一次调用里 Prime 之后的 Max → CoderPlan → OpenRouter → Official
+    return，导致同一次调用里 Prime 之后的 Max → OpenRouter → Official
     全部被短路，主链直接跳去下一个模型的容灾组。
 
     语义：这**不是** provider 级确定性错误（换个模型/通路可能完全正常），
@@ -74,14 +122,13 @@ def should_skip_claude_client(model_id: str, client_name: str) -> bool:
 
 def build_claude_proxy_configs_for_model(model_id: str) -> list[dict[str, Any]]:
     """
-    To-Tokens 固定优先，再按模型选择 Codeyu 档位顺序，最后接 CoderPlan：
-    - Fable（5.1）：Prime → Max → CoderPlan
-    - Opus / Sonnet 及其他：Base → Prime → Max → CoderPlan
+    To-Tokens 固定优先，再按模型选择 Codeyu 档位顺序：
+    - Fable（5.1）：Prime → Max
+    - Opus / Sonnet 及其他：Base → Prime → Max
     """
     import tenshi_config
 
     tiers = getattr(tenshi_config, "CLAUDE_CODEYU_TIERS", {}) or {}
-    coderplan = getattr(tenshi_config, "CLAUDE_CODERPLAN", None)
     order = ("prime", "max") if is_claude_fable_model(model_id) else ("base", "prime", "max")
 
     out: list[dict[str, Any]] = []
@@ -100,8 +147,6 @@ def build_claude_proxy_configs_for_model(model_id: str) -> list[dict[str, Any]]:
         conf = tiers.get(tier)
         if conf and conf.get("api_key") and conf.get("base_url"):
             out.append(conf)
-    if coderplan and coderplan.get("api_key") and coderplan.get("base_url"):
-        out.append(coderplan)
     return out
 
 
@@ -221,6 +266,8 @@ def run_claude_model_fallback(
         for attempt in range(1, max_attempts_per_model + 1):
             try:
                 return invoke(model_id)
+            except ProviderIdleBudgetExceeded:
+                raise
             except Exception as e:
                 last_err = e
                 err_text = str(e).lower()
@@ -456,7 +503,7 @@ def build_gemini_paths(
     gemini_api_key: str | None,
     proxy_configs: Iterable[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Gemini 通路:Dragon → Codeyu → To-Tokens → CoderPlan → 官方(OpenRouter 已禁用)。"""
+    """Gemini 通路:Dragon → Codeyu → To-Tokens → 官方(OpenRouter 已禁用)。"""
     import tenshi_config
 
     return build_provider_paths(
@@ -648,6 +695,8 @@ def run_slot_path_first(
                 sleep_fn=sleep_fn,
                 log=log,
             )
+        except ProviderIdleBudgetExceeded:
+            raise
         except Exception as e:
             last_err = e
             failures.append((label, e))
@@ -733,6 +782,8 @@ def run_path_first(
                     if log is not None:
                         log.info(f"[path-first] {model_id} via {path_name} 成功")
                     return result
+                except ProviderIdleBudgetExceeded:
+                    raise
                 except Exception as e:
                     last_err = e
                     err_text = str(e).lower()

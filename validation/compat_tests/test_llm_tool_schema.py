@@ -239,31 +239,15 @@ class GeminiToolsRuntimeTest(unittest.TestCase):
 
 
 class ProviderBreakerHeuristicTest(unittest.TestCase):
-    """provider 级熔断的判定：确定性错误该毙，瞬时错误该留。"""
+    """通路熔断判定：只有 HTTP 400-403/422 五个码熔断，其余全部放行。"""
 
-    def test_incident_error_kills_provider(self):
-        """2026-09-09 事故原文：google-genai 工具声明解析失败。"""
-        exc = RuntimeError(
-            "All paths/models failed: Failed to parse the parameter operations of "
-            "function note_patch for automatic function calling.Automatic function "
-            "calling works best with simpler function signature schema, consider "
-            "manually parsing your function declaration for function note_patch."
-        )
-        skip, reason = should_skip_provider_on_error(exc)
-        self.assertTrue(skip, f"事故错误必须熔断，实际 reason={reason}")
-
-    def test_local_valueerror_kills_provider(self):
-        skip, _ = should_skip_provider_on_error(ValueError("bad tool schema"))
-        self.assertTrue(skip)
-        skip, _ = should_skip_provider_on_error(TypeError("unexpected kwarg"))
-        self.assertTrue(skip)
-
-    def test_auth_and_bad_request_kill_provider(self):
-        for code in (400, 401, 403, 502, 503):
+    def test_only_five_status_codes_trip_breaker(self):
+        for code in (400, 401, 402, 403, 422):
             exc = RuntimeError(f"{code} INVALID_ARGUMENT. bad request")
             exc.code = code
             skip, reason = should_skip_provider_on_error(exc)
             self.assertTrue(skip, f"HTTP {code} 应熔断（reason={reason}）")
+            self.assertIn(str(code), reason)
 
     def test_google_genai_style_code_attribute(self):
         class FakeAPIError(Exception):
@@ -275,28 +259,36 @@ class ProviderBreakerHeuristicTest(unittest.TestCase):
         self.assertTrue(skip)
         self.assertIn("403", reason)
 
-    def test_transient_errors_do_not_kill_provider(self):
+    def test_other_errors_do_not_trip_breaker(self):
         cases = [
             "ReadTimeout: request timed out after 300s",
             "APIConnectionError: Connection error.",
             "429 RESOURCE_EXHAUSTED. rate limit exceeded",
             "500 INTERNAL. server error",
+            "502 Bad Gateway",
+            "503 Service Unavailable",
             "504 Deadline Exceeded",
             "524 upstream timeout",
+            "404 NOT_FOUND. models/gemini-9.9 is not found",
         ]
         for text in cases:
             skip, reason = should_skip_provider_on_error(RuntimeError(text))
-            self.assertFalse(skip, f"瞬时错误不该熔断：{text}（reason={reason}）")
+            self.assertFalse(skip, f"非五码错误不该熔断：{text}（reason={reason}）")
 
-    def test_model_level_404_does_not_kill_provider(self):
-        """404 是模型级问题，链条会自己换下一个模型，不应熔断整个 provider。"""
-        skip, _ = should_skip_provider_on_error(
-            RuntimeError("404 NOT_FOUND. models/gemini-9.9 is not found")
+    def test_incident_error_and_local_errors_do_not_trip_breaker(self):
+        exc = RuntimeError(
+            "All paths/models failed: Failed to parse the parameter operations of "
+            "function note_patch for automatic function calling."
         )
+        skip, _ = should_skip_provider_on_error(exc)
+        self.assertFalse(skip)
+        skip, _ = should_skip_provider_on_error(ValueError("bad tool schema"))
+        self.assertFalse(skip)
+        skip, _ = should_skip_provider_on_error(TypeError("unexpected kwarg"))
         self.assertFalse(skip)
 
     def test_timeout_wins_over_deterministic_marker(self):
-        """同时含'超时'与可疑标记时，宁可当瞬时处理（不误毙）。"""
+        """同时含'超时'与可疑标记时，按瞬时处理（不熔断）。"""
         exc = RuntimeError("Failed to parse the parameter operations ... read timeout")
         skip, reason = should_skip_provider_on_error(exc)
         self.assertFalse(skip)

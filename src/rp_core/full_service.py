@@ -583,8 +583,9 @@ def run_queue(root: Path, config: dict, *, event_id=None, require_remote=False):
             persist(root, branch, task=task)
 
     summary_attempted = False
+    # 回复事件优先级最高：先处理 reply，再按原有 (date, msg_id, event_id) 顺序处理其他任务。
     for _, _, identifier, task, payload, receipt, attempts in sorted(
-        items, key=lambda row: row[:3]
+        items, key=lambda row: (0 if row[3] == "reply" else 1, row[0], row[1], row[2])
     )[: config.get("max_events", 25)]:
         if task in forced_attempted:
             # Already handled at top priority above; never run twice in one wake.

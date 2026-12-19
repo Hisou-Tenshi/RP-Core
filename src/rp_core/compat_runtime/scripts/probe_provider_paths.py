@@ -317,24 +317,6 @@ def collect_targets(providers: list[str]) -> list[dict]:
                         )
                     )
                 )
-        _coderplan_url = getattr(tenshi_config, "CLAUDE_CODERPLAN_BASE_URL", None)
-        if (
-            _coderplan_url
-            and getattr(tenshi_config, "CLAUDE_CODERPLAN", None) is None
-            and "CoderPlan" not in configured_names
-        ):
-            targets.append(
-                _with_all_models(
-                    _target(
-                        "claude",
-                        "CoderPlan",
-                        _coderplan_url,
-                        None,
-                        "anthropic",
-                        tenshi_config.claude_lite_primary(),
-                    )
-                )
-            )
         target = _target(
             "claude",
             "Official",
@@ -441,7 +423,6 @@ def collect_targets(providers: list[str]) -> list[dict]:
 
         for _proxy_name, _proxy_url in (
             ("Codeyu", getattr(tenshi_config, "GPT_CODEYU_BASE_URL", None)),
-            ("CoderPlan", getattr(tenshi_config, "GPT_CODERPLAN_BASE_URL", None)),
         ):
             if _proxy_url and _proxy_name not in configured_names:
                 targets.append(
@@ -1893,11 +1874,9 @@ def main(argv: list[str] | None = None) -> int:
         tenshi_config.CLAUDE_CODEYU_BASE_API_KEY,
         tenshi_config.CLAUDE_CODEYU_PRIME_API_KEY,
         tenshi_config.CLAUDE_CODEYU_MAX_API_KEY,
-        tenshi_config.CLAUDE_CODERPLAN_API_KEY,
         tenshi_config.GEMINI_API_KEY,
         tenshi_config.GEMINI_CODEYU_API_KEY,
         tenshi_config.GPT_CODEYU_API_KEY,
-        tenshi_config.GPT_CODERPLAN_API_KEY,
         tenshi_config.DEEPSEEK_API_KEY,
         tenshi_config.FIREWORKS_API_KEY,
         tenshi_config.GPT_API_KEY,

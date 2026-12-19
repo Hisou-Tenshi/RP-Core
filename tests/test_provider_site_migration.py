@@ -48,7 +48,7 @@ def test_instance_probe_and_validation_pass_the_same_site_credentials():
             spec["env"],
         )
     }
-    assert len(expected) == 14
+    assert len(expected) == 10
     for name, job in (
         ("instance.yml", "run"),
         ("provider-health.yml", "probe"),
@@ -80,14 +80,10 @@ def test_claude_codeyu_url_is_public_and_does_not_need_an_actions_variable():
         ("claude", "proxy1_base", "codeyu_base"),
         ("claude", "proxy1_prime", "codeyu_prime"),
         ("claude", "proxy1_max", "codeyu_max"),
-        ("claude", "proxy2", "coderplan"),
         ("gemini", "proxy1", "codeyu"),
-        ("gemini", "proxy2", "coderplan"),
         ("gemini", "proxy3", "totokens"),
         ("gpt", "proxy1", "codeyu"),
-        ("gpt", "proxy2", "coderplan"),
         ("gpt", "proxy3", "totokens"),
-        ("grok", "proxy1", "coderplan"),
         ("grok", "proxy2", "totokens"),
         ("grok", "codeyu", "codeyu"),
     ],

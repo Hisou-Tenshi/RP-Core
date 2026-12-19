@@ -69,14 +69,14 @@ class ReloadProvidersMixin:
 class EnsureOpenaiV1Test(unittest.TestCase):
     def test_root_domain_gets_v1(self):
         self.assertEqual(
-            providers._ensure_openai_v1("https://api.coderplan.ai"),
-            "https://api.coderplan.ai/v1",
+            providers._ensure_openai_v1("https://relay.example"),
+            "https://relay.example/v1",
         )
 
     def test_trailing_slash_is_ignored(self):
         self.assertEqual(
-            providers._ensure_openai_v1("https://api.coderplan.ai/"),
-            "https://api.coderplan.ai/v1",
+            providers._ensure_openai_v1("https://relay.example/"),
+            "https://relay.example/v1",
         )
 
     def test_versioned_url_is_kept(self):
@@ -85,7 +85,7 @@ class EnsureOpenaiV1Test(unittest.TestCase):
         for url in (
             "https://api.openai.com/v1",
             "https://openrouter.ai/api/v1",
-            "https://api.coderplan.ai/v1",
+            "https://relay.example/v1",
             "https://codeyu.shop/v1",
         ):
             self.assertEqual(providers._ensure_openai_v1(url), url)
@@ -97,33 +97,29 @@ class EnsureOpenaiV1Test(unittest.TestCase):
     def test_gpt_and_grok_proxy_configs_end_with_v1(self):
 
         self.assertIn("/v1", providers.GPT_CODEYU_BASE_URL)
-        self.assertIn("/v1", providers.GPT_CODERPLAN_BASE_URL)
-        self.assertIn("/v1", providers.GROK_CODERPLAN_BASE_URL)
+        self.assertIn("/v1", providers.GROK_CODEYU_BASE_URL)
+        self.assertIn("/v1", providers.GPT_TOTOKENS_BASE_URL)
+        self.assertIn("/v1", providers.GROK_TOTOKENS_BASE_URL)
 
     def test_env_specs_document_v1_defaults(self):
         specs = _url_spec_defaults()
 
         self.assertEqual(specs["GPT_CODEYU_BASE_URL"], "https://codeyu.shop/v1")
-        self.assertEqual(specs["GPT_CODERPLAN_BASE_URL"], "https://api.coderplan.ai/v1")
-        self.assertEqual(specs["GROK_CODERPLAN_BASE_URL"], "https://api.coderplan.ai/v1")
+        self.assertEqual(specs["GROK_CODEYU_BASE_URL"], "https://codeyu.shop/v1")
 
 
 class GptTwoHopsTest(ReloadProvidersMixin, unittest.TestCase):
-    """GPT 代理1 → 代理2 的顺序、名称与独立 URL/key（2026-11 新增代理1）。"""
+    """GPT 代理路顺序、名称与独立 URL/key。"""
 
-    def test_two_proxies_in_order(self):
+    def test_proxy_in_order(self):
         p = self._reload_with(
             GPT_CODEYU_BASE_URL="",
             GPT_CODEYU_API_KEY="key-proxy1",
-            GPT_CODERPLAN_BASE_URL="",
-            GPT_CODERPLAN_API_KEY="key-proxy2",
         )
-        self.assertEqual([x["name"] for x in p.GPT_PROXIES], ["Codeyu", "CoderPlan"])
-        self.assertEqual([x["base_url"] for x in p.GPT_PROXIES], [
-            "https://codeyu.shop/v1",
-            "https://api.coderplan.ai/v1",
-        ])
-        self.assertEqual([x["api_key"] for x in p.GPT_PROXIES], ["key-proxy1", "key-proxy2"])
+        self.assertIn("Codeyu", [x["name"] for x in p.GPT_PROXIES])
+        codeyu = next(x for x in p.GPT_PROXIES if x["name"] == "Codeyu")
+        self.assertEqual(codeyu["base_url"], "https://codeyu.shop/v1")
+        self.assertEqual(codeyu["api_key"], "key-proxy1")
 
     def test_proxy1_url_default_and_custom_override(self):
         p = self._reload_with(GPT_CODEYU_BASE_URL="", GPT_CODEYU_API_KEY="k")
@@ -133,13 +129,12 @@ class GptTwoHopsTest(ReloadProvidersMixin, unittest.TestCase):
         )
         self.assertEqual(p.GPT_CODEYU_BASE_URL, "https://gpt-relay.example/v1")
 
-    def test_proxy2_without_key_is_not_built(self):
+    def test_proxy_without_key_is_not_built(self):
         p = self._reload_with(
             GPT_CODEYU_BASE_URL="",
-            GPT_CODEYU_API_KEY="k1",
-            GPT_CODERPLAN_API_KEY="",
+            GPT_CODEYU_API_KEY="",
         )
-        self.assertEqual([x["name"] for x in p.GPT_PROXIES], ["Codeyu"])
+        self.assertNotIn("Codeyu", [x["name"] for x in p.GPT_PROXIES])
 
     def test_proxy_order_survives_policy(self):
 

@@ -94,15 +94,14 @@ class DualGeminiClientTest(unittest.TestCase):
 
 
 class BuildClientTest(unittest.TestCase):
-    """build_gemini_dual_client：2026-10 起按 GEMINI_CODEYU_API_KEY / GEMINI_CODERPLAN_API_KEY
-    动态建代理路（代理1 → 代理2），其后才是官方；GEMINI_PROXIES 仅在动态代理全缺时兜底。
+    """build_gemini_dual_client：按 GEMINI_CODEYU_API_KEY 动态建代理路，其后才是官方；
+    GEMINI_PROXIES 仅在动态代理全缺时兜底。
     """
 
     def _build_with(
         self,
         *,
         proxy_key=None,
-        proxy2_key=None,
         official_key=None,
         proxies=(),
     ):
@@ -112,8 +111,6 @@ class BuildClientTest(unittest.TestCase):
             tenshi_config,
             GEMINI_CODEYU_API_KEY=proxy_key,
             GEMINI_CODEYU_BASE_URL="https://proxy.test",
-            GEMINI_CODERPLAN_API_KEY=proxy2_key,
-            GEMINI_CODERPLAN_BASE_URL="https://proxy2.test",
             GEMINI_API_KEY=official_key,
             GEMINI_PROXIES=list(proxies),
             LLM_CLIENT_READ_TIMEOUT_SEC=30,
@@ -121,13 +118,9 @@ class BuildClientTest(unittest.TestCase):
         ), mock.patch.object(gemini_dual.genai, "Client", new=lambda **kw: ("fake-client", kw)):
             return gemini_dual.build_gemini_dual_client()
 
-    def test_paths_order_proxy1_proxy2_official(self):
-        dual = self._build_with(
-            proxy_key="pk1", proxy2_key="pk2", official_key="ok"
-        )
-        self.assertEqual(
-            dual.path_names, ["Codeyu", "CoderPlan", "Official"]
-        )
+    def test_paths_order_proxy_then_official(self):
+        dual = self._build_with(proxy_key="pk1", official_key="ok")
+        self.assertEqual(dual.path_names, ["Codeyu", "Official"])
 
     def test_proxy_disabled_when_no_key(self):
         dual = self._build_with(proxy_key=None, official_key="ok")
@@ -153,10 +146,8 @@ class BuildClientTest(unittest.TestCase):
         self.assertEqual(seen[0][1]["http_options"].base_url, "https://proxy.test")
         self.assertEqual(seen[1][1]["api_key"], "ok")
 
-    def test_second_proxy_base_url_injected(self):
-        dual = self._build_with(
-            proxy_key="pk1", proxy2_key="pk2", official_key="ok"
-        )
+    def test_second_path_is_official_with_configured_key(self):
+        dual = self._build_with(proxy_key="pk1", official_key="ok")
         seen: list = []
 
         def _grab(c):
@@ -165,12 +156,11 @@ class BuildClientTest(unittest.TestCase):
 
         with self.assertRaises(RuntimeError):
             dual.run(_grab)
-        self.assertEqual(len(seen), 3)
-        self.assertEqual(seen[1][1]["http_options"].base_url, "https://proxy2.test")
-        self.assertEqual(seen[1][1]["api_key"], "pk2")
+        self.assertEqual(len(seen), 2)
+        self.assertEqual(seen[1][1]["api_key"], "ok")
 
     def test_gemini_proxies_fallback_when_no_dynamic_proxy(self):
-        """GEMINI_CODEYU_API_KEY / PROXY2_KEY 都没配时，退回配置层的 GEMINI_PROXIES。"""
+        """GEMINI_CODEYU_API_KEY 没配时，退回配置层的 GEMINI_PROXIES。"""
         dual = self._build_with(
             proxy_key=None,
             official_key="ok",

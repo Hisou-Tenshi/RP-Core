@@ -64,6 +64,7 @@ def call_with_deadline(
     label: str = "llm",
     first_text: bool = False,
     hard_timeout_sec: float | None = None,
+    progress_event: threading.Event | None = None,
 ) -> T:
     """在独立守护线程里执行 fn,超过 timeout_sec 未返回就抛 LlmDeadlineExceeded。
 
@@ -71,6 +72,8 @@ def call_with_deadline(
     * 超时取消当前调用作用域；SDK 请求由自身网络超时收尾，后续请求、流式回调
       和工具执行在公共边界检查取消标记。已经开始的 I/O 无法由线程强行撤销。
     * first_text=True 时，收到非空正文后解除首字计时，仍受父级硬上限约束。
+    * progress_event 可由调用方传入，用于在尝试结束后判断本次是否曾拿到首字
+      （未传入时内部新建；仅 first_text=True 时生效）。
     * fn 自身抛出的异常原样向上抛(不吞、不包装),调用方按原有 except 逻辑降级。
     """
     ensure_active()
@@ -83,7 +86,10 @@ def call_with_deadline(
     timeout_sec = remaining_timeout(timeout_sec)
     box: dict = {}
     done = threading.Event()
-    progress = threading.Event() if first_text else None
+    if first_text:
+        progress = progress_event if progress_event is not None else threading.Event()
+    else:
+        progress = None
     started = time.monotonic()
     hard_deadline = (
         started + remaining_timeout(hard_timeout_sec) if hard_timeout_sec is not None else None

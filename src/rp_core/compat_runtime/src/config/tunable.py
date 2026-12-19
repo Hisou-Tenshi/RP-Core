@@ -204,7 +204,12 @@ REPLY_DEADLINE_RESERVE_SEC = float(os.getenv("REPLY_DEADLINE_RESERVE_SEC") or 60
 
 
 
-REPLY_MODEL_CALL_TIMEOUT_SEC = float(os.getenv("REPLY_MODEL_CALL_TIMEOUT_SEC") or 300.0)
+REPLY_MODEL_CALL_TIMEOUT_SEC = float(os.getenv("REPLY_MODEL_CALL_TIMEOUT_SEC") or 45.0)
+
+# 单个厂商模型组在「始终未获得首字」时的空转总耗时上限；拿到首字开始生成后不再受限。
+REPLY_PROVIDER_IDLE_TIMEOUT_SEC = float(
+    os.getenv("REPLY_PROVIDER_IDLE_TIMEOUT_SEC") or 180.0
+)
 
 
 REPLY_TOOL_LOOP_TIMEOUT_SEC = float(os.getenv("REPLY_TOOL_LOOP_TIMEOUT_SEC") or 300.0)
@@ -371,14 +376,11 @@ from config.models import (
 from config.providers import (
     CLAUDE_PROXIES,
     CLAUDE_CODEYU_TIERS,
-    CLAUDE_CODERPLAN,
     GEMINI_PROXIES,
     GEMINI_CODEYU,
-    GEMINI_CODERPLAN,
     GPT_PROXIES,
     GPT_CODEYU,
     GROK_PROXIES,
-    GROK_CODERPLAN,
 )
 
 
