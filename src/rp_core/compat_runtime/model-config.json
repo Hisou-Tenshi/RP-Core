@@ -29,6 +29,24 @@
       ]
     },
     {
+      "key": "kimi",
+      "label": "KIMI",
+      "in_fallback_chain": true,
+      "route": null,
+      "model_prefixes": [
+        "kimi-"
+      ]
+    },
+    {
+      "key": "glm",
+      "label": "GLM",
+      "in_fallback_chain": true,
+      "route": null,
+      "model_prefixes": [
+        "glm-"
+      ]
+    },
+    {
       "key": "gpt",
       "label": "ChatGPT",
       "in_fallback_chain": true,
@@ -49,24 +67,6 @@
       ]
     },
     {
-      "key": "glm",
-      "label": "GLM",
-      "in_fallback_chain": true,
-      "route": null,
-      "model_prefixes": [
-        "glm-"
-      ]
-    },
-    {
-      "key": "kimi",
-      "label": "KIMI",
-      "in_fallback_chain": false,
-      "route": null,
-      "model_prefixes": [
-        "kimi-"
-      ]
-    },
-    {
       "key": "qwen",
       "label": "Qwen",
       "in_fallback_chain": false,
@@ -74,16 +74,16 @@
       "model_prefixes": []
     },
     {
-      "key": "openrouter",
-      "label": "OpenRouter",
-      "in_fallback_chain": false,
+      "key": "magmarouter",
+      "label": "MagmaRouter",
+      "in_fallback_chain": true,
       "route": "grok",
       "model_prefixes": []
     },
     {
-      "key": "magmarouter",
-      "label": "MagmaRouter",
-      "in_fallback_chain": true,
+      "key": "openrouter",
+      "label": "OpenRouter",
+      "in_fallback_chain": false,
       "route": "grok",
       "model_prefixes": []
     }
@@ -365,11 +365,11 @@
       "order": null
     },
     {
-      "id": "glm-5.3",
+      "id": "glm-5.4",
       "provider": "glm",
       "tier": "pro",
-      "generation": 5.3,
-      "slug": "z-ai/glm-5.3",
+      "generation": 5.4,
+      "slug": "z-ai/glm-5.4",
       "note": "",
       "in_chain": true,
       "vision": false,
@@ -393,7 +393,7 @@
       "generation": 3.1,
       "slug": "moonshotai/kimi-k3.1-pro",
       "note": "仅注册，暂不安排调用",
-      "in_chain": false,
+      "in_chain": true,
       "vision": false,
       "order": null
     },
@@ -429,6 +429,17 @@
       "in_chain": true,
       "vision": false,
       "order": 5
+    },
+    {
+      "id": "gemini-helium",
+      "provider": "gemini",
+      "tier": "flash",
+      "generation": 4.1,
+      "slug": "",
+      "note": "",
+      "in_chain": false,
+      "vision": false,
+      "order": null
     }
   ],
   "dialog_tiers": {
@@ -490,7 +501,12 @@
       ],
       "disabled": [
         "openrouter",
-        "official"
+        "official",
+        "codeyu_base",
+        "codeyu_prime",
+        "codeyu_max",
+        "77",
+        "totokens"
       ]
     },
     "gemini": {
@@ -502,7 +518,8 @@
         "openrouter"
       ],
       "disabled": [
-        "openrouter"
+        "openrouter",
+        "totokens"
       ]
     },
     "gpt": {
@@ -516,7 +533,9 @@
       ],
       "disabled": [
         "official",
-        "openrouter"
+        "openrouter",
+        "totokens",
+        "77"
       ]
     },
     "grok": {
@@ -529,7 +548,8 @@
       ],
       "disabled": [
         "openrouter",
-        "official"
+        "official",
+        "totokens"
       ]
     },
     "deepseek": {
@@ -540,7 +560,8 @@
         "openrouter"
       ],
       "disabled": [
-        "openrouter"
+        "openrouter",
+        "fireworks_pro"
       ]
     },
     "glm": {
@@ -572,7 +593,9 @@
         "dragon",
         "official"
       ],
-      "disabled": []
+      "disabled": [
+        "official"
+      ]
     }
   }
 }
