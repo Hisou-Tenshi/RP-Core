@@ -1,83 +1,78 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-19T09:01:08+00:00",
+  "generated_at_utc": "2026-12-19T12:01:02+00:00",
   "window": 500,
   "sample_size": 500,
   "providers": {
     "gpt": {
-      "dragon": {
-        "calls": 82,
-        "success": 61,
-        "failure": 21
-      },
       "codeyu": {
-        "calls": 21,
-        "success": 20,
-        "failure": 1
-      },
-      "77": {
-        "calls": 1,
-        "success": 1,
+        "calls": 17,
+        "success": 17,
         "failure": 0
+      },
+      "dragon": {
+        "calls": 74,
+        "success": 57,
+        "failure": 17
       }
     },
-    "gemini": {
-      "codeyu": {
-        "calls": 66,
-        "success": 40,
-        "failure": 26
+    "claude": {
+      "codeyu_prime": {
+        "calls": 29,
+        "success": 29,
+        "failure": 0
+      },
+      "codeyu_base": {
+        "calls": 13,
+        "success": 3,
+        "failure": 10
       },
       "dragon": {
-        "calls": 140,
-        "success": 74,
-        "failure": 66
-      },
-      "official": {
-        "calls": 27,
-        "success": 9,
-        "failure": 18
-      },
-      "coderplan": {
-        "calls": 26,
-        "success": 0,
-        "failure": 26
+        "calls": 33,
+        "success": 1,
+        "failure": 32
       }
     },
     "qwen": {
       "official": {
-        "calls": 33,
-        "success": 33,
+        "calls": 29,
+        "success": 29,
         "failure": 0
       }
     },
     "deepseek": {
       "official": {
-        "calls": 33,
-        "success": 33,
+        "calls": 31,
+        "success": 31,
         "failure": 0
       }
     },
-    "claude": {
-      "codeyu_prime": {
-        "calls": 24,
-        "success": 24,
-        "failure": 0
+    "gemini": {
+      "official": {
+        "calls": 29,
+        "success": 8,
+        "failure": 21
       },
-      "codeyu_base": {
-        "calls": 9,
-        "success": 5,
-        "failure": 4
+      "coderplan": {
+        "calls": 29,
+        "success": 0,
+        "failure": 29
+      },
+      "codeyu": {
+        "calls": 69,
+        "success": 41,
+        "failure": 28
       },
       "dragon": {
-        "calls": 30,
-        "success": 1,
-        "failure": 29
+        "calls": 137,
+        "success": 68,
+        "failure": 69
       }
     },
     "magmarouter": {
       "official": {
-        "calls": 8,
-        "success": 8,
+        "calls": 10,
+        "success": 10,
         "failure": 0
       }
     }
