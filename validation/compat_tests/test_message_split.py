@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 from message_split import (
     chunk_to_limit,
     describe_split,
+    han_colons_to_br,
     split_reply,
     typed_newlines_to_br,
     unescape_model_text,
@@ -221,6 +222,19 @@ class TestStreamingBrInterception(unittest.TestCase):
         s.finalize_with_text(None)
         self.assertEqual(sent["first"], "甲")
         self.assertEqual(sent["rest"], ["乙", "丙"])
+
+    def test_finalize_sends_han_colon_as_new_message(self):
+        """前后都是汉字的全角冒号与 <br> 同效：Telegram 上逐条发成新消息。"""
+        s = self.streamer_cls("token", "chat")
+        s.is_active = True
+        s.message_id = 1
+        s.full_text = "就一条：水完选择题别趴下睡觉<br>蒙也得蒙满"
+        sent = {}
+        s._send_edit = lambda max_retries=1: sent.setdefault("first", s.full_text)
+        s._send_followup = lambda text, max_retries=2: sent.setdefault("rest", []).append(text) or 1
+        s.finalize_with_text(None)
+        self.assertEqual(sent["first"], "就一条")
+        self.assertEqual(sent["rest"], ["水完选择题别趴下睡觉", "蒙也得蒙满"])
 
     def test_finalize_flushes_partial_br_tail(self):
         """流式断在半截 <br 时,收尾要把攒住的尾巴接回来再切。"""
@@ -616,6 +630,48 @@ class TypedNewlinesToBrTest(unittest.TestCase):
         self.assertEqual(typed_newlines_to_br("   "), "")
         self.assertEqual(typed_newlines_to_br(""), "")
         self.assertIsNone(typed_newlines_to_br(None))
+
+
+class HanColonSeparatorTest(unittest.TestCase):
+    """约定：前后都是汉字的全角冒号「：」与 <br> 等价（= 按一次发送）。"""
+
+    def test_han_colons_become_br(self):
+        self.assertEqual(han_colons_to_br("就一条：水完选择题别趴下睡觉"), "就一条<br>水完选择题别趴下睡觉")
+        self.assertEqual(han_colons_to_br("甲：乙：丙"), "甲<br>乙<br>丙")
+        self.assertEqual(han_colons_to_br("甲<br>乙"), "甲<br>乙")
+        self.assertIsNone(han_colons_to_br(None))
+        self.assertEqual(han_colons_to_br(""), "")
+        once = han_colons_to_br("甲：乙")
+        self.assertEqual(han_colons_to_br(once), once)
+
+    def test_non_han_neighbours_untouched(self):
+        for text in ("12：30", "A：B", "时间：12点", "1：乙", "甲：1", "甲 ：乙", "甲： 乙", "甲：", "：乙"):
+            with self.subTest(text=text):
+                self.assertEqual(han_colons_to_br(text), text)
+
+    def test_markers_protected(self):
+        text = "〔贴纸：盯〕<br>就一条：水完选择题<br>〔反应：🤔〕"
+        self.assertEqual(
+            han_colons_to_br(text),
+            "〔贴纸：盯〕<br>就一条<br>水完选择题<br>〔反应：🤔〕",
+        )
+        self.assertEqual(han_colons_to_br("〔贴纸：乖别闹〕"), "〔贴纸：乖别闹〕")
+
+    def test_typed_newlines_gate(self):
+        self.assertEqual(typed_newlines_to_br("甲：乙"), "甲<br>乙")
+        self.assertEqual(typed_newlines_to_br("甲：乙<br>丙"), "甲<br>乙<br>丙")
+        self.assertEqual(typed_newlines_to_br("甲：\n乙"), "甲：<br>乙")
+        self.assertEqual(typed_newlines_to_br("甲：<br>乙"), "甲：<br>乙")
+        self.assertEqual(typed_newlines_to_br("就一条：水完选择题"), "就一条<br>水完选择题")
+        self.assertEqual(typed_newlines_to_br("〔贴纸：盯〕：哼"), "〔贴纸：盯〕：哼")
+
+    def test_split_reply_shares_br_logic(self):
+        self.assertEqual(split_reply("甲：乙"), ["甲", "乙"])
+        self.assertEqual(split_reply("甲：乙：丙"), ["甲", "乙", "丙"])
+        self.assertEqual(split_reply("就一条：水完选择题<br>蒙也得蒙满"), ["就一条", "水完选择题", "蒙也得蒙满"])
+        self.assertEqual(split_reply("甲：乙", chunk_long=False), ["甲", "乙"])
+        self.assertEqual(split_reply("12：30 见"), ["12：30 见"])
+        self.assertEqual(split_reply("〔贴纸：盯〕<br>甲：乙"), ["〔贴纸：盯〕", "甲", "乙"])
 
 
 if __name__ == "__main__":

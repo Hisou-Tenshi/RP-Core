@@ -31,6 +31,7 @@ __all__ = [
     "br_to_space",
     "unescape_model_text",
     "typed_newlines_to_br",
+    "han_colons_to_br",
 ]
 
 
@@ -38,6 +39,31 @@ MAX_MESSAGE_CHARS = 4000
 
 
 _BR_RE = re.compile(r"<\s*/?\s*br\s*/?\s*>", re.IGNORECASE)
+
+# 约定：前后都是汉字的全角冒号「：」与 <br> 等价（= 按一次发送）。
+# 只认汉字（CJK 统一表意文字及其扩展 A / 兼容区）；数字、字母、标点旁的不动。
+_HAN = r"\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff"
+_HAN_COLON_RE = re.compile(rf"(?<=[{_HAN}])：(?=[{_HAN}])")
+# 贴纸/表情/引用等〔…〕标记里的冒号属于标记语法，不参与替换。
+_PROTECTED_SPAN_RE = re.compile(r"〔[^〔〕\n]{1,80}〕")
+
+
+def han_colons_to_br(text: str) -> str:
+    """把「前后都是汉字的全角冒号」替换成 ``<br>``（与 <br> 等价的分条标记）。
+
+    约定：``甲：乙`` 与 ``甲<br>乙`` 同效——都是按了一次发送。
+    〔贴纸：短名〕〔反应：👍〕这类〔…〕标记内部的冒号保持原样；幂等。
+    """
+    if not isinstance(text, str) or "：" not in text:
+        return text
+    parts: List[str] = []
+    last = 0
+    for m in _PROTECTED_SPAN_RE.finditer(text):
+        parts.append(_HAN_COLON_RE.sub("<br>", text[last:m.start()]))
+        parts.append(m.group(0))
+        last = m.end()
+    parts.append(_HAN_COLON_RE.sub("<br>", text[last:]))
+    return "".join(parts)
 
 
 def normalize_br_markup(text: str) -> str:
@@ -102,6 +128,7 @@ def typed_newlines_to_br(text: str) -> str:
         return text
     t = unescape_model_text(text)
     t = normalize_br_markup(t)
+    t = han_colons_to_br(t)
     t = t.replace("\r\n", "\n").replace("\r", "\n")
     t = re.sub(r"\n+", "<br>", t)
 
@@ -194,6 +221,8 @@ def split_reply(
     t = _normalize(text)
     if not t:
         return []
+    # 前后都是汉字的全角冒号与 <br> 等价：先统一成 <br>，下面共用同一套切条逻辑。
+    t = han_colons_to_br(t)
     if not _BR_RE.search(t):
         if not chunk_long:
             return [t]

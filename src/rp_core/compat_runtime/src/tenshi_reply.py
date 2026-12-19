@@ -65,7 +65,7 @@ import stickers
 import reactions
 import weather_utils
 
-from message_split import br_to_space, newlines_to_br, normalize_br_markup, unescape_model_text
+from message_split import br_to_space, han_colons_to_br, newlines_to_br, normalize_br_markup, unescape_model_text
 from perception_schedule import (
     build_reply_retry_note,
     has_pending_reply_retry,
@@ -707,7 +707,8 @@ def build_messages_payload_from_chat_history(
             body = sanitize_model_text(body)
 
 
-            body = normalize_br_markup(unescape_model_text(body))
+            # 汉字间全角冒号与 <br> 等价：旧记录回灌前同样换成 <br>，防模型模仿。
+            body = normalize_bot_answer_for_persistence(body)
             if not body.strip():
                 return out
             out.append({"role": "assistant", "content": _with_ts_prefix(msg, body)})
@@ -897,10 +898,12 @@ def normalize_bot_answer_for_persistence(text: str) -> str:
     以后会回灌成上下文，带转义等于亲手教模型接着写「\\n」（2026-10-26 事故）。
     保留 <br> 是为了让她在历史里看到自己当初是按几次发送说的；别的危险内容
     （工具调用 markup 等）在外发/落盘前的 ``sanitize_model_text`` 已清理。
+    前后都是汉字的全角冒号与 <br> 等价（约定消息分隔符），落盘前一并换成
+    <br>——历史回灌时模型看到的只有 <br>，不会学着她打冒号分条。
     真正外发前仍由显示/切分两条出口处理（``strip_br_markup`` /
     ``message_split.split_reply``），标记不会出现在 Telegram 上。
     """
-    return normalize_br_markup(unescape_model_text(text or ""))
+    return han_colons_to_br(normalize_br_markup(unescape_model_text(text or "")))
 
 
 
@@ -7406,7 +7409,8 @@ def _main_impl(*, force_gemini_flash: bool = False):
         if msg.get('bot_answer'):
             content = _strip_bot_answer_leading_time_paren_block(msg['bot_answer'])
 
-            content = normalize_br_markup(unescape_model_text(content))
+            # 汉字间全角冒号视同 <br>，回灌前换成 <br>（同 _turn_to_role_messages 口径）。
+            content = normalize_bot_answer_for_persistence(content)
             if not (isinstance(content, str) and content.strip()):
                 continue
 

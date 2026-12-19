@@ -77,6 +77,7 @@ from message_split import (
     split_reply,
     describe_split,
     MAX_MESSAGE_CHARS,
+    han_colons_to_br,
     normalize_br_markup,
     unescape_model_text,
 )
@@ -1532,7 +1533,8 @@ async def _run_perception_impl(
 
 
 
-    persisted_body = normalize_br_markup(unescape_model_text(response_body_cleaned))
+    # 汉字间全角冒号与 <br> 等价，落盘前同样换成 <br>（防历史回灌教坏模型）。
+    persisted_body = han_colons_to_br(normalize_br_markup(unescape_model_text(response_body_cleaned)))
     if persisted_body != response_body_cleaned:
         logger.info("Normalized <br> split markers before perception persistence (kept, not stripped).")
     save_perception_log(user_id, perception_prompt, persisted_body, is_silence=False,

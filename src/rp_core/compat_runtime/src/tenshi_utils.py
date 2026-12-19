@@ -1058,9 +1058,9 @@ def persist_partial_bot_answer(
     reply_incomplete: bool = True,
 ) -> bool:
     """将部分回复写入 tenshi_log.json（不含 Telegram 报错正文）。"""
-    from message_split import normalize_br_markup
+    from message_split import han_colons_to_br, normalize_br_markup
 
-    text = normalize_br_markup((bot_answer or "").strip())
+    text = han_colons_to_br(normalize_br_markup((bot_answer or "").strip()))
     if not text:
         return False
     if reply_incomplete:
