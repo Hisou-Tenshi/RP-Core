@@ -439,15 +439,19 @@ def test_natural_report_keeps_notable_conditions_compact():
     bundle["daily"]["days"][0]["daytime"]["wind"]["scale"] = 6
     bundle["daily"]["days"][0]["uvIndexMax"] = 8
     bundle["daily"]["days"][0]["daytime"]["precipitation"]["probability"] = 0.7
-    report = qweather.build_natural_report(
-        "北京市朝阳区", 39.92, 116.41, bundle, now=1_797_584_400
-    )
+    report = qweather.build_natural_report("北京市朝阳区", 39.92, 116.41, bundle, now=1_797_584_400)
     assert (
         "【当前天气】（17:00 观测）中雨，气温 0°C（体感 -4°C），湿度 93%，北风 5 级，"
         "阵风 15 m/s，当前有雨（4.2 mm），能见度 1.8 km，紫外线指数 7（强）。" in report
     )
-    assert "【空气质量】中度污染（AQI 168），首要污染物 PM2.5。进一步加剧易感人群症状。建议：减少户外运动。" in report
-    assert "- 12-18（今天）：晴转多云，-2~8°C，白天西北风 6 级，降水概率 70%，紫外线指数 8（很强）。" in report
+    assert (
+        "【空气质量】中度污染（AQI 168），首要污染物 PM2.5。进一步加剧易感人群症状。建议：减少户外运动。"
+        in report
+    )
+    assert (
+        "- 12-18（今天）：晴转多云，-2~8°C，白天西北风 6 级，降水概率 70%，紫外线指数 8（很强）。"
+        in report
+    )
 
 
 def test_alert_summary_drops_repeated_lead_and_truncates():
@@ -467,9 +471,7 @@ def test_alert_summary_drops_repeated_lead_and_truncates():
             "instruction": "1. 政府及相关部门按照职责做好防御低温准备工作。2. 公众外出加强防寒保暖。",
         }
     )
-    report = qweather.build_natural_report(
-        "安徽省合肥市", 31.82, 117.25, bundle, now=1_797_584_400
-    )
+    report = qweather.build_natural_report("安徽省合肥市", 31.82, 117.25, bundle, now=1_797_584_400)
     alert_line = next(line for line in report.splitlines() if line.startswith("【天气预警】"))
     assert alert_line.startswith(
         "【天气预警】低温蓝色预警（安徽省气象台，12-18 16:30 至 12-19 16:30）：受冷空气持续影响"
