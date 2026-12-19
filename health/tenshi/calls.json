@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-19T12:01:02+00:00",
+  "generated_at_utc": "2026-12-19T12:42:37+00:00",
   "window": 500,
-  "sample_size": 500,
+  "sample_size": 471,
   "providers": {
     "gpt": {
       "codeyu": {
@@ -52,11 +52,6 @@
         "calls": 29,
         "success": 8,
         "failure": 21
-      },
-      "coderplan": {
-        "calls": 29,
-        "success": 0,
-        "failure": 29
       },
       "codeyu": {
         "calls": 69,
