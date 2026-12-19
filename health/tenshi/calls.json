@@ -1,67 +1,67 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-19T12:42:37+00:00",
+  "generated_at_utc": "2026-12-19T15:00:49+00:00",
   "window": 500,
-  "sample_size": 471,
+  "sample_size": 473,
   "providers": {
     "gpt": {
       "codeyu": {
-        "calls": 17,
-        "success": 17,
+        "calls": 18,
+        "success": 18,
         "failure": 0
       },
       "dragon": {
-        "calls": 74,
-        "success": 57,
-        "failure": 17
-      }
-    },
-    "claude": {
-      "codeyu_prime": {
-        "calls": 29,
-        "success": 29,
-        "failure": 0
-      },
-      "codeyu_base": {
-        "calls": 13,
-        "success": 3,
-        "failure": 10
-      },
-      "dragon": {
-        "calls": 33,
-        "success": 1,
-        "failure": 32
-      }
-    },
-    "qwen": {
-      "official": {
-        "calls": 29,
-        "success": 29,
-        "failure": 0
-      }
-    },
-    "deepseek": {
-      "official": {
-        "calls": 31,
-        "success": 31,
-        "failure": 0
+        "calls": 75,
+        "success": 56,
+        "failure": 19
       }
     },
     "gemini": {
+      "dragon": {
+        "calls": 139,
+        "success": 71,
+        "failure": 68
+      },
       "official": {
         "calls": 29,
         "success": 8,
         "failure": 21
       },
       "codeyu": {
-        "calls": 69,
-        "success": 41,
-        "failure": 28
-      },
+        "calls": 68,
+        "success": 39,
+        "failure": 29
+      }
+    },
+    "qwen": {
+      "official": {
+        "calls": 30,
+        "success": 30,
+        "failure": 0
+      }
+    },
+    "claude": {
       "dragon": {
-        "calls": 137,
-        "success": 68,
-        "failure": 69
+        "calls": 32,
+        "success": 3,
+        "failure": 29
+      },
+      "codeyu_prime": {
+        "calls": 26,
+        "success": 26,
+        "failure": 0
+      },
+      "codeyu_base": {
+        "calls": 13,
+        "success": 3,
+        "failure": 10
+      }
+    },
+    "deepseek": {
+      "official": {
+        "calls": 33,
+        "success": 33,
+        "failure": 0
       }
     },
     "magmarouter": {
