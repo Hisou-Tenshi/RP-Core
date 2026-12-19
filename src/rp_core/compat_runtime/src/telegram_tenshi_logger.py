@@ -176,7 +176,14 @@ async def _typing_indicator_loop(bot: Bot, chat_id: int, interval_sec: float = 4
     """Refresh Telegram typing action until cancelled (indicator expires after ~5s)."""
     try:
         while True:
-            await bot.send_chat_action(chat_id=chat_id, action=constants.ChatAction.TYPING)
+            try:
+                await bot.send_chat_action(chat_id=chat_id, action=constants.ChatAction.TYPING)
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                # 正在输入只是尽力而为的提示：网络抖动不能让已落盘/已送达的回复被判成 delivery_unknown。
+                logger.warning(f"刷新正在输入状态失败（忽略，不影响回复投递）：{format_exception_inline(e)}")
+                return
             await asyncio.sleep(interval_sec)
     except asyncio.CancelledError:
         raise
@@ -883,6 +890,8 @@ async def process_single_message(text, chat_id, user_id, msg_id, file_id=None, f
                 await typing_task
             except asyncio.CancelledError:
                 pass
+            except Exception as e:
+                logger.warning(f"等待正在输入任务结束异常（忽略）：{format_exception_inline(e)}")
 
             try:
                 await asyncio.wait_for(asyncio.gather(stdout_task, stderr_task), timeout=5.0)

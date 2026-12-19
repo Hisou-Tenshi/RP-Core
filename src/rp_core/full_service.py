@@ -438,11 +438,17 @@ def quarantine_reply(root: Path, payload: dict) -> bool:
             continue
         for message in conversation.get("chat_history", []):
             if str(message.get("msg_id")) == str(payload.get("msg_id")):
+                # 回复子进程已经确认送达（delivery_status=sent）的轮次不是歧义状态，
+                # 不能被外层后处理异常（例如正在输入刷新失败）误标隔离。
+                if message.get("delivery_status") == "sent":
+                    continue
                 if not message.get("rp_delivery_quarantined"):
                     message["rp_delivery_quarantined"] = True
                     changed = True
     if changed:
-        write_json(path, history)
+        # Private history is a human-readable Tenshi data file (2-space indent);
+        # never compact it here, or a single quarantine rewrite looks like a wipe.
+        write_json(path, history, indent=2)
     return changed
 
 

@@ -449,7 +449,7 @@
       "functions": 19,
       "unchanged_functions": 19,
       "changed_functions": [],
-      "reviewed_sha256": "d755230a3b16b7ad5e04a2f3db18f6e33c033f2c2f92e177fd6cef16e13fdbce"
+      "reviewed_sha256": "b0b2c7bcd2c4e8e2ffe79aa098943114fd6b221ea1063f9b7f1e0452263eedbb"
     },
     {
       "path": "src/tenshi_config.py",

@@ -45,6 +45,48 @@ class ReviewRegressions(unittest.TestCase):
         ]
         self.assertEqual([item["msg_id"] for item in select_unreplied_run(history)], ["new"])
 
+    def test_typing_indicator_network_error_does_not_fail_delivered_turn(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / 'chat.json'
+            bot = mock.Mock()
+            bot.send_chat_action = mock.AsyncMock(side_effect=RuntimeError('synthetic network error'))
+            process = mock.Mock()
+            process.returncode = 0
+            process.wait = mock.AsyncMock(return_value=0)
+
+            async def start_reply(*_args, **_kwargs):
+                # Let the typing task run (and hit its synthetic network error)
+                # before the reply subprocess finishes.
+                await asyncio.sleep(0.05)
+                data = json.loads(log.read_text())
+                entry = data[0]['chat_history'][0]
+                entry.update({
+                    'bot_answer': 'synthetic reply',
+                    'replied_flag': True,
+                    'delivery_status': 'sent',
+                })
+                log.write_text(json.dumps(data, ensure_ascii=False, indent=2))
+                return process
+
+            with mock.patch.object(ttl, 'Bot', return_value=bot), \
+                 mock.patch.object(ttl.tenshi_config, 'ADMIN_ID', 1), \
+                 mock.patch.object(ttl, 'LOG_FILE', str(log)), \
+                 mock.patch.object(ttl, 'LOCK_FILE', str(Path(temporary) / 'chat.lock')), \
+                 mock.patch.object(ttl, '_stream_subprocess_output', mock.AsyncMock()), \
+                 mock.patch.object(ttl, '_notify_reply_failure', mock.AsyncMock()), \
+                 mock.patch.object(ttl.asyncio, 'create_subprocess_exec', side_effect=start_reply):
+                result = asyncio.run(
+                    ttl.process_single_message('synthetic', 1, 1, 42, timestamp=100)
+                )
+        self.assertEqual(result, 'sent')
+        bot.send_chat_action.assert_awaited()
+
+    def test_typing_indicator_loop_swallows_network_errors(self):
+        bot = mock.Mock()
+        bot.send_chat_action = mock.AsyncMock(side_effect=RuntimeError('synthetic network error'))
+        asyncio.run(ttl._typing_indicator_loop(bot, 1, interval_sec=0.01))
+        bot.send_chat_action.assert_awaited_once()
+
     def test_runtime_result_is_atomic_private_data(self):
         with tempfile.TemporaryDirectory() as temporary:
             result = Path(temporary) / 'outcome.json'

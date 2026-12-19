@@ -339,8 +339,38 @@ def test_ambiguous_history_is_marked_before_next_turn(data, monkeypatch):
     monkeypatch.setattr(service, "run_full", lambda *a, **k: {"status": "delivery_unknown"})
     result = service.run_queue(data, {"persistence": {"driver": "local"}})
     assert result["quarantined"] == 1
-    history = json.loads((data / "data/tenshi_log.json").read_text())
+    raw = (data / "data/tenshi_log.json").read_text()
+    history = json.loads(raw)
     assert history[0]["chat_history"][0]["rp_delivery_quarantined"] is True
+    # Quarantine must preserve the readable 2-space history layout instead of
+    # collapsing the whole private log onto one line.
+    assert raw.startswith('[\n  {\n    "user_id": 1,')
+    assert raw.count("\n") > 5
+
+
+def test_confirmed_delivery_is_never_quarantined(data):
+    (data / "data").mkdir()
+    write_json(
+        data / "data/tenshi_log.json",
+        [
+            {
+                "user_id": 1,
+                "chat_history": [
+                    {
+                        "msg_id": "1",
+                        "delivery_status": "sent",
+                        "bot_message_id": 2,
+                        "replied_flag": True,
+                        "bot_answer": "synthetic",
+                    }
+                ],
+            }
+        ],
+        indent=2,
+    )
+    before = (data / "data/tenshi_log.json").read_text()
+    assert service.quarantine_reply(data, {"user_id": 1, "msg_id": "1"}) is False
+    assert (data / "data/tenshi_log.json").read_text() == before
 
 
 def test_cli_fails_only_on_failed_work_and_warns_about_isolated_events(data, monkeypatch, capsys):

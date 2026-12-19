@@ -8,6 +8,7 @@ runtime receipts live separately; original files are projected before delivery.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import sqlite3
 from contextlib import closing, suppress
@@ -18,8 +19,11 @@ from rp_core.protocol import RPCError, dumps
 from rp_core.settings import data_path, read_json
 
 
-def write_json(path: Path, value) -> None:
-    rendered = dumps(value) + "\n"
+def write_json(path: Path, value, *, indent: int | None = None) -> None:
+    if indent is None:
+        rendered = dumps(value) + "\n"
+    else:
+        rendered = json.dumps(value, ensure_ascii=False, indent=indent, allow_nan=False) + "\n"
     if path.is_file() and path.read_text(encoding="utf-8") == rendered:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -133,7 +137,7 @@ class TenshiData:
                         "perception_event": event["kind"] == "perception",
                     },
                 )
-                write_json(self.paths["history"], conversations)
+                write_json(self.paths["history"], conversations, indent=2)
         for effect in transaction["effects"]:
             if effect["name"] == "note.append":
                 notes = read_json(self.paths["notes"], [])
@@ -147,7 +151,7 @@ class TenshiData:
                         page.get("text", "") + "\n\n" + effect["arguments"]["text"]
                     ).strip()
                     page.setdefault("rp_core_effects", []).append(effect["id"])
-                    write_json(self.paths["notes"], notes)
+                    write_json(self.paths["notes"], notes, indent=2)
         memories = [
             effect["arguments"]["text"]
             for effect in transaction["effects"]
@@ -201,4 +205,4 @@ class TenshiData:
                     message["bot_message_id"] = message_ids[-1]
                     changed = True
         if changed:
-            write_json(self.paths["history"], conversations)
+            write_json(self.paths["history"], conversations, indent=2)
