@@ -1,41 +1,41 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-19T03:01:06+00:00",
+  "generated_at_utc": "2026-12-19T06:01:08+00:00",
   "window": 500,
   "sample_size": 500,
   "providers": {
     "gemini": {
       "dragon": {
-        "calls": 132,
-        "success": 76,
-        "failure": 56
+        "calls": 138,
+        "success": 73,
+        "failure": 65
+      },
+      "codeyu": {
+        "calls": 65,
+        "success": 39,
+        "failure": 26
       },
       "official": {
-        "calls": 26,
-        "success": 10,
-        "failure": 16
+        "calls": 27,
+        "success": 8,
+        "failure": 19
       },
       "coderplan": {
         "calls": 26,
         "success": 0,
         "failure": 26
-      },
-      "codeyu": {
-        "calls": 56,
-        "success": 30,
-        "failure": 26
       }
     },
     "gpt": {
       "codeyu": {
-        "calls": 21,
-        "success": 20,
+        "calls": 22,
+        "success": 21,
         "failure": 1
       },
       "dragon": {
-        "calls": 93,
-        "success": 72,
-        "failure": 21
+        "calls": 82,
+        "success": 60,
+        "failure": 22
       },
       "77": {
         "calls": 1,
@@ -45,42 +45,32 @@
     },
     "claude": {
       "codeyu_prime": {
-        "calls": 23,
-        "success": 22,
-        "failure": 1
-      },
-      "dragon": {
-        "calls": 29,
-        "success": 1,
-        "failure": 28
+        "calls": 25,
+        "success": 25,
+        "failure": 0
       },
       "codeyu_base": {
-        "calls": 5,
+        "calls": 9,
         "success": 5,
-        "failure": 0
+        "failure": 4
       },
-      "coderplan": {
-        "calls": 1,
+      "dragon": {
+        "calls": 31,
         "success": 1,
-        "failure": 0
-      },
-      "codeyu_max": {
-        "calls": 1,
-        "success": 0,
-        "failure": 1
+        "failure": 30
       }
     },
     "qwen": {
       "official": {
-        "calls": 39,
-        "success": 39,
+        "calls": 33,
+        "success": 33,
         "failure": 0
       }
     },
     "deepseek": {
       "official": {
-        "calls": 39,
-        "success": 39,
+        "calls": 33,
+        "success": 33,
         "failure": 0
       }
     },
