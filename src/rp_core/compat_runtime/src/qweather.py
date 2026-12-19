@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import os
 import re
 import threading
@@ -97,19 +98,6 @@ _AQI_CATEGORY_EN = {
     "very unhealthy": "重度污染",
     "hazardous": "严重污染",
 }
-_POLLUTANT_LABELS = {
-    "pm2p5": "PM2.5",
-    "pm10": "PM10",
-    "o3": "O3",
-    "no2": "NO2",
-    "so2": "SO2",
-    "co": "CO",
-    "no": "NO",
-    "nmhc": "NMHC",
-}
-_POLLUTANT_ORDER = ("pm2p5", "pm10", "o3", "no2", "so2", "co", "no", "nmhc")
-_UNIT_ALIASES = {"μg/m3": "μg/m³", "ug/m3": "μg/m³", "µg/m3": "μg/m³", "mg/m3": "mg/m³"}
-
 _ALERT_COLORS = {
     "white": "白色",
     "gray": "灰色",
@@ -122,14 +110,7 @@ _ALERT_COLORS = {
     "purple": "紫色",
     "black": "黑色",
 }
-_ALERT_SEVERITY = {
-    "minor": "一般",
-    "moderate": "较重",
-    "severe": "严重",
-    "extreme": "特别严重",
-    "unknown": "未知",
-}
-_ALERT_MESSAGE_TYPES = {"alert": "首次发布", "update": "更新", "cancel": "取消"}
+_ALERT_MESSAGE_TYPES = {"update": "更新", "cancel": "取消"}
 
 
 class QWeatherError(RuntimeError):
@@ -444,15 +425,28 @@ def _fmt_md_hm(value: Any, tz: timezone) -> str:
     return moment.strftime("%m-%d %H:%M") if moment else ""
 
 
-def _fmt_hour(value: Any, tz: timezone, base_date: date | None = None) -> str:
+def _clock_label(value: Any, tz: timezone, base_date: date | None = None) -> str:
+    """口语化的时刻标签：当天「14时」，次日「明天凌晨5时 / 明早8时 / 明天上午10时 / 明天晚上20时」。"""
     moment = _to_local(value, tz)
     if moment is None:
         return ""
-    if base_date is not None and moment.date() != base_date:
-        delta = (moment.date() - base_date).days
-        prefix = "次日" if delta == 1 else moment.strftime("%m-%d ")
-        return f"{prefix}{moment.hour}时"
-    return f"{moment.hour}时"
+    if base_date is None or moment.date() == base_date:
+        return f"{moment.hour}时"
+    delta = (moment.date() - base_date).days
+    if delta == 1:
+        hour = moment.hour
+        if hour < 6:
+            return f"明天凌晨{hour}时"
+        if hour < 9:
+            return f"明早{hour}时"
+        if hour < 12:
+            return f"明天上午{hour}时"
+        if hour < 18:
+            return f"明天{hour}时"
+        if hour < 23:
+            return f"明天晚上{hour}时"
+        return "明天深夜23时"
+    return f"{moment.strftime('%m-%d')} {moment.hour}时"
 
 
 def _nested(value: Any, *keys: str, default: Any = None) -> Any:
@@ -480,10 +474,16 @@ def _fmt_num(value: Any, digits: int = 1) -> str:
     number = _number(value)
     if number is None:
         return ""
-    text = f"{round(number, digits):.{digits}f}"
+    factor = 10 ** digits
+    scaled = number * factor
+    # 四舍五入（半数远离零），避免 Python 内置 round 的银行家舍入把 2.5 写成 2
+    rounded = math.floor(scaled + 0.5) if scaled >= 0 else -math.floor(-scaled + 0.5)
+    text = f"{rounded / factor:.{digits}f}"
     if "." in text:
         text = text.rstrip("0").rstrip(".")
-    return text or "0"
+    if text in ("", "-0", "+0"):
+        return "0"
+    return text
 
 
 def _clean_text(value: Any, limit: int) -> str:
@@ -506,9 +506,9 @@ def _wind_text(wind: Any) -> str:
     direction = _wind_direction(wind) or "风向不定"
     scale = _number(wind.get("scale"))
     speed = _number(_nested(wind, "speed", "value"))
-    if scale is not None and speed is not None:
-        return f"{direction} {_fmt_num(scale, 0)} 级（{_fmt_num(speed, 1)} m/s）"
     if scale is not None:
+        if scale <= 0:
+            return "微风"
         return f"{direction} {_fmt_num(scale, 0)} 级"
     if speed is not None:
         return f"{direction} {_fmt_num(speed, 1)} m/s"
@@ -530,65 +530,53 @@ def _uv_label(value: Any) -> str:
     return "极强"
 
 
-def _percent_text(value: Any) -> str:
-    number = _number(value)
-    if number is None:
-        return ""
-    percent = number * 100 if 0 <= number <= 1 else number
-    return f"{_fmt_num(percent, 0)}%"
-
-
-def _visibility_text(value: Any) -> str:
-    if not isinstance(value, dict):
-        return ""
-    number = _number(value.get("value"))
-    if number is None:
-        return ""
-    unit = str(value.get("unit") or "m").strip()
-    if unit == "m" and number >= 1000:
-        return f"{_fmt_num(number / 1000, 1)} km"
-    return f"{_fmt_num(number, 0)} {unit}"
-
-
 def _format_current(current: dict[str, Any] | None, errors: Mapping[str, str], tz: timezone) -> str:
     if not isinstance(current, dict) or not current:
         detail = errors.get("current")
         return "【当前天气】暂不可用" + (f"（{detail}）" if detail else "") + "。"
     condition = str(_nested(current, "condition", "text", default="未知天气") or "未知天气")
     parts: list[str] = []
-    temp = _fmt_num(_nested(current, "temperature", "value"), 1)
-    feels = _fmt_num(_nested(current, "feelsLike", "value"), 1)
+    temp_num = _number(_nested(current, "temperature", "value"))
+    feels_num = _number(_nested(current, "feelsLike", "value"))
+    temp = _fmt_num(temp_num, 0)
+    feels = _fmt_num(feels_num, 0)
     if temp:
-        parts.append(f"气温 {temp}°C" + (f"（体感 {feels}°C）" if feels else ""))
+        if feels and temp_num is not None and feels_num is not None and abs(feels_num - temp_num) >= 1:
+            parts.append(f"气温 {temp}°C（体感 {feels}°C）")
+        elif feels and temp_num is None:
+            parts.append(f"体感 {feels}°C")
+        else:
+            parts.append(f"气温 {temp}°C")
     elif feels:
         parts.append(f"体感 {feels}°C")
-    humidity = _percent_text(current.get("humidity"))
-    if humidity:
-        parts.append(f"相对湿度 {humidity}")
+    humidity_num = _number(current.get("humidity"))
+    if humidity_num is not None:
+        humidity_pct = humidity_num * 100 if 0 <= humidity_num <= 1 else humidity_num
+        if humidity_pct >= 75 or humidity_pct <= 35:
+            parts.append(f"湿度 {_fmt_num(humidity_pct, 0)}%")
     wind = _wind_text(current.get("wind"))
     if wind:
         parts.append(wind)
-    gust = _fmt_num(_nested(current, "windGust", "value"), 1)
-    if gust:
-        parts.append(f"阵风 {gust} m/s")
+    gust = _number(_nested(current, "windGust", "value"))
+    if gust is not None and gust >= 8:
+        parts.append(f"阵风 {_fmt_num(gust, 0)} m/s")
     precip = current.get("precipitation") if isinstance(current.get("precipitation"), dict) else {}
     precip_type = str(precip.get("type") or "none").strip().lower()
     amount = _fmt_num(_nested(precip, "amount", "value"), 1)
     if precip_type in _ACTIVE_PRECIP or (_number(_nested(precip, "amount", "value")) or 0) > 0:
-        parts.append(f"降水 {amount or '0'} mm（{_PRECIP_TYPES.get(precip_type, '降水')}）")
+        label = _PRECIP_TYPES.get(precip_type, "降水")
+        parts.append(f"当前有{label}（{amount or '0'} mm）")
     else:
-        parts.append("当前无降水")
-    visibility = _visibility_text(current.get("visibility"))
-    if visibility:
-        parts.append(f"能见度 {visibility}")
-    pressure = _fmt_num(_nested(current, "pressure", "value"), 0)
-    if pressure:
-        parts.append(f"海平面气压 {pressure} hPa")
-    cloud = _percent_text(current.get("cloudCover"))
-    if cloud:
-        parts.append(f"云量 {cloud}")
+        parts.append("无降水")
+    visibility = current.get("visibility") if isinstance(current.get("visibility"), dict) else {}
+    visibility_num = _number(visibility.get("value"))
+    if visibility_num is not None:
+        visibility_unit = str(visibility.get("unit") or "m").strip()
+        visibility_m = visibility_num * 1000 if visibility_unit == "km" else visibility_num
+        if visibility_m < 5000:
+            parts.append(f"能见度 {_fmt_num(visibility_m / 1000, 1)} km")
     uv = _number(current.get("uvIndex"))
-    if uv is not None:
+    if uv is not None and uv >= 3:
         parts.append(f"紫外线指数 {_fmt_num(uv, 0)}（{_uv_label(uv)}）")
     observed = _fmt_hm(current.get("validTime"), tz)
     prefix = f"【当前天气】（{observed} 观测）" if observed else "【当前天气】"
@@ -628,33 +616,99 @@ def _is_currently_precipitating(current: dict[str, Any] | None) -> bool:
     return any(word in condition for word in ("雨", "雪", "雷", "冰雹", "冻雨"))
 
 
-def _precipitation_hints(
+_SKY_KEYWORDS = (
+    ("雷", "thunder"),
+    ("雨夹雪", "mixed"),
+    ("冻雨", "mixed"),
+    ("冰粒", "mixed"),
+    ("雨", "rain"),
+    ("雪", "snow"),
+    ("雾", "fog"),
+    ("霾", "haze"),
+    ("沙", "dust"),
+    ("尘", "dust"),
+)
+
+
+def _sky_family(condition: str) -> str:
+    """把逐小时天气现象归并成大类，用于压缩走势里的短暂反复。"""
+    text = condition or ""
+    for keyword, family in _SKY_KEYWORDS:
+        if keyword in text:
+            return family
+    if "晴间多云" in text or "多云" in text:
+        return "cloudy"
+    if "晴" in text or "少云" in text:
+        return "clear"
+    if "阴" in text:
+        return "overcast"
+    return text or "unknown"
+
+
+def _hour_segments(entries: list[dict[str, Any]]) -> list[tuple[int, int]]:
+    """按天气大类切分逐小时，并把不足 2 小时的短暂反复并入相邻段。"""
+    spans: list[list[Any]] = []
+    for index, entry in enumerate(entries):
+        family = _sky_family(_hour_condition(entry))
+        if spans and spans[-1][2] == family:
+            spans[-1][1] = index
+        else:
+            spans.append([index, index, family])
+    merged: list[list[Any]] = []
+    for start, end, family in spans:
+        if merged and end - start + 1 < 2:
+            merged[-1][1] = end
+            continue
+        if merged and merged[-1][2] == family:
+            merged[-1][1] = end
+            continue
+        merged.append([start, end, family])
+    return [(int(start), int(end)) for start, end, _family in merged]
+
+
+def _format_trajectory(
     entries: list[dict[str, Any]],
-    current: dict[str, Any] | None,
     tz: timezone,
-    base_date: date | None = None,
-) -> list[str]:
-    hints: list[str] = []
-    if _is_currently_precipitating(current):
-        for entry in entries:
-            if _hour_prob(entry) < 0.25 and not _hour_precip_active(entry):
-                clock = _fmt_hour(entry.get("forecastTime"), tz, base_date)
-                if clock:
-                    hints.append(f"预计降水停止或明显减弱约 {clock} 前后（小时级预报）。")
+    base_date: date | None,
+    low_index: int | None,
+    high_index: int | None,
+) -> str:
+    """把 24 条逐小时压成一条走势：各段起点 + 最低/最高点 + 末尾。"""
+    points: list[tuple[int, str]] = [(start, "") for start, _end in _hour_segments(entries)]
+    for index, tag in ((low_index, "最低"), (high_index, "最高")):
+        if index is not None:
+            points.append((index, tag))
+    points.append((len(entries) - 1, ""))
+    chosen: dict[int, str] = {}
+    for index, tag in points:
+        if tag:
+            chosen[index] = tag
+        elif index not in chosen:
+            chosen[index] = ""
+    ordered = sorted(chosen.items())
+    if len(ordered) > 7:
+        keep = {ordered[0][0], ordered[-1][0]}
+        for index, tag in ordered:
+            if tag:
+                keep.add(index)
+        for index, _tag in ordered:
+            if len(keep) >= 7:
                 break
-    else:
-        for entry in entries:
-            if _hour_prob(entry) >= 0.3 or _hour_precip_active(entry):
-                clock = _fmt_hour(entry.get("forecastTime"), tz, base_date)
-                if clock:
-                    condition = _hour_condition(entry) or "降水"
-                    probability = _hour_prob(entry)
-                    prob_text = (
-                        f"，概率约 {_fmt_num(probability * 100, 0)}%" if probability > 0 else ""
-                    )
-                    hints.append(f"预计降水开始约 {clock} 前后（{condition}{prob_text}）。")
-                break
-    return hints[:2]
+            keep.add(index)
+        ordered = [(index, chosen[index]) for index in sorted(keep)]
+    bits: list[str] = []
+    for index, tag in ordered:
+        entry = entries[index]
+        clock = _clock_label(entry.get("forecastTime"), tz, base_date) or "稍后"
+        condition = _hour_condition(entry)
+        temp = _fmt_num(_nested(entry, "temperature", "value"), 0)
+        piece = " ".join(bit for bit in (clock, condition, f"{temp}°C" if temp else "") if bit)
+        if tag:
+            piece += f"（{tag}）"
+        bits.append(piece)
+    if len(bits) < 2:
+        return ""
+    return "走势：" + " → ".join(bits) + "。"
 
 
 def _format_hourly(
@@ -670,7 +724,6 @@ def _format_hourly(
     entries = [item for item in hours[:24] if isinstance(item, dict)]
     if not entries:
         return "【未来24小时预报】暂无逐小时数据。"
-    lines: list[str] = []
     summary_parts: list[str] = []
     first_local = _to_local(entries[0].get("forecastTime"), tz)
     base_date = first_local.date() if first_local else None
@@ -680,14 +733,16 @@ def _format_hourly(
         temp = _number(_nested(entry, "temperature", "value"))
         if temp is not None:
             temp_points.append((index, temp))
+    low_index: int | None = None
+    high_index: int | None = None
     if temp_points:
         low_index, low = min(temp_points, key=lambda pair: (pair[1], pair[0]))
         high_index, high = max(temp_points, key=lambda pair: (pair[1], pair[0]))
-        low_time = _fmt_hour(entries[low_index].get("forecastTime"), tz, base_date) or "稍后"
-        high_time = _fmt_hour(entries[high_index].get("forecastTime"), tz, base_date) or "稍后"
+        low_clock = _clock_label(entries[low_index].get("forecastTime"), tz, base_date) or "稍后"
+        high_clock = _clock_label(entries[high_index].get("forecastTime"), tz, base_date) or "稍后"
         summary_parts.append(
-            f"气温 {_fmt_num(low, 1)}~{_fmt_num(high, 1)}°C，"
-            f"最高约 {high_time}（{_fmt_num(high, 1)}°C），最低约 {low_time}（{_fmt_num(low, 1)}°C）"
+            f"气温 {_fmt_num(low, 0)}~{_fmt_num(high, 0)}°C，"
+            f"最低在{low_clock}前后（{_fmt_num(low, 0)}°C），最高在{high_clock}前后（{_fmt_num(high, 0)}°C）"
         )
 
     precip_points = []
@@ -699,27 +754,27 @@ def _format_hourly(
         peak_index, peak_prob, peak_entry = max(
             precip_points, key=lambda item: (item[1], -item[0])
         )
-        peak_time = _fmt_hour(peak_entry.get("forecastTime"), tz, base_date)
+        peak_clock = _clock_label(peak_entry.get("forecastTime"), tz, base_date) or "稍后"
         peak_cond = _hour_condition(peak_entry) or "降水"
         if peak_prob > 0:
             summary_parts.append(
                 f"降水概率最高 {_fmt_num(peak_prob * 100, 0)}%"
-                f"（{peak_time or '稍后'} 前后，{peak_cond}）"
+                f"（{peak_clock}前后，{peak_cond}）"
             )
         else:
-            summary_parts.append(f"{peak_time or '稍后'} 前后可能有{peak_cond}")
+            summary_parts.append(f"{peak_clock}前后可能有{peak_cond}")
         first_index, _, first_entry = precip_points[0]
         last_index, _, last_entry = precip_points[-1]
-        first_time = _fmt_hour(first_entry.get("forecastTime"), tz, base_date) or "稍后"
-        last_time = _fmt_hour(last_entry.get("forecastTime"), tz, base_date) or "稍后"
+        first_clock = _clock_label(first_entry.get("forecastTime"), tz, base_date) or "稍后"
+        last_clock = _clock_label(last_entry.get("forecastTime"), tz, base_date) or "稍后"
         if first_index > 0 and not _is_currently_precipitating(current):
-            summary_parts.append(f"预计降水约 {first_time} 前后开始")
+            summary_parts.append(f"预计{first_clock}前后开始")
         if last_index < len(entries) - 1:
-            summary_parts.append(f"约 {last_time} 之后趋于结束或减弱")
+            summary_parts.append(f"{last_clock}之后逐渐结束")
         else:
-            summary_parts.append("降水可能持续到本轮预报末尾")
+            summary_parts.append("可能持续到本轮预报末尾")
     else:
-        summary_parts.append("未来24小时降水概率均低于 30%，无明显降水")
+        summary_parts.append("未来24小时无明显降水")
 
     wind_entries = []
     directions: Counter[str] = Counter()
@@ -738,44 +793,28 @@ def _format_hourly(
         strongest_entry, strongest_scale, strongest_speed = max(
             wind_entries, key=lambda item: (item[1], item[2])
         )
-        strong_time = _fmt_hour(strongest_entry.get("forecastTime"), tz, base_date)
+        strong_clock = _clock_label(strongest_entry.get("forecastTime"), tz, base_date)
         wind_bits = []
         if directions:
             dominant = directions.most_common(1)[0][0]
-            wind_bits.append(f"主导风向{_WIND_DIRECTIONS[dominant]}")
+            wind_bits.append(f"风向{_WIND_DIRECTIONS[dominant]}")
         if strongest_scale > 0:
-            strong_detail = _fmt_num(strongest_speed, 1) if strongest_speed else ""
-            suffix = "，".join(bit for bit in (f"{strong_detail} m/s" if strong_detail else "", strong_time) if bit)
             wind_bits.append(
-                f"最大风力 {_fmt_num(strongest_scale, 0)} 级"
-                + (f"（{suffix} 前后）" if suffix else "")
+                f"最大 {_fmt_num(strongest_scale, 0)} 级"
+                + (f"（{strong_clock}前后）" if strong_clock else "")
             )
         elif strongest_speed > 0:
             wind_bits.append(
                 f"最大风速 {_fmt_num(strongest_speed, 1)} m/s"
-                + (f"（{strong_time} 前后）" if strong_time else "")
+                + (f"（{strong_clock}前后）" if strong_clock else "")
             )
         if wind_bits:
             summary_parts.append("，".join(wind_bits))
 
-    lines.append("【未来24小时预报】" + "；".join(summary_parts) + "。")
-    hints = _precipitation_hints(entries, current, tz, base_date)
-    if hints:
-        lines.append("【降水推测】" + "".join(hints))
-
-    compact = []
-    for entry in entries:
-        clock = _fmt_hour(entry.get("forecastTime"), tz, base_date)
-        condition = _hour_condition(entry) or "未知"
-        temp = _fmt_num(_nested(entry, "temperature", "value"), 1)
-        bits = [
-            bit for bit in (clock, condition, f"{temp}°C" if temp else "") if bit
-        ]
-        probability = _hour_prob(entry)
-        if probability >= 0.05 or _hour_precip_active(entry):
-            bits.append(f"降水{_fmt_num(probability * 100, 0)}%")
-        compact.append(" ".join(bits))
-    lines.append("逐小时：" + "；".join(compact) + "。")
+    lines = ["【未来24小时预报】" + "；".join(summary_parts) + "。"]
+    trajectory = _format_trajectory(entries, tz, base_date, low_index, high_index)
+    if trajectory:
+        lines.append(trajectory)
     return "\n".join(lines)
 
 
@@ -814,8 +853,8 @@ def _format_daily(
             condition = f"{day_cond}转{night_cond}"
         else:
             condition = day_cond or night_cond or "未知天气"
-        low = _fmt_num(_nested(day, "temperatureMin", "value"), 1)
-        high = _fmt_num(_nested(day, "temperatureMax", "value"), 1)
+        low = _fmt_num(_nested(day, "temperatureMin", "value"), 0)
+        high = _fmt_num(_nested(day, "temperatureMax", "value"), 0)
         if low and high:
             temp_text = f"{low}~{high}°C"
         elif high:
@@ -831,12 +870,14 @@ def _format_daily(
         if temp_text:
             bits.append(temp_text)
         daytime = day.get("daytime") if isinstance(day.get("daytime"), dict) else {}
+        wind_scale = _number(_nested(daytime, "wind", "scale"))
         wind = _wind_text(daytime.get("wind"))
-        if wind:
+        if wind and wind_scale is not None and wind_scale >= 5:
             bits.append(f"白天{wind}")
-        bits.append(f"降水概率 {_fmt_num(pop * 100, 0)}%")
+        if pop >= 0.3:
+            bits.append(f"降水概率 {_fmt_num(pop * 100, 0)}%")
         uv = _number(day.get("uvIndexMax"))
-        if uv is not None:
+        if uv is not None and uv >= 6:
             bits.append(f"紫外线指数 {_fmt_num(uv, 0)}（{_uv_label(uv)}）")
         prefix = f"- {date_text}" + (f"（{label}）" if label else "")
         lines.append(prefix + "：" + "，".join(bits) + "。")
@@ -874,51 +915,52 @@ def _format_air(air: dict[str, Any] | None, errors: Mapping[str, str]) -> str:
     aqi_display = "" if aqi_display is None else str(aqi_display).strip()
     aqi_value = _number(chosen.get("aqi"))
     category = _aqi_category(chosen)
-    bits = [f"CN AQI {aqi_display or '未知'}（{category}）"]
+    line = f"【空气质量】{category}（AQI {aqi_display or '未知'}）"
     primary_name = str(
         _nested(chosen, "primaryPollutant", "name", default="")
         or _nested(chosen, "primaryPollutant", "code", default="")
         or ""
     ).strip()
     if primary_name and (aqi_value is None or aqi_value > 50):
-        bits.append(f"首要污染物 {primary_name}")
-    line = "【空气质量】" + "，".join(bits)
-    pollutants = air.get("pollutants") if isinstance(air.get("pollutants"), list) else []
-    by_code: dict[str, dict[str, Any]] = {}
-    for item in pollutants:
-        if isinstance(item, dict) and item.get("code"):
-            by_code[str(item["code"])] = item
-    pollutant_bits = []
-    ordered_codes = [code for code in _POLLUTANT_ORDER if code in by_code] + [
-        code for code in by_code if code not in _POLLUTANT_ORDER
-    ]
-    for code in ordered_codes:
-        item = by_code[code]
-        value = _fmt_num(_nested(item, "concentration", "value"), 2)
-        if not value:
-            continue
-        unit = str(_nested(item, "concentration", "unit", default="") or "").strip()
-        unit = _UNIT_ALIASES.get(unit, unit)
-        label = _POLLUTANT_LABELS.get(code, str(item.get("name") or code))
-        pollutant_bits.append(f"{label} {value}{(' ' + unit) if unit else ''}")
-    if pollutant_bits:
-        line += "；污染物浓度：" + "，".join(pollutant_bits)
+        line += f"，首要污染物 {primary_name}"
     line += "。"
-    effect = _clean_text(_nested(chosen, "health", "effect"), 100)
-    general = _clean_text(_nested(chosen, "health", "advice", "generalPopulation"), 100)
-    sensitive = _clean_text(_nested(chosen, "health", "advice", "sensitivePopulation"), 100)
-    health_bits = []
-    if effect:
-        health_bits.append(effect)
-    if general:
-        health_bits.append(f"一般人群：{general}")
-    if sensitive:
-        health_bits.append(f"敏感人群：{sensitive}")
-    if health_bits:
-        cleaned = [part.rstrip("。；; ") for part in health_bits if part.rstrip("。；; ")]
-        if cleaned:
-            line += "健康提示：" + "；".join(cleaned) + "。"
+    if aqi_value is not None and aqi_value > 100:
+        effect = _clean_text(_nested(chosen, "health", "effect"), 60).rstrip("。；; ")
+        general = _clean_text(_nested(chosen, "health", "advice", "generalPopulation"), 60).rstrip(
+            "。；; "
+        )
+        if effect:
+            line += effect + "。"
+        if general:
+            line += f"建议：{general}。"
     return line
+
+
+def _alert_summary(description: str, event_name: str, limit: int = 120) -> str:
+    """压缩预警正文：去掉与标题重复的「某台某时发布某预警」首句，并按句截断。"""
+    text = _clean_text(description, 400)
+    if not text:
+        return ""
+    sentences = [part for part in re.split(r"(?<=[。！？!?])", text) if part.strip()]
+    if (
+        len(sentences) > 1
+        and "发布" in sentences[0]
+        and ("预警" in sentences[0] or event_name in sentences[0])
+        and len(sentences[0]) <= 60
+    ):
+        sentences = sentences[1:]
+    text = "".join(sentences).strip()
+    if len(text) <= limit:
+        return text
+    # 尽量在完整句子处收尾，避免把一句话拦腰截断
+    kept = ""
+    for sentence in sentences:
+        if len(kept) + len(sentence) > limit:
+            break
+        kept += sentence
+    if len(kept) >= 40:
+        return kept
+    return text[:limit].rstrip("，、；;,. ") + "…"
 
 
 def _format_alerts(
@@ -931,49 +973,45 @@ def _format_alerts(
     zero_result = bool(_nested(alerts, "metadata", "zeroResult", default=False))
     if zero_result or not items:
         return "【天气预警】当前没有生效中的天气预警。"
-    lines = [f"【天气预警】当前有 {len(items)} 条生效中的天气预警："]
-    for number, alert in enumerate(items[:5], 1):
+    rendered: list[str] = []
+    for alert in items[:5]:
         if not isinstance(alert, dict):
             continue
         event_name = str(_nested(alert, "eventType", "name", default="") or "天气预警").strip()
         color_code = str(_nested(alert, "color", "code", default="") or "").strip().lower()
         color_name = _ALERT_COLORS.get(color_code, "")
-        severity = _ALERT_SEVERITY.get(
-            str(alert.get("severity") or "").strip().lower(), "未知"
-        )
         message_code = str(
             _nested(alert, "messageType", "code", default="") or ""
         ).strip().lower()
         message_label = _ALERT_MESSAGE_TYPES.get(message_code, "")
-        headline = _clean_text(alert.get("headline"), 160) or f"{event_name}{color_name}预警"
-        sender = _clean_text(alert.get("senderName"), 60)
+        sender = _clean_text(alert.get("senderName"), 40)
         effective = _fmt_md_hm(alert.get("effectiveTime"), tz)
         expire = _fmt_md_hm(alert.get("expireTime"), tz)
-        details = []
-        if sender:
-            details.append(f"发布单位：{sender}")
-        type_bits = [f"{event_name}{color_name}预警" if color_name else f"{event_name}预警"]
-        type_bits.append(f"严重程度：{severity}")
+        title = f"{event_name}{color_name}预警" if color_name else f"{event_name}预警"
+        meta_bits = []
         if message_label:
-            type_bits.append(message_label)
-        details.append("，".join(type_bits))
+            meta_bits.append(message_label)
+        if sender:
+            meta_bits.append(sender)
         if effective or expire:
-            details.append(f"生效时间 {effective or '未知'} 至 {expire or '未知'}")
-        line = f"{number}. {headline}（{'；'.join(details)}）。"
-        description = _clean_text(alert.get("description"), 300)
-        if description and description not in headline:
-            line += description
-            if not description.endswith(("。", "！", "？", "…")):
+            meta_bits.append(f"{effective or '未知'} 至 {expire or '未知'}")
+        line = "- " + title + (f"（{'，'.join(meta_bits)}）" if meta_bits else "")
+        summary = _alert_summary(str(alert.get("description") or ""), event_name)
+        if summary:
+            line += "：" + summary
+            if not summary.endswith(("。", "！", "？", "…")):
                 line += "。"
-        instruction = _clean_text(alert.get("instruction"), 200)
-        if instruction:
-            line += f"防御指南：{instruction}"
-            if not instruction.endswith(("。", "！", "？", "…")):
-                line += "。"
-        lines.append(line)
+        else:
+            line += "。"
+        rendered.append(line)
+    if not rendered:
+        return "【天气预警】当前没有生效中的天气预警。"
+    extra = ""
     if len(items) > 5:
-        lines.append(f"（另有 {len(items) - 5} 条生效预警未列出，请以官方发布为准。）")
-    return "\n".join(lines)
+        extra = f"\n（另有 {len(items) - 5} 条未列出，以官方发布为准。）"
+    if len(rendered) == 1:
+        return "【天气预警】" + rendered[0].removeprefix("- ") + extra
+    return f"【天气预警】当前有 {len(items)} 条生效中的天气预警：\n" + "\n".join(rendered) + extra
 
 
 def build_natural_report(

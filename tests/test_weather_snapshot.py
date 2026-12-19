@@ -425,6 +425,74 @@ print("missing-ok")
     assert "missing-ok" in _assert_ok(result)
 
 
+def test_openweather_report_is_compact_natural_language(tmp_path):
+    now = int(time.time())
+    kb = {
+        "user_location": {
+            "latitude": 34.8,
+            "longitude": 135.5,
+            "place_name": "大阪箕面市",
+            "recorded_at": now - 60,
+        }
+    }
+    kb_bytes = _write_sandbox(tmp_path, kb=kb)
+    script = f"""
+import weather_utils
+
+class FakeResponse:
+    def __init__(self, status_code, payload):
+        self.status_code = status_code
+        self._payload = payload
+    def json(self):
+        return self._payload
+
+now = {now}
+
+def fake_get(url, **kwargs):
+    if "onecall" in url:
+        return FakeResponse(200, {{
+            "current": {{"temp": 18.4, "feels_like": 17.2, "humidity": 62, "wind_speed": 3.2, "uvi": 0, "weather": [{{"description": "晴", "main": "Clear"}}]}},
+            "daily": [
+                {{"dt": now, "temp": {{"min": 12.2, "max": 20.6}}, "weather": [{{"description": "晴"}}], "pop": 0.05}},
+                {{"dt": now + 86400, "temp": {{"min": 10.1, "max": 19.4}}, "weather": [{{"description": "多云"}}], "pop": 0.35}},
+                {{"dt": now + 2 * 86400, "temp": {{"min": 8.6, "max": 16.2}}, "weather": [{{"description": "小雨"}}], "pop": 0.7}},
+            ],
+            "minutely": [{{"dt": now + 600, "precipitation": 0.5}}, {{"dt": now + 1200, "precipitation": 0.0}}],
+            "alerts": [{{"event": "大风蓝色预警", "description": "预计未来24小时本市大部分地区有4级左右偏北风，阵风7级左右。请注意防范。"}}],
+        }})
+    return FakeResponse(500, {{}})
+
+weather_utils.requests.get = fake_get
+weather_utils.OWM_API_KEY = "synthetic-owm"
+report = weather_utils._get_openweather_report(34.8, 135.5, "大阪箕面市")
+lines = report.splitlines()
+assert lines[0] == "观测点：大阪箕面市（经纬度 34.8000, 135.5000）", lines
+assert lines[1] == "【当前天气】晴，气温 18°C（体感 17°C），风速 3.2 m/s。", lines[1]
+assert lines[2] == "【今日天气】晴，12~21°C。", lines[2]
+assert lines[3].startswith("【降水推测】预计降水在 ") and "分钟级" not in lines[3], lines[3]
+assert lines[4] == "【未来两天】明天 多云 10~19°C；后天 小雨 9~16°C。", lines[4]
+assert lines[5] == "【天气预警】", lines[5]
+assert lines[6] == "- 大风蓝色预警：预计未来24小时本市大部分地区有4级左右偏北风，阵风7级左右。请注意防范。", lines[6]
+for noise in ("（实时）", "日汇总", "⚠️", "紫外线指数 0"):
+    assert noise not in report, noise
+
+def fake_legacy(url, **kwargs):
+    if "/weather?" in url:
+        return FakeResponse(200, {{"main": {{"temp": 18.4, "humidity": 62}}, "weather": [{{"description": "晴"}}]}})
+    return FakeResponse(200, {{"list": [{{"dt": now + index * 10800, "weather": [{{"description": "多云"}}], "main": {{"temp": 18 - index}}}} for index in range(8)]}})
+
+weather_utils.requests.get = fake_legacy
+legacy = weather_utils._get_legacy_weather(34.8, 135.5, "大阪箕面市")
+legacy_lines = legacy.splitlines()
+assert legacy_lines[1] == "【当前天气】晴，气温 18°C，湿度 62%。", legacy_lines[1]
+assert legacy_lines[2].startswith("【逐时预报】") and legacy_lines[2].count("；") == 5, legacy_lines[2]
+assert "（3 小时粒度）" not in legacy
+print("owm-compact-ok")
+"""
+    result = _run_sandbox(tmp_path, kb_bytes, script, {"OWM_API_KEY": "synthetic-owm"})
+    assert "owm-compact-ok" in _assert_ok(result)
+
+
 def test_weather_snapshot_persists_to_private_git_with_weather_title(tmp_path, monkeypatch):
     import subprocess as subprocess_module
 

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 import json
 import logging
+import math
 import os
 import re
 import sys
@@ -282,9 +283,40 @@ def _fmt_ts(ts: int) -> str:
     return datetime.fromtimestamp(ts, _local_tz()).strftime("%H:%M")
 
 
-def _precipitation_hints(minutely: list | None, hourly: list | None, current: dict) -> str:
+def _fmt_number(value, digits: int = 0) -> str:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return ""
+    if number != number:
+        return ""
+    factor = 10 ** digits
+    scaled = number * factor
+    rounded = math.floor(scaled + 0.5) if scaled >= 0 else -math.floor(-scaled + 0.5)
+    text = f"{rounded / factor:.{digits}f}"
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return "0" if text in ("", "-0", "+0") else text
+
+
+def _shorten_sentence(text: str, limit: int = 100) -> str:
+    """把一段说明压到 limit 字以内，尽量保留完整句子。"""
+    cleaned = " ".join(str(text or "").split())
+    if len(cleaned) <= limit:
+        return cleaned
+    kept = ""
+    for sentence in re.split(r"(?<=[。！？!?])", cleaned):
+        if len(kept) + len(sentence) > limit:
+            break
+        kept += sentence
+    if len(kept) >= 40:
+        return kept
+    return cleaned[:limit].rstrip("，、；;,. ") + "…"
+
+
+def _precipitation_hints(minutely: list | None, hourly: list | None, current: dict) -> list[str]:
     """基于 minutely 与 hourly 生成降水开始/停止推测（若不可得则省略）。"""
-    lines: list[str] = []
+    hints: list[str] = []
     thr = 0.08
     now = int(datetime.now(_local_tz()).timestamp())
 
@@ -298,25 +330,17 @@ def _precipitation_hints(minutely: list | None, hourly: list | None, current: di
         times = [int(m.get("dt") or 0) for m in minutely]
         if rates and times:
             if now_raining:
-                stop_idx = None
-                for i, r in enumerate(rates):
-                    if r <= thr:
-                        stop_idx = i
-                        break
+                stop_idx = next((i for i, r in enumerate(rates) if r <= thr), None)
                 if stop_idx is not None and times[stop_idx] >= now:
-                    lines.append(
-                        f"预计降水减弱或停止约 {_fmt_ts(times[stop_idx])} 前后（分钟级预报，约未来 1 小时内）。"
-                    )
+                    hints.append(f"预计降水在 {_fmt_ts(times[stop_idx])} 前后减弱或停止")
             else:
                 for i, r in enumerate(rates):
                     if r > thr and times[i] >= now:
-                        lines.append(
-                            f"预计降水开始约 {_fmt_ts(times[i])} 前后（分钟级预报，约未来 1 小时内）。"
-                        )
+                        hints.append(f"预计降水在 {_fmt_ts(times[i])} 前后开始")
                         break
 
     if hourly and isinstance(hourly, list) and len(hourly) >= 1:
-        if not lines:
+        if not hints:
             for h in hourly[:18]:
                 ts = int(h.get("dt") or 0)
                 if ts < now:
@@ -325,12 +349,10 @@ def _precipitation_hints(minutely: list | None, hourly: list | None, current: di
                 wmain = (h.get("weather") or [{}])[0].get("main") or ""
                 rain_h = float((h.get("rain") or {}).get("1h") or 0)
                 if pop >= 0.4 or wmain in ("Rain", "Drizzle", "Thunderstorm") or rain_h > 0.05:
-                    lines.append(
-                        f"小时级预报：约 {_fmt_ts(ts)} 起可能有降水（概率约 {pop:.0%}）。"
-                    )
+                    hints.append(f"预计 {_fmt_ts(ts)} 前后开始可能降水（概率约 {pop:.0%}）")
                     break
         need_stop = now_raining and not any(
-            "停止" in x or "减弱" in x for x in lines
+            "停止" in x or "减弱" in x for x in hints
         )
         if need_stop and hourly:
             started = False
@@ -345,12 +367,10 @@ def _precipitation_hints(minutely: list | None, hourly: list | None, current: di
                     started = True
                     continue
                 if started and pop < 0.25 and wmain not in ("Rain", "Drizzle", "Thunderstorm") and rain_h < 0.05:
-                    lines.append(f"预计降水停止或明显减弱约 {_fmt_ts(ts)} 前后（小时级预报）。")
+                    hints.append(f"预计降水在 {_fmt_ts(ts)} 前后停止或明显减弱")
                     break
 
-    if not lines:
-        return ""
-    return "\n" + "\n".join(lines[:4])
+    return hints[:2]
 
 
 def _onecall_url(lat: float, lon: float) -> str:
@@ -532,53 +552,78 @@ def _get_openweather_report(lat: float, lon: float, place_label: str):
         uvi = current.get("uvi", "N/A")
         w0 = (current.get("weather") or [{}])[0]
         cur_desc = w0.get("description", "未知")
-        cur_main = w0.get("main", "")
 
         report = f"观测点：{label}（经纬度 {use_lat:.4f}, {use_lon:.4f}）\n"
-        report += (
-            f"【当前天气】（实时）{cur_desc}"
-            f"，气温 {temp}°C（体感 {feels}°C），湿度 {humidity}%，"
-            f"风速 {wind} m/s，紫外线指数 {uvi}。"
-        )
-        if cur_main in ("Rain", "Drizzle", "Thunderstorm"):
-            report += "（当前天气现象含降水）"
+        cur_bits: list[str] = []
+        temp_text = _fmt_number(temp, 0)
+        feels_text = _fmt_number(feels, 0)
+        if temp_text:
+            try:
+                show_feels = bool(feels_text) and abs(float(feels) - float(temp)) >= 1
+            except (TypeError, ValueError):
+                show_feels = bool(feels_text)
+            cur_bits.append(f"气温 {temp_text}°C" + (f"（体感 {feels_text}°C）" if show_feels else ""))
+        elif feels_text:
+            cur_bits.append(f"体感 {feels_text}°C")
+        humidity_text = _fmt_number(humidity, 0)
+        if humidity_text:
+            humidity_value = float(humidity)
+            if humidity_value >= 75 or humidity_value <= 35:
+                cur_bits.append(f"湿度 {humidity_text}%")
+        wind_text = _fmt_number(wind, 1)
+        if wind_text:
+            cur_bits.append(f"风速 {wind_text} m/s")
+        uvi_text = _fmt_number(uvi, 0)
+        if uvi_text and float(uvi) >= 3:
+            cur_bits.append(f"紫外线指数 {uvi_text}")
+        report += f"【当前天气】{cur_desc}" + ("，" + "，".join(cur_bits) if cur_bits else "") + "。"
 
         day0 = daily[0] if daily else {}
         if day0:
             d0t = day0.get("temp", {})
-            dmin = d0t.get("min", "N/A")
-            dmax = d0t.get("max", "N/A")
+            dmin = _fmt_number(d0t.get("min"), 0) or "?"
+            dmax = _fmt_number(d0t.get("max"), 0) or "?"
             d_desc = (day0.get("weather") or [{}])[0].get("description", "")
             pop = float(day0.get("pop") or 0)
-            dt0 = datetime.fromtimestamp(day0.get("dt", 0), _local_tz()).strftime("%m-%d")
-            report += (
-                f"\n【今日天气】（日汇总）{dt0}：{d_desc}，"
-                f"气温 {dmin}~{dmax}°C，当日降水概率约 {pop:.0%}。"
-            )
+            today_bits = [bit for bit in (d_desc, f"{dmin}~{dmax}°C") if bit]
+            if pop >= 0.3:
+                today_bits.append(f"降水概率约 {pop:.0%}")
+            report += "\n【今日天气】" + "，".join(today_bits) + "。"
         else:
-            report += "\n【今日天气】（日汇总）暂无日级数据。"
+            report += "\n【今日天气】暂无日级数据。"
 
-        precip_extra = _precipitation_hints(minutely, hourly, current)
-        if precip_extra:
-            report += f"\n【降水推测】{precip_extra.strip()}"
+        precip_hints = _precipitation_hints(minutely, hourly, current)
+        if precip_hints:
+            report += "\n【降水推测】" + "；".join(precip_hints) + "。"
 
         if daily and len(daily) > 1:
-            report += "\n【近期日预报】"
+            try:
+                day0_date = datetime.fromtimestamp(day0.get("dt", 0), _local_tz()).date()
+            except (TypeError, ValueError, OSError):
+                day0_date = None
+            upcoming: list[str] = []
             for day in daily[1:3]:
-                dt = datetime.fromtimestamp(day["dt"], _local_tz())
-                date_str = dt.strftime("%m-%d")
+                try:
+                    dt = datetime.fromtimestamp(day["dt"], _local_tz())
+                except (KeyError, TypeError, ValueError, OSError):
+                    continue
+                delta = (dt.date() - day0_date).days if day0_date else 0
+                day_label = {1: "明天", 2: "后天"}.get(delta, dt.strftime("%m-%d"))
                 d_temp = day.get("temp", {})
-                d_min = d_temp.get("min", "N/A")
-                d_max = d_temp.get("max", "N/A")
+                d_min = _fmt_number(d_temp.get("min"), 0) or "?"
+                d_max = _fmt_number(d_temp.get("max"), 0) or "?"
                 d_desc = (day.get("weather") or [{}])[0].get("description", "")
-                report += f" [{date_str}] {d_desc} ({d_min}~{d_max}°C)；"
+                upcoming.append(f"{day_label} {d_desc} {d_min}~{d_max}°C".strip())
+            if upcoming:
+                report += "\n【未来两天】" + "；".join(upcoming) + "。"
 
         if alerts:
-            report += "\n⚠️ 预警信息："
-            for alert in alerts:
-                event = alert.get("event", "未知预警")
-                description = (alert.get("description") or "").replace("\n", " ")
-                report += f"【{event}】{description[:50]}...;"
+            alert_lines = []
+            for alert in alerts[:3]:
+                event = alert.get("event", "天气预警")
+                description = _shorten_sentence(alert.get("description") or "", 100)
+                alert_lines.append(f"- {event}：{description}" if description else f"- {event}")
+            report += "\n【天气预警】\n" + "\n".join(alert_lines)
 
         return report
 
@@ -605,10 +650,13 @@ def _get_legacy_weather(lat: float, lon: float, place_label: str):
         weather = cur.get("weather", [{}])[0]
         cur_desc = weather.get("description", "未知")
 
+        cur_bits = [f"气温 {_fmt_number(main.get('temp'), 0) or '?'}°C"]
+        humidity_text = _fmt_number(main.get("humidity"), 0)
+        if humidity_text:
+            cur_bits.append(f"湿度 {humidity_text}%")
         report = (
             f"观测点：{place_label}\n"
-            f"【当前天气】（实时）{cur_desc}，气温 {main.get('temp')}°C，"
-            f"湿度 {main.get('humidity')}%。"
+            f"【当前天气】{cur_desc}，" + "，".join(cur_bits) + "。"
         )
 
         url_fore = (
@@ -618,12 +666,18 @@ def _get_legacy_weather(lat: float, lon: float, place_label: str):
         resp_fore = requests.get(url_fore, timeout=8)
         if resp_fore.status_code == 200:
             fore = resp_fore.json()
-            report += "\n【今日/后续】（3 小时粒度）"
-            for i, item in enumerate(fore.get("list", [])[:8]):
-                dt = datetime.fromtimestamp(item["dt"], _local_tz())
+            compact: list[str] = []
+            for item in fore.get("list", [])[:6]:
+                try:
+                    dt = datetime.fromtimestamp(item["dt"], _local_tz())
+                except (KeyError, TypeError, ValueError, OSError):
+                    continue
                 d_desc = (item.get("weather") or [{}])[0].get("description", "")
-                d_temp = item.get("main", {}).get("temp", "N/A")
-                report += f" [{dt.strftime('%m-%d %H:%M')}] {d_desc} ({d_temp}°C)；"
+                d_temp = _fmt_number(item.get("main", {}).get("temp"), 0)
+                bits = [dt.strftime("%m-%d %H:%M"), d_desc, f"{d_temp}°C" if d_temp else ""]
+                compact.append(" ".join(bit for bit in bits if bit))
+            if compact:
+                report += "\n【逐时预报】" + "；".join(compact) + "。"
 
         return report
 

@@ -351,31 +351,39 @@ def test_natural_report_covers_current_hourly_daily_cn_aqi_and_alerts():
         "北京市朝阳区", 39.92, 116.41, _sample_bundle(), now=1_797_584_400
     )
     assert report.startswith("观测点：北京市朝阳区（经纬度 39.9200, 116.4100）")
-    assert "【当前天气】（17:00 观测）晴" in report
-    assert "气温 5.2°C（体感 2.1°C）" in report
-    assert "相对湿度 35%" in report
-    assert "西北风 3 级（4.2 m/s）" in report
-    assert "紫外线指数 2（弱）" in report
-    assert "【未来24小时预报】" in report
-    assert "降水概率最高 65%" in report
-    assert "预计降水约 15时 前后开始" in report
-    assert "次日0时" in report
-    assert "逐小时：12时 多云 5°C" in report
-    assert "【降水推测】预计降水开始约 15时 前后（小雨，概率约 65%）。" in report
-    assert "【未来7天预报】" in report
-    assert "- 12-18（今天）：晴转多云，-2.4~8.2°C" in report
-    assert "【空气质量】CN AQI 78（良），首要污染物 PM2.5" in report
-    assert "PM2.5 32 μg/m³" in report
-    assert "CO 0.6 mg/m³" in report
+    current_line = next(line for line in report.splitlines() if line.startswith("【当前天气】"))
     assert (
-        "健康提示：空气质量可接受；一般人群：极少数异常敏感人群应减少户外活动；"
-        "敏感人群：极少数异常敏感人群应减少户外活动。" in report
+        current_line
+        == "【当前天气】（17:00 观测）晴，气温 5°C（体感 2°C），湿度 35%，西北风 3 级，无降水。"
     )
+    # 弱紫外线、正常能见度、气压、云量、小阵风都不进简报
+    for noise in ("紫外线", "阵风", "能见度", "气压", "云量"):
+        assert noise not in current_line
+    assert "【未来24小时预报】气温 5~10°C" in report
+    assert "最低在12时前后（5°C），最高在明天上午11时前后（10°C）" in report
+    assert "降水概率最高 65%（15时前后，小雨）" in report
+    assert "预计15时前后开始" in report
+    assert "18时之后逐渐结束" in report
+    assert "风向西北风，最大 3 级（12时前后）" in report
+    assert (
+        "走势：12时 多云 5°C（最低） → 15时 小雨 6°C → 19时 多云 6°C → 明天上午11时 多云 10°C（最高）。"
+        in report
+    )
+    # 不再输出 24 条逐小时流水账，也不重复降水推测
+    assert "逐小时：" not in report
+    assert "【降水推测】" not in report
+    assert "【未来7天预报】" in report
+    assert "- 12-18（今天）：晴转多云，-2~8°C。" in report
+    assert "- 12-19（明天）：晴，-2~9°C。" in report
+    assert "【空气质量】良（AQI 78），首要污染物 PM2.5。" in report
+    assert "PM2.5 32" not in report
+    assert "健康提示" not in report
     assert "US" not in report
-    assert "【天气预警】当前有 1 条生效中的天气预警：" in report
-    assert "北京市气象台更新大风蓝色预警信号" in report
-    assert "大风蓝色预警，严重程度：较重，更新" in report
-    assert "防御指南：1. 关好门窗。" in report
+    assert (
+        "【天气预警】大风蓝色预警（更新，北京市气象台，12-18 16:30 至 12-19 16:30）："
+        "预计未来24小时本市大部分地区有4级左右偏北风，阵风7级左右。" in report
+    )
+    assert "防御指南" not in report
     assert "数据来源：和风天气 QWeather" in report
 
 
@@ -395,3 +403,77 @@ def test_natural_report_marks_zero_alerts_and_partial_unavailability():
     assert "【天气预警】当前没有生效中的天气预警。" in report
     assert "【空气质量】CN AQI 暂不可用（HTTP 400：Data Not Available）。" in report
     assert "【未来24小时预报】暂不可用（HTTP 500）。" in report
+
+
+def test_natural_report_keeps_notable_conditions_compact():
+    bundle = _sample_bundle()
+    bundle["current"].update(
+        {
+            "condition": {"text": "中雨"},
+            "temperature": {"value": -0.4, "unit": "°C"},
+            "feelsLike": {"value": -3.6, "unit": "°C"},
+            "humidity": 0.93,
+            "uvIndex": 7,
+            "visibility": {"value": 1800, "unit": "m"},
+            "precipitation": {"amount": {"value": 4.2, "unit": "mm"}, "type": "rain"},
+            "wind": {
+                "direction": {"compass": "n"},
+                "speed": {"value": 9.5, "unit": "m/s"},
+                "scale": 5,
+            },
+            "windGust": {"value": 15.2, "unit": "m/s"},
+        }
+    )
+    bundle["air"]["indexes"][1].update(
+        {
+            "aqi": 168,
+            "aqiDisplay": "168",
+            "level": "4",
+            "category": "中度污染",
+            "health": {
+                "effect": "进一步加剧易感人群症状。",
+                "advice": {"generalPopulation": "减少户外运动。"},
+            },
+        }
+    )
+    bundle["daily"]["days"][0]["daytime"]["wind"]["scale"] = 6
+    bundle["daily"]["days"][0]["uvIndexMax"] = 8
+    bundle["daily"]["days"][0]["daytime"]["precipitation"]["probability"] = 0.7
+    report = qweather.build_natural_report(
+        "北京市朝阳区", 39.92, 116.41, bundle, now=1_797_584_400
+    )
+    assert (
+        "【当前天气】（17:00 观测）中雨，气温 0°C（体感 -4°C），湿度 93%，北风 5 级，"
+        "阵风 15 m/s，当前有雨（4.2 mm），能见度 1.8 km，紫外线指数 7（强）。" in report
+    )
+    assert "【空气质量】中度污染（AQI 168），首要污染物 PM2.5。进一步加剧易感人群症状。建议：减少户外运动。" in report
+    assert "- 12-18（今天）：晴转多云，-2~8°C，白天西北风 6 级，降水概率 70%，紫外线指数 8（很强）。" in report
+
+
+def test_alert_summary_drops_repeated_lead_and_truncates():
+    bundle = _sample_bundle()
+    bundle["alerts"]["alerts"][0].update(
+        {
+            "eventType": {"name": "低温", "code": "1005"},
+            "color": {"code": "blue"},
+            "messageType": {"code": "alert"},
+            "headline": "安徽省气象台发布低温蓝色预警",
+            "senderName": "安徽省气象台",
+            "description": (
+                "安徽省气象台2026年12月19日18时00分发布低温蓝色预警。"
+                "受冷空气持续影响，预计20-22日全省大部分地区将出现持续低温天气，"
+                "日最低气温较常年同期将偏低5～7℃，部分地区有道路结冰。"
+            ),
+            "instruction": "1. 政府及相关部门按照职责做好防御低温准备工作。2. 公众外出加强防寒保暖。",
+        }
+    )
+    report = qweather.build_natural_report(
+        "安徽省合肥市", 31.82, 117.25, bundle, now=1_797_584_400
+    )
+    alert_line = next(line for line in report.splitlines() if line.startswith("【天气预警】"))
+    assert alert_line.startswith(
+        "【天气预警】低温蓝色预警（安徽省气象台，12-18 16:30 至 12-19 16:30）：受冷空气持续影响"
+    )
+    assert "安徽省气象台2026年" not in alert_line
+    assert "防御指南" not in alert_line
+    assert len(alert_line) < 200
