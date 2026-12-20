@@ -1,73 +1,73 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-20T09:00:46+00:00",
+  "generated_at_utc": "2026-12-20T12:00:53+00:00",
   "window": 500,
-  "sample_size": 487,
+  "sample_size": 490,
   "providers": {
     "gpt": {
-      "codeyu": {
-        "calls": 20,
-        "success": 20,
-        "failure": 0
-      },
       "dragon": {
-        "calls": 73,
-        "success": 52,
-        "failure": 21
+        "calls": 76,
+        "success": 60,
+        "failure": 16
+      },
+      "codeyu": {
+        "calls": 15,
+        "success": 15,
+        "failure": 0
       }
     },
     "gemini": {
       "codeyu": {
-        "calls": 94,
-        "success": 72,
-        "failure": 22
+        "calls": 93,
+        "success": 69,
+        "failure": 24
       },
       "dragon": {
-        "calls": 152,
-        "success": 57,
-        "failure": 95
+        "calls": 140,
+        "success": 46,
+        "failure": 94
       },
       "official": {
-        "calls": 23,
-        "success": 3,
-        "failure": 20
-      }
-    },
-    "qwen": {
-      "official": {
-        "calls": 31,
-        "success": 31,
-        "failure": 0
+        "calls": 25,
+        "success": 2,
+        "failure": 23
       }
     },
     "deepseek": {
       "official": {
-        "calls": 30,
-        "success": 30,
+        "calls": 36,
+        "success": 36,
         "failure": 0
       }
     },
     "claude": {
       "dragon": {
-        "calls": 33,
-        "success": 12,
-        "failure": 21
+        "calls": 31,
+        "success": 14,
+        "failure": 17
       },
       "codeyu_prime": {
-        "calls": 12,
-        "success": 12,
+        "calls": 10,
+        "success": 10,
         "failure": 0
       },
       "codeyu_base": {
-        "calls": 12,
-        "success": 2,
+        "calls": 10,
+        "success": 0,
         "failure": 10
+      }
+    },
+    "qwen": {
+      "official": {
+        "calls": 33,
+        "success": 33,
+        "failure": 0
       }
     },
     "magmarouter": {
       "official": {
-        "calls": 7,
-        "success": 7,
+        "calls": 21,
+        "success": 21,
         "failure": 0
       }
     }
