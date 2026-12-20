@@ -1,9 +1,26 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-20T00:00:55+00:00",
+  "generated_at_utc": "2026-12-20T03:00:54+00:00",
   "window": 500,
-  "sample_size": 476,
+  "sample_size": 477,
   "providers": {
+    "gemini": {
+      "codeyu": {
+        "calls": 75,
+        "success": 46,
+        "failure": 29
+      },
+      "dragon": {
+        "calls": 139,
+        "success": 63,
+        "failure": 76
+      },
+      "official": {
+        "calls": 30,
+        "success": 6,
+        "failure": 24
+      }
+    },
     "gpt": {
       "dragon": {
         "calls": 71,
@@ -14,23 +31,6 @@
         "calls": 20,
         "success": 20,
         "failure": 0
-      }
-    },
-    "gemini": {
-      "dragon": {
-        "calls": 137,
-        "success": 63,
-        "failure": 74
-      },
-      "codeyu": {
-        "calls": 73,
-        "success": 44,
-        "failure": 29
-      },
-      "official": {
-        "calls": 31,
-        "success": 6,
-        "failure": 25
       }
     },
     "qwen": {
@@ -49,13 +49,13 @@
     },
     "claude": {
       "dragon": {
-        "calls": 41,
+        "calls": 40,
         "success": 8,
-        "failure": 33
+        "failure": 32
       },
       "codeyu_prime": {
-        "calls": 24,
-        "success": 24,
+        "calls": 23,
+        "success": 23,
         "failure": 0
       },
       "codeyu_base": {
