@@ -1,73 +1,73 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-19T21:00:45+00:00",
+  "generated_at_utc": "2026-12-20T00:00:55+00:00",
   "window": 500,
-  "sample_size": 474,
+  "sample_size": 476,
   "providers": {
+    "gpt": {
+      "dragon": {
+        "calls": 71,
+        "success": 50,
+        "failure": 21
+      },
+      "codeyu": {
+        "calls": 20,
+        "success": 20,
+        "failure": 0
+      }
+    },
     "gemini": {
       "dragon": {
         "calls": 137,
-        "success": 70,
-        "failure": 67
-      },
-      "official": {
-        "calls": 30,
-        "success": 7,
-        "failure": 23
+        "success": 63,
+        "failure": 74
       },
       "codeyu": {
-        "calls": 66,
-        "success": 37,
+        "calls": 73,
+        "success": 44,
         "failure": 29
+      },
+      "official": {
+        "calls": 31,
+        "success": 6,
+        "failure": 25
+      }
+    },
+    "qwen": {
+      "official": {
+        "calls": 27,
+        "success": 27,
+        "failure": 0
+      }
+    },
+    "deepseek": {
+      "official": {
+        "calls": 29,
+        "success": 29,
+        "failure": 0
+      }
+    },
+    "claude": {
+      "dragon": {
+        "calls": 41,
+        "success": 8,
+        "failure": 33
+      },
+      "codeyu_prime": {
+        "calls": 24,
+        "success": 24,
+        "failure": 0
+      },
+      "codeyu_base": {
+        "calls": 12,
+        "success": 2,
+        "failure": 10
       }
     },
     "magmarouter": {
       "official": {
         "calls": 11,
         "success": 11,
-        "failure": 0
-      }
-    },
-    "claude": {
-      "dragon": {
-        "calls": 33,
-        "success": 3,
-        "failure": 30
-      },
-      "codeyu_prime": {
-        "calls": 26,
-        "success": 26,
-        "failure": 0
-      },
-      "codeyu_base": {
-        "calls": 13,
-        "success": 3,
-        "failure": 10
-      }
-    },
-    "gpt": {
-      "codeyu": {
-        "calls": 20,
-        "success": 20,
-        "failure": 0
-      },
-      "dragon": {
-        "calls": 75,
-        "success": 54,
-        "failure": 21
-      }
-    },
-    "qwen": {
-      "official": {
-        "calls": 30,
-        "success": 30,
-        "failure": 0
-      }
-    },
-    "deepseek": {
-      "official": {
-        "calls": 33,
-        "success": 33,
         "failure": 0
       }
     }
