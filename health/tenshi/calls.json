@@ -1,74 +1,81 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-20T15:00:42+00:00",
+  "generated_at_utc": "2026-12-20T18:00:47+00:00",
   "window": 500,
-  "sample_size": 490,
+  "sample_size": 496,
   "providers": {
     "gpt": {
       "dragon": {
-        "calls": 77,
-        "success": 61,
-        "failure": 16
+        "calls": 83,
+        "success": 68,
+        "failure": 15
       },
       "codeyu": {
-        "calls": 15,
-        "success": 15,
+        "calls": 14,
+        "success": 14,
         "failure": 0
       }
     },
-    "gemini": {
-      "dragon": {
-        "calls": 138,
-        "success": 46,
-        "failure": 92
-      },
-      "codeyu": {
-        "calls": 92,
-        "success": 68,
-        "failure": 24
-      },
+    "magmarouter": {
       "official": {
-        "calls": 25,
-        "success": 2,
-        "failure": 23
+        "calls": 26,
+        "success": 25,
+        "failure": 1
+      }
+    },
+    "openrouter": {
+      "official": {
+        "calls": 1,
+        "success": 1,
+        "failure": 0
       }
     },
     "qwen": {
       "official": {
-        "calls": 34,
-        "success": 34,
+        "calls": 36,
+        "success": 36,
         "failure": 0
       }
     },
     "deepseek": {
       "official": {
-        "calls": 37,
-        "success": 37,
+        "calls": 40,
+        "success": 40,
         "failure": 0
+      }
+    },
+    "gemini": {
+      "codeyu": {
+        "calls": 90,
+        "success": 66,
+        "failure": 24
+      },
+      "dragon": {
+        "calls": 139,
+        "success": 48,
+        "failure": 91
+      },
+      "official": {
+        "calls": 25,
+        "success": 0,
+        "failure": 25
       }
     },
     "claude": {
       "dragon": {
-        "calls": 31,
-        "success": 14,
-        "failure": 17
+        "calls": 30,
+        "success": 16,
+        "failure": 14
       },
       "codeyu_prime": {
-        "calls": 10,
-        "success": 10,
+        "calls": 6,
+        "success": 6,
         "failure": 0
       },
       "codeyu_base": {
-        "calls": 10,
+        "calls": 6,
         "success": 0,
-        "failure": 10
-      }
-    },
-    "magmarouter": {
-      "official": {
-        "calls": 21,
-        "success": 21,
-        "failure": 0
+        "failure": 6
       }
     }
   }
