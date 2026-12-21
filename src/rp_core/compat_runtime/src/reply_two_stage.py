@@ -39,6 +39,9 @@ from config.persona import (
     INNER_REPLY_PROTOCOL,
     MEDIUM_TELEGRAM,
     TYPING_BACKGROUND_LEAD,
+    TYPING_NSFW_NO_REPLY_CLAUSE,
+    TYPING_NSFW_PROTOCOL,
+    TYPING_NO_REPLY_CLAUSE,
     TYPING_PROTOCOL,
 )
 from config.prompts import INNER_CUE, PERCEPTION_SITUATION_HEADER
@@ -206,6 +209,7 @@ def build_typing_system(
     reaction_block: str = "",
     bond_block: str = "",
     background: str = "",
+    nsfw: bool = False,
 ) -> str:
     """打字那一步的 system：角色卡（+ 我和他）（+ 背景）+ 打字说明 + 媒介（+ 贴纸清单 + 表情清单）。没有工具。
 
@@ -221,6 +225,8 @@ def build_typing_system(
     不含工具说明。2026-10-29：打字只凭角色卡 + 心里那段，心里默认已知的叫法、关系、近况全丢了，
     打出来更冷，还跟心里自相矛盾。给了背景时 bond_block 通常留空（背景里已有完整的「我和他」）。
     为空时输出与没有这一层时逐字一致。
+    nsfw：NSFW 回合的打字阶段不许不回。为 True 时把协议里「打算是不回，就只写（不回）」
+    那一句换成禁止不回的写法，并在 system 末尾追加 TYPING_NSFW_PROTOCOL；默认 False 时输出逐字不变。
     """
     if sticker_block is None:
         try:
@@ -235,6 +241,9 @@ def build_typing_system(
     if reaction_block:
         med = f"{med}\n\n{reaction_block.strip()}"
     proto = TYPING_PROTOCOL.replace("{medium}", med)
+    if nsfw:
+        proto = proto.replace(TYPING_NO_REPLY_CLAUSE, TYPING_NSFW_NO_REPLY_CLAUSE)
+        proto = f"{proto}\n\n{TYPING_NSFW_PROTOCOL}"
     card = (persona_card or "").strip()
     bond = (bond_block or "").strip()
     if bond:

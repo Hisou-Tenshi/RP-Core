@@ -6118,6 +6118,8 @@ def run_typing_stage(
     nsfw=True 时只走 grok 槽（MagmaRouter → OpenRouter → Grok）：NSFW 回合的
     打字与「心里」同一条特别链路，不再回落到正常对话链；槽内模型顺序即降级顺序。
     （强制 Gemini 的 force_configured_model / gemini_only 场景除外。）
+    同时 NSFW 回合不许不回：候选输出「（不回）」不算结果，换下一个候选；
+    全部候选都只给「（不回）」时按打字失败返回 ("", False, "")，交给失败重试，不落 no_send。
 
     返回 (要发的字, 是否不回, model_id)；全部失败返回 ("", False, "")。
     """
@@ -6193,6 +6195,9 @@ def run_typing_stage(
             logger.info(f"[typing] 打算：{plan[:200]}")
 
         text, no_send = reply_two_stage.parse_typed_with_stickers(raw)
+        if nsfw and no_send:
+            logger.warning(f"[typing] {model_id} 在 NSFW 回合输出了（不回）；这一轮必须回，换下一个候选。")
+            continue
         unsafe_reason = reply_two_stage.unsafe_response_reason(text) if text and not no_send else None
         if unsafe_reason:
             if abort_on_reject:
@@ -8093,6 +8098,8 @@ def _main_impl(*, force_gemini_flash: bool = False):
             bond_block=_typing_bond,
             background=_typing_bg,
             reaction_block=reactions.typing_prompt_block(),
+            # NSFW 回合打字阶段不许不回（提示词禁写（不回）＋ 代码层拒收）。
+            nsfw=nsfw_detected,
         )
         typed_text, reply_no_send, typing_model = run_typing_stage(
             model_chain=model_chain,

@@ -189,6 +189,20 @@ class PureFunctionTest(unittest.TestCase):
         self.assertNotIn("{medium}", s)
         self.assertNotIn("note_patch", s)
 
+    def test_typing_system_nsfw_forbids_no_reply(self):
+        """NSFW 回合的打字 system：把「可以不回」换成必须回，并追加禁止不回协议。"""
+        plain = rts.build_typing_system("CARD", sticker_block="")
+        nsfw = rts.build_typing_system("CARD", sticker_block="", nsfw=True)
+        self.assertIn("打算是不回，就在第二行只写：（不回）", plain)
+        self.assertNotIn("这一轮：必须回", plain)
+        self.assertNotIn("不写旁白和说明。打算是不回，就在第二行只写：（不回）", nsfw)
+        self.assertIn("这一轮没有「不回」这个选项", nsfw)
+        self.assertIn("# 这一轮：必须回", nsfw)
+        self.assertIn("不许不回", nsfw)
+        self.assertIn("【打算】", nsfw)
+        self.assertNotIn("{medium}", nsfw)
+        self.assertNotIn("note_patch", nsfw)
+
     def test_inner_protocols(self):
         self.assertIn("现在不是回他", rts.inner_protocol(False))
         self.assertIn("他没发新消息", rts.inner_protocol(True))
@@ -362,6 +376,28 @@ class TypingStageTest(unittest.TestCase):
             out = self._run(model_chain=["claude-sonnet-5-5"], nsfw=True)
         self.assertEqual(seen, ["claude-sonnet-5-5"])
         self.assertEqual(out, ("行", False, "claude-sonnet-5-5"))
+
+    def test_nsfw_typing_rejects_no_send_and_tries_next(self):
+        """NSFW 回合打字阶段不许不回：候选输出（不回）不算结果，换下一个候选。"""
+        slot = self.tr.tenshi_config.grok_slot_models()
+        seen = []
+        outs = iter(["【打算】懒得理\n（不回）", "哼"])
+
+        def plain(provider, model_id, system, messages, max_sec=None):
+            seen.append(model_id)
+            return next(outs)
+
+        with mock.patch.object(self.tr, "_plain_text_call", side_effect=plain):
+            out = self._run(model_chain=slot[:2], nsfw=True)
+        self.assertEqual(seen, slot[:2])
+        self.assertEqual(out, ("哼", False, slot[1]))
+
+    def test_nsfw_typing_all_no_send_is_failure_not_silence(self):
+        """NSFW 回合所有候选都只给（不回）：按打字失败返回，不落 no_send。"""
+        slot = self.tr.tenshi_config.grok_slot_models()
+        with mock.patch.object(self.tr, "_plain_text_call", return_value="（不回）"):
+            out = self._run(model_chain=slot[:2], nsfw=True)
+        self.assertEqual(out, ("", False, ""))
 
     def test_gateway_placeholder_falls_through_to_next_model(self):
         """2026-11-12 事故：网关中文占位被当成正常打字结果直接外发。
