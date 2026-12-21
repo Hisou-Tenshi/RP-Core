@@ -123,8 +123,10 @@ test('a failed dispatch sends a critical alert mail when Cloudflare Email is con
   assert.equal(calls.length, 2);
   assert.match(String(calls[1].url), /accounts\/account-id\/email\/sending\/send/);
   const mail = JSON.parse(calls[1].options.body);
-  assert.match(mail.to, /大小姐 <owner@example\.com>/);
-  assert.match(mail.from, /天子·严重 <bot@example\.com>/);
+  assert.equal(mail.to.address, 'owner@example.com');
+  assert.equal(mail.to.name, '大小姐');
+  assert.equal(mail.from.address, 'bot@example.com');
+  assert.equal(mail.from.name, '天子·严重');
   assert.match(mail.subject, /天子·严重/);
 });
 

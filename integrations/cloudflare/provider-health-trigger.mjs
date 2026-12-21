@@ -135,7 +135,14 @@ export async function dispatchKeepalive(env) {
 }
 
 function namedAddress(value, name) {
-  return value.includes('<') ? value : name + ' <' + value + '>';
+  const text = String(value || '').trim();
+  if (text.includes('<') && text.includes('>')) {
+    const [rawName, rest] = text.split('<', 2);
+    const address = rest.split('>', 1)[0].trim();
+    const parsedName = rawName.trim().replace(/^"|"$/g, '');
+    return { address, name: parsedName || name };
+  }
+  return { address: text, name };
 }
 
 function senderName(env, level) {

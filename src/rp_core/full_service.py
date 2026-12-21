@@ -114,6 +114,17 @@ def overdue_tasks(root: Path, config: dict) -> list[str]:
     return sorted(due, key=lambda task: PRIORITY.get(task, 99))
 
 
+def _cf_mail_address(value: str, default_name: str) -> dict:
+    """Cloudflare Email Sending REST API 的地址对象：``{"address": ..., "name": ...}``。"""
+    text = (value or "").strip()
+    if "<" in text and ">" in text:
+        name, rest = text.split("<", 1)
+        address = rest.split(">", 1)[0].strip()
+        name = name.strip().strip('"')
+        return {"address": address, "name": name or default_name}
+    return {"address": text, "name": default_name}
+
+
 def _alert_email(level: str, subject: str, body: str):
     account = (os.environ.get("CF_ACCOUNT_ID") or "").strip()
     token = (os.environ.get("CF_EMAIL_TOKEN") or "").strip()
@@ -124,8 +135,8 @@ def _alert_email(level: str, subject: str, body: str):
     sender_name = (os.environ.get(f"CF_EMAIL_FROM_NAME_{level.upper()}") or "").strip() or (
         "天子·严重" if level == "critical" else "天子·警告"
     )
-    from_value = sender if "<" in sender else f"{sender_name} <{sender}>"
-    to_value = recipient if "<" in recipient else f"大小姐 <{recipient}>"
+    from_value = _cf_mail_address(sender, sender_name)
+    to_value = _cf_mail_address(recipient, "大小姐")
     payload = json.dumps(
         {"to": to_value, "from": from_value, "subject": subject, "text": body}, ensure_ascii=False
     ).encode("utf-8")

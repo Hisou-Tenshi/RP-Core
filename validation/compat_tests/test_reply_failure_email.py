@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """回复未能生成 / 抢救落盘时的邮件报错回归。"""
+
 from __future__ import annotations
 
 import asyncio
@@ -61,7 +62,7 @@ class ReplyFailureEmailTests(unittest.TestCase):
                 "2026-12-19 10:00:01 - TenshiReply - ERROR - first failure\n"
                 "2026-12-19 10:00:02 - TenshiReply - ERROR - second failure\n"
                 "Traceback (most recent call last):\n"
-                "  File \"synthetic.py\", line 1, in <module>\n"
+                '  File "synthetic.py", line 1, in <module>\n'
                 "RuntimeError: synthetic\n",
                 encoding="utf-8",
             )
@@ -77,8 +78,10 @@ class ReplyFailureEmailTests(unittest.TestCase):
             for key, value in os.environ.items()
             if not key.startswith("CF_EMAIL_") and key != "CF_ACCOUNT_ID"
         }
-        with mock.patch.dict(os.environ, env, clear=True), \
-             mock.patch.object(tenshi_utils.urllib.request, "urlopen") as urlopen:
+        with (
+            mock.patch.dict(os.environ, env, clear=True),
+            mock.patch.object(tenshi_utils.urllib.request, "urlopen") as urlopen,
+        ):
             sent = tenshi_utils.send_reply_failure_email(reason="timeout", msg_id="1")
         self.assertFalse(sent)
         urlopen.assert_not_called()
@@ -91,10 +94,12 @@ class ReplyFailureEmailTests(unittest.TestCase):
             "CF_EMAIL_TO": "owner@example.com",
             "CF_EMAIL_FROM_NAME_CRITICAL": "天子·严重",
         }
-        with mock.patch.dict(os.environ, env, clear=False), \
-             mock.patch.object(
-                 tenshi_utils.urllib.request, "urlopen", return_value=_FakeResponse()
-             ) as urlopen:
+        with (
+            mock.patch.dict(os.environ, env, clear=False),
+            mock.patch.object(
+                tenshi_utils.urllib.request, "urlopen", return_value=_FakeResponse()
+            ) as urlopen,
+        ):
             sent = tenshi_utils.send_reply_failure_email(
                 reason="incomplete",
                 msg_id="42",
@@ -112,8 +117,8 @@ class ReplyFailureEmailTests(unittest.TestCase):
         self.assertEqual(request.get_method(), "POST")
         self.assertEqual(request.get_header("Authorization"), "Bearer email-token")
         payload = json.loads(request.data.decode("utf-8"))
-        self.assertEqual(payload["to"], "大小姐 <owner@example.com>")
-        self.assertEqual(payload["from"], "天子·严重 <bot@example.com>")
+        self.assertEqual(payload["to"], {"address": "owner@example.com", "name": "大小姐"})
+        self.assertEqual(payload["from"], {"address": "bot@example.com", "name": "天子·严重"})
         self.assertIn("回复生成未完成", payload["subject"])
         self.assertIn("流式输出与最终结果不一致", payload["text"])
         self.assertIn("已抢救落盘：是（约 9 字）", payload["text"])
@@ -158,9 +163,7 @@ class ReplyFailureEmailTests(unittest.TestCase):
         with mock.patch.object(
             ttl, "send_reply_failure_email", side_effect=RuntimeError("cloudflare down")
         ):
-            asyncio.run(
-                ttl._notify_reply_failure(bot, 100, reason="missing_answer", msg_id="8")
-            )
+            asyncio.run(ttl._notify_reply_failure(bot, 100, reason="missing_answer", msg_id="8"))
         self.assertEqual(len(bot.sent), 1)
         self.assertIn("未能正常完成", bot.sent[0]["text"])
 
