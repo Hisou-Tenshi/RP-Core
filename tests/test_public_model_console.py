@@ -72,9 +72,7 @@ def test_daily_summary_tasks_accept_only_their_provider_pools():
         )
         validator.validate_config(config)
         bad = copy.deepcopy(current)
-        bad["task_models"][task] = next(
-            m["id"] for m in bad["models"] if m["provider"] == "claude"
-        )
+        bad["task_models"][task] = next(m["id"] for m in bad["models"] if m["provider"] == "claude")
         with pytest.raises(ValueError, match=task):
             validator.validate_config(bad)
     config = copy.deepcopy(current)
