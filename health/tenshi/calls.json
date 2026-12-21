@@ -1,26 +1,74 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-20T21:00:52+00:00",
+  "generated_at_utc": "2026-12-21T00:00:53+00:00",
   "window": 500,
-  "sample_size": 496,
+  "sample_size": 499,
   "providers": {
     "gpt": {
-      "dragon": {
-        "calls": 83,
-        "success": 68,
-        "failure": 15
-      },
       "codeyu": {
-        "calls": 14,
-        "success": 14,
+        "calls": 20,
+        "success": 20,
+        "failure": 0
+      },
+      "dragon": {
+        "calls": 86,
+        "success": 65,
+        "failure": 21
+      }
+    },
+    "gemini": {
+      "codeyu": {
+        "calls": 83,
+        "success": 61,
+        "failure": 22
+      },
+      "dragon": {
+        "calls": 129,
+        "success": 46,
+        "failure": 83
+      },
+      "official": {
+        "calls": 23,
+        "success": 0,
+        "failure": 23
+      }
+    },
+    "qwen": {
+      "official": {
+        "calls": 41,
+        "success": 41,
+        "failure": 0
+      }
+    },
+    "deepseek": {
+      "official": {
+        "calls": 42,
+        "success": 42,
         "failure": 0
       }
     },
     "magmarouter": {
       "official": {
-        "calls": 26,
-        "success": 25,
+        "calls": 34,
+        "success": 33,
         "failure": 1
+      }
+    },
+    "claude": {
+      "dragon": {
+        "calls": 34,
+        "success": 18,
+        "failure": 16
+      },
+      "codeyu_prime": {
+        "calls": 3,
+        "success": 3,
+        "failure": 0
+      },
+      "codeyu_base": {
+        "calls": 3,
+        "success": 0,
+        "failure": 3
       }
     },
     "openrouter": {
@@ -28,54 +76,6 @@
         "calls": 1,
         "success": 1,
         "failure": 0
-      }
-    },
-    "qwen": {
-      "official": {
-        "calls": 36,
-        "success": 36,
-        "failure": 0
-      }
-    },
-    "deepseek": {
-      "official": {
-        "calls": 40,
-        "success": 40,
-        "failure": 0
-      }
-    },
-    "gemini": {
-      "codeyu": {
-        "calls": 90,
-        "success": 66,
-        "failure": 24
-      },
-      "dragon": {
-        "calls": 139,
-        "success": 48,
-        "failure": 91
-      },
-      "official": {
-        "calls": 25,
-        "success": 0,
-        "failure": 25
-      }
-    },
-    "claude": {
-      "dragon": {
-        "calls": 30,
-        "success": 16,
-        "failure": 14
-      },
-      "codeyu_prime": {
-        "calls": 6,
-        "success": 6,
-        "failure": 0
-      },
-      "codeyu_base": {
-        "calls": 6,
-        "success": 0,
-        "failure": 6
       }
     }
   }
