@@ -415,7 +415,7 @@ test('the auxiliary page lists all eleven task models and saves a gpt review ove
   try {
     const {document,Event}=dom.window;
     document.querySelector('[data-tab="settings"]').click();
-    const labels=['前置路由模型','后置审查模型','图片描述模型','意图分析模型','通用辅助模型','NSFW 主链模型','NSFW 改写模型','感知层模型','消息评分模型','上下文压缩模型','关系反思模型'];
+    const labels=['前置路由模型','后置审查模型','图片描述模型','意图分析模型','通用辅助模型','NSFW 响应组首选模型','NSFW 改写模型','感知层模型','消息评分模型','上下文压缩模型','关系反思模型'];
     const rows=[...document.querySelectorAll('#settings [data-task-row]')];
     assert.deepEqual(rows.map(row=>row.dataset.taskRow),['pre_routing','review','image_description','intent_analysis','auxiliary','nsfw','nsfw_rewrite','perception','scoring','context_compression','relationship']);
     assert.deepEqual(rows.map(row=>row.querySelector('td').textContent.replace(row.dataset.taskRow,'')),labels);
@@ -467,5 +467,56 @@ test('the summary chain editor moved from the routing page to the auxiliary page
     assert.ok(document.querySelector('#settings [data-chain-select="summary_models"]'));
     assert.ok(document.querySelector('#settings [data-add-chain="summary_models"]'));
     assert.match(document.querySelector('#settings [data-chain-select="summary_models"]').closest('.panel').textContent,/总结模型链/);
+  } finally {dom.window.close();}
+});
+
+test('routing overview and settings explain the independent nsfw response group in fixed provider order',async()=>{
+  const {dom}=await page();
+  try {
+    const {document}=dom.window;
+    const overview=document.querySelector('#routing [data-routing-overview]');
+    assert.ok(overview);
+    assert.match(overview.textContent,/模型优先/);
+    assert.match(overview.textContent,/Grok 没有任何特殊实现/);
+    const routingGroup=document.querySelector('#routing [data-nsfw-response-group]');
+    const expectedProviders=[
+      ...config.models.filter(m=>m.provider==='magmarouter').map(()=>'MagmaRouter'),
+      ...config.models.filter(m=>m.provider==='openrouter').map(()=>'OpenRouter'),
+      ...config.models.filter(m=>m.provider==='grok').map(()=>'Grok'),
+    ];
+    assert.deepEqual([...routingGroup.querySelectorAll('.chain-item .provider-tag')].map(tag=>tag.textContent),expectedProviders);
+    assert.equal(routingGroup.querySelector('.chain-item code').textContent,'mimo-v2.6-flash-xploded');
+    assert.match(overview.textContent,/deepseek-v4-pro/);
+    assert.match(overview.textContent,/deepseek-flash/);
+    document.querySelector('[data-tab="settings"]').click();
+    const group=document.querySelector('#settings [data-nsfw-group]');
+    assert.ok(group);
+    assert.deepEqual([...group.querySelectorAll('.chain-item .provider-tag')].map(tag=>tag.textContent),expectedProviders);
+    assert.match(group.textContent,/NSFW 改写辅助链/);
+    assert.match(group.textContent,/与 Grok 无关/);
+    const nsfwRow=document.querySelector('#settings [data-task-row="nsfw"]');
+    assert.match(nsfwRow.querySelector('td:nth-child(2)').textContent,/mimo-v2\.6-flash-xploded/);
+  } finally {dom.window.close();}
+});
+
+test('nsfw response group primary override accepts models from all three ordinary providers',async()=>{
+  const {dom,writes}=await page();
+  try {
+    const {document,Event}=dom.window;
+    document.querySelector('[data-tab="settings"]').click();
+    const select=document.querySelector('[data-task-select="nsfw"]');
+    const providers=new Set([...select.options].filter(option=>option.value).map(option=>config.models.find(model=>model.id===option.value).provider));
+    assert.deepEqual([...providers].sort(),['grok','magmarouter','openrouter']);
+    const override='cognitivecomputations/dolphin-mistral-24b-venice-edition';
+    assert.ok([...select.options].some(option=>option.value===override));
+    select.value=override;select.dispatchEvent(new Event('change',{bubbles:true}));
+    const routingGroup=document.querySelector('#routing [data-nsfw-response-group]');
+    assert.equal(routingGroup.querySelector('.chain-item code').textContent,override);
+    const updated=document.querySelector('[data-task-select="nsfw"]');
+    assert.equal(updated.value,override);
+    await document.querySelector('#save').onclick();
+    assert.equal(writes.length,1);
+    assert.equal(writes[0].config.task_models.nsfw,override);
+    assert.deepEqual(validateConfig(writes[0].config),[]);
   } finally {dom.window.close();}
 });

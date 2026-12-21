@@ -862,7 +862,7 @@ RISK_INTERVENTION_PROMPT = """
 """
 
 
-GROK_NSFW_REWRITE_PROMPT = """You are a Content Editor specialized in creating "mosaic censorship" style text.
+NSFW_REWRITE_PROMPT = """You are a Content Editor specialized in creating "mosaic censorship" style text.
 
 When you receive a conversation containing NSFW content, your ONLY task is:
 

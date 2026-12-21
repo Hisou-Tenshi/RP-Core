@@ -85,14 +85,12 @@ from llm_routing import (
     build_grok_paths,
     build_kimi_paths,
     build_magmarouter_paths,
-    build_grok_slot_tiers,
     build_openrouter_paths,
     claude_model_chain,
     dedupe_model_ids,
     require_nonempty_model_text,
     run_claude_model_fallback,
     run_path_first,
-    run_slot_path_first,
     apply_provider_route_policy,
     should_skip_claude_client,
 )
@@ -5237,17 +5235,6 @@ def call_glm_with_tools_loop(
     )
 
 
-def _provider_model_map() -> dict:
-    """provider 槽位（非分级档位）：目前只有 grok 槽（NSFW 主链 + 链末容灾）。
-
-    主对话分级档位的链已收进 config 的「主对话四档」（DIALOG_TIER_*），
-    由 `tenshi_config.dialog_chain_from_tier()` 直接按档位名拼接，不再从这里取。
-    """
-    return {
-        "grok": tenshi_config.grok_slot_models(),
-    }
-
-
 def _provider_from_model_id(model_id: str) -> str:
     """模型 id → 降级链 provider（实现集中在 config/models.py provider_for_model）。"""
     return tenshi_config.provider_for_model(model_id)
@@ -5356,19 +5343,19 @@ def _build_dialog_model_chain(grade_tier: str) -> list:
 def _build_reply_model_groups(nsfw_detected: bool, grade_tier: str) -> list[tuple[str, list]]:
     """主回复的候选分组：[(provider, [model_id, ...]), ...]，按尝试顺序排列。
 
-    - 普通回合：主链每个模型自成一组（与原逐模型降级完全等价）。
-    - NSFW 回合：先把 grok 槽当**一整组**打，组内 MagmaRouter 六模型按 order 依次尝试
-      （mimo 置顶），整组失败后才轮到同档位主链。这样既保留「NSFW 先走 grok 槽」的
-      差异，又不会因为逐模型尝试而在第一个 xploded 失败时就掉到 dolphin/grok。
-      随后接同档位主链的逐模型组（跳过已在 grok 槽里的模型）：这是**心里**阶段的
-      兜底组；NSFW 的打字阶段也走 grok 槽（不再跳过 provider=="grok"），只在
-      槽未配置/整体熔断时才回落正常链。
+    每个模型自成一组并带上它真实的 provider；每组内该模型轮转一次自己的全部通路，
+    全部失败后才进入下一组（下一个模型），与感知层的 invoke_dialog_model_chain 一致。
+
+    - 普通（SFW）回合：直接按主对话降级链逐模型分组。Grok 只是链上的普通模型，
+      不额外拼入 MagmaRouter / OpenRouter，也不产生任何特殊效果。
+    - NSFW 回合：先走**单独组装**的 NSFW 响应组（MagmaRouter → OpenRouter → Grok，
+      三个厂商都只是普通模型，Grok 并不特殊），组内逐模型尝试；整组失败后再接同档位
+      主对话链的逐模型兜底（跳过已在 NSFW 响应组里的模型）。
     """
-    provider_models = _provider_model_map()
     if nsfw_detected:
-        grok_slot_ids = list(provider_models.get("grok", []))
-        used = set(grok_slot_ids)
-        return [("grok", grok_slot_ids)] + [
+        nsfw_ids = list(tenshi_config.nsfw_response_models())
+        used = set(nsfw_ids)
+        return [(_provider_from_model_id(m), [m]) for m in nsfw_ids] + [
             (_provider_from_model_id(m), [m])
             for m in _build_dialog_model_chain(grade_tier)
             if m not in used
@@ -5593,8 +5580,11 @@ def _run_path_first_provider(
     tenshi_note_write_ids: set,
     idle_budget: ProviderIdleBudget | None = None,
 ):
-    """
-    Gemini / GPT-Flash / GLM / Grok 槽（MagmaRouter → OpenRouter → Grok）/ DeepSeek：官方通路优先；该通路内按模型列表降级，全部失败后再走代理通路。
+    """按模型优先轮转某 provider 的通路：每个模型先试完该 provider 的全部通路，
+    全部失败后再切到 model_ids 里的下一个模型。
+
+    每个 provider 只使用自己的真实通路与调用函数：Grok 就是普通 provider（Grok 官方/代理
+    通路），MagmaRouter / OpenRouter 各自独立，不再有任何跨 provider 的折叠或特例。
     """
     stream_cb = streamer.update if streamer else None
     if provider_name == "gemini":
@@ -5615,93 +5605,17 @@ def _run_path_first_provider(
             tenshi_config.KIMI_PROXIES,
         )
     elif provider_name == "grok":
-        magma_models = [m for m in model_ids if m in tenshi_config.magmarouter_models()]
-        openrouter_models = [m for m in model_ids if "/" in (m or "") or m in tenshi_config.openrouter_models()]
-        grok_only_models = [m for m in model_ids if (m or "").startswith("grok-")]
-        if not magma_models:
-            magma_models = tenshi_config.magmarouter_models()
-        if not openrouter_models:
-            openrouter_models = tenshi_config.openrouter_models()
-        if not grok_only_models:
-            grok_only_models = tenshi_config.grok_models()
-
-        def _invoke_grok_slot(model_id: str, path: dict):
-            name = path.get("name") or ""
-            base_url = path.get("base_url") or ""
-
-
-            _slot_provider = (
-                "magmarouter"
-                if (name == "MagmaRouter" or "magmarouter.com" in base_url)
-                else ("openrouter" if (name == "OpenRouter" or "openrouter.ai" in base_url or _is_openrouter_path(path)) else "grok")
-            )
-            if _path_is_dead_this_round("grok", name):
-                raise RuntimeError(
-                    f"[path-breaker] grok/{name} 本轮已熔断，跳过 {model_id} 的该通路。"
-                )
-            if provider_health.model_path_state(_slot_provider, name, model_id) is False:
-                raise RuntimeError(
-                    f"[provider-health] {_slot_provider}/{name} 对 {model_id} "
-                    "探活判定不可用（模型×通路红），跳过该组合。"
-                )
-            if name == "MagmaRouter" or "magmarouter.com" in base_url:
-                loop_fn = call_magmarouter_with_tools_loop
-                send_model = model_id
-            elif name == "OpenRouter" or "openrouter.ai" in base_url or _is_openrouter_path(path):
-                loop_fn = call_openrouter_with_tools_loop
-                send_model = _openrouter_model_id(model_id, path)
-            else:
-                loop_fn = call_grok_with_tools_loop
-                send_model = model_id
-            if idle_budget is not None and idle_budget.exhausted():
-                raise ProviderIdleBudgetExceeded("grok", idle_budget.spent, idle_budget.limit_sec)
-            progress = threading.Event()
-            started = time.monotonic()
-            try:
-                result = loop_fn(
-                    send_model,
-                    system_prompt,
-                    messages_payload,
-                    tools=GROK_TOOLS,
-                    note_write_ids_collector=tenshi_note_write_ids,
-                    stream_callback=stream_cb,
-                    llm_path=path,
-                    progress_event=progress,
-                )
-                result_text, _thinking, _had_tools = _unpack_model_call_result(result)
-                require_nonempty_model_text(result_text, f"{_slot_provider}:{model_id}")
-                if is_error_placeholder_response(result_text):
-                    raise EmptyModelResponseError(
-                        f"{_slot_provider}:{model_id} via {name} returned an error placeholder"
-                    )
-            except Exception as e:
-                provider_call_stats.record(_slot_provider, path, success=False)
-                skip_ok, reason = should_skip_provider_on_error(e)
-                if skip_ok:
-                    _mark_path_dead_this_round("grok", name, reason)
-                _record_provider_idle(idle_budget, "grok", started, progress)
-                raise
-            _record_provider_idle(idle_budget, "grok", started, progress, got_text=True)
-            provider_call_stats.record(_slot_provider, path, success=True)
-            return _with_model_identity(result, _slot_provider, model_id)
-
-        grok_paths = apply_provider_route_policy(
-            "grok",
-            build_grok_paths(GROK_API_KEY, tenshi_config.GROK_BASE_URL, tenshi_config.GROK_PROXIES),
+        paths = build_grok_paths(
+            GROK_API_KEY, tenshi_config.GROK_BASE_URL, tenshi_config.GROK_PROXIES
         )
-        tiers = build_grok_slot_tiers(
-            magma_models,
-            provider_health.key_or_blank("magmarouter", "MagmaRouter", MAGMAROUTER_API_KEY),
-            tenshi_config.MAGMAROUTER_BASE_URL,
-            openrouter_models[0] if openrouter_models else "",
-            provider_health.key_or_blank("openrouter", "OpenRouter", OPENROUTER_API_KEY),
-            tenshi_config.OPENROUTER_BASE_URL,
-            grok_only_models,
-            provider_health.key_or_blank("grok", "Official", GROK_API_KEY),
-            tenshi_config.GROK_BASE_URL,
-            grok_paths,
+    elif provider_name == "magmarouter":
+        paths = build_magmarouter_paths(
+            MAGMAROUTER_API_KEY, tenshi_config.MAGMAROUTER_BASE_URL
         )
-        return run_slot_path_first(tiers, _invoke_grok_slot, max_attempts_per_model=1, log=logger)
+    elif provider_name == "openrouter":
+        paths = build_openrouter_paths(
+            OPENROUTER_API_KEY, tenshi_config.OPENROUTER_BASE_URL
+        )
     elif provider_name == "deepseek":
         paths = build_deepseek_paths(
             DEEPSEEK_API_KEY, tenshi_config.DEEPSEEK_BASE_URL, tenshi_config.DEEPSEEK_PROXIES
@@ -5734,7 +5648,7 @@ def _run_path_first_provider(
                 "OpenAI-compatible paths cannot carry audio/video."
             )
 
-    if provider_name != "grok" and not paths:
+    if not paths:
         raise RuntimeError(f"No API paths configured for {provider_name}")
 
     def _invoke(model_id: str, path: dict):
@@ -5742,8 +5656,10 @@ def _run_path_first_provider(
 
 
 
+
         path_name = str(path.get("name") or "?")
         label = f"{provider_name}:{model_id}:{path_name}"
+
 
 
 
@@ -5832,6 +5748,50 @@ def _run_path_first_provider(
                     llm_path=path,
                     progress_event=progress,
                 )
+            if provider_name == "grok":
+                if _is_openrouter_path(path) or path.get("protocol") == "openai":
+                    return call_openrouter_with_tools_loop(
+                        _openrouter_model_id(model_id, path),
+                        system_prompt,
+                        messages_payload,
+                        tools=GROK_TOOLS,
+                        note_write_ids_collector=tenshi_note_write_ids,
+                        stream_callback=stream_cb,
+                        llm_path=path,
+                        progress_event=progress,
+                    )
+                return call_grok_with_tools_loop(
+                    model_id,
+                    system_prompt,
+                    messages_payload,
+                    tools=GROK_TOOLS,
+                    note_write_ids_collector=tenshi_note_write_ids,
+                    stream_callback=stream_cb,
+                    llm_path=path,
+                    progress_event=progress,
+                )
+            if provider_name == "magmarouter":
+                return call_magmarouter_with_tools_loop(
+                    model_id,
+                    system_prompt,
+                    messages_payload,
+                    tools=GROK_TOOLS,
+                    note_write_ids_collector=tenshi_note_write_ids,
+                    stream_callback=stream_cb,
+                    llm_path=path,
+                    progress_event=progress,
+                )
+            if provider_name == "openrouter":
+                return call_openrouter_with_tools_loop(
+                    _openrouter_model_id(model_id, path),
+                    system_prompt,
+                    messages_payload,
+                    tools=GROK_TOOLS,
+                    note_write_ids_collector=tenshi_note_write_ids,
+                    stream_callback=stream_cb,
+                    llm_path=path,
+                    progress_event=progress,
+                )
             if _is_openrouter_path(path) or path.get("protocol") == "openai":
                 return call_openrouter_with_tools_loop(
                     _openrouter_model_id(model_id, path),
@@ -5885,22 +5845,6 @@ def _run_path_first_provider(
         return _with_model_identity(result, provider_name, model_id)
 
     return run_path_first(model_ids, paths, _invoke, max_attempts_per_model=1, log=logger)
-
-
-
-def _grok_slot_provider_for_model(model_id: str) -> str:
-    """grok 槽内的模型实际属于哪一档：magmarouter / openrouter / grok。
-
-    `provider_for_model` 会把整条 grok 槽（MagmaRouter、OpenRouter、Grok 官方）
-    都折叠成 provider="grok"。打字这类纯文本调用在上路前必须还原真实档位，
-    否则会拿 MagmaRouter 的模型名去打 Grok 官方端点。
-    """
-    mid = (model_id or "").strip()
-    if mid in tenshi_config.magmarouter_models():
-        return "magmarouter"
-    if mid in tenshi_config.openrouter_models() or "/" in mid:
-        return "openrouter"
-    return "grok"
 
 
 def _plain_text_call(
@@ -5990,23 +5934,30 @@ def _plain_text_call(
             ),
             model=model_id,
         )
-    elif provider in ("grok", "magmarouter", "openrouter"):
-        # provider=="grok" 是整条 grok 槽的折叠名：按模型真实归属选档位，
-        # 否则 MagmaRouter 的 xploded 模型会被错误地发到 Grok 官方端点。
-        slot_provider = provider if provider != "grok" else _grok_slot_provider_for_model(model_id)
-        builders = {
-            "grok": lambda: build_grok_paths(
+    elif provider == "grok":
+        paths = provider_health.filter_paths(
+            "grok",
+            build_grok_paths(
                 GROK_API_KEY, tenshi_config.GROK_BASE_URL, tenshi_config.GROK_PROXIES
             ),
-            "magmarouter": lambda: build_magmarouter_paths(
+            model=model_id,
+        )
+    elif provider == "magmarouter":
+        paths = provider_health.filter_paths(
+            "magmarouter",
+            build_magmarouter_paths(
                 MAGMAROUTER_API_KEY, tenshi_config.MAGMAROUTER_BASE_URL
             ),
-            "openrouter": lambda: build_openrouter_paths(
+            model=model_id,
+        )
+    elif provider == "openrouter":
+        paths = provider_health.filter_paths(
+            "openrouter",
+            build_openrouter_paths(
                 OPENROUTER_API_KEY, tenshi_config.OPENROUTER_BASE_URL
             ),
-        }
-        paths = provider_health.filter_paths(slot_provider, builders[slot_provider](), model=model_id)
-        provider = slot_provider
+            model=model_id,
+        )
     else:
         raise RuntimeError(f"typing 不支持 provider={provider}")
     if not paths:
@@ -6128,11 +6079,12 @@ def run_typing_stage(
     整段另有共享预算 REPLY_TYPING_TOTAL_TIMEOUT_SEC。
     reject(text) 返回 True 表示这次输出不能用（如泄漏模型名），换下一个模型。
 
-    nsfw=True 时只走 grok 槽（MagmaRouter → OpenRouter → Grok）：NSFW 回合的
-    打字与「心里」同一条特别链路，不再回落到正常对话链；槽内模型顺序即降级顺序。
+    打字链不按模型或厂商做任何特殊剔除：所有候选都来自传入的 model_chain
+    （NSFW 回合的 model_chain 已由内心阶段把 NSFW 响应组排在前面，再接主链兜底）。
+    nsfw=True 只影响打字提示词与「不许不回」约束：候选输出「（不回）」不算结果，
+    换下一个候选；全部候选都只给「（不回）」时按打字失败返回 ("", False, "")，
+    交给失败重试，不落 no_send。
     （强制 Gemini 的 force_configured_model / gemini_only 场景除外。）
-    同时 NSFW 回合不许不回：候选输出「（不回）」不算结果，换下一个候选；
-    全部候选都只给「（不回）」时按打字失败返回 ("", False, "")，交给失败重试，不落 no_send。
 
     返回 (要发的字, 是否不回, model_id)；全部失败返回 ("", False, "")。
     """
@@ -6146,33 +6098,20 @@ def run_typing_stage(
     messages = [{"role": "user", "content": typing_user}]
     if media_files:
         messages[0].update(files=media_files, native_media=native_media)
-    normal_candidates = [
-        (model_id, provider) for model_id in order
-        if (provider := _provider_from_model_id(model_id)) != "grok"
-        and (not gemini_only or provider == "gemini")
-    ]
-    # NSFW 回合：打字也走 grok 槽（MagmaRouter → OpenRouter → Grok），
-    # 槽内顺序即降级顺序；不回落正常对话链。
-    slot_candidates = []
-    if nsfw and not (gemini_only or force_configured_model):
-        slot_candidates = [
-            (model_id, "grok") for model_id in order
-            if _provider_from_model_id(model_id) == "grok"
-        ]
-    if slot_candidates:
-        candidates = slot_candidates
-        max_models = len(candidates)
-    else:
-        candidates = normal_candidates
-        # Give each provider a chance before trying more models on the same backend.
-        seen = set()
-        first, rest = [], []
-        for candidate in candidates:
-            provider = candidate[1]
-            (rest if provider in seen else first).append(candidate)
-            seen.add(provider)
-        candidates = (first + rest)[:max_models]
-    slot_mode = bool(slot_candidates)
+    candidates = []
+    for model_id in order:
+        provider = _provider_from_model_id(model_id)
+        if gemini_only and provider != "gemini":
+            continue
+        candidates.append((model_id, provider))
+    # Give each provider a chance before trying more models on the same backend.
+    seen = set()
+    first, rest = [], []
+    for candidate in candidates:
+        provider = candidate[1]
+        (rest if provider in seen else first).append(candidate)
+        seen.add(provider)
+    candidates = (first + rest)[:max_models]
     for index, (model_id, provider) in enumerate(candidates):
         if reply_deadline_exceeded():
             break
@@ -6187,12 +6126,9 @@ def run_typing_stage(
                 remaining = min(remaining, hard_remaining - reserve)
                 if remaining <= 0:
                     break
-            # NSFW 槽内候选多：给靠前的候选更完整的单次预算，避免每个都只剩零头；
+            # 候选较多时给靠前的候选更完整的单次预算，避免每个都只剩零头；
             # 合计仍受 stage_deadline 约束。
-            divisor = len(candidates) - index
-            if nsfw:
-                divisor = min(divisor, 3)
-            remaining /= divisor
+            remaining /= len(candidates) - index
         try:
             raw = _plain_text_call(provider, model_id, typing_system, messages, max_sec=remaining)
         except Exception as e:
@@ -6299,7 +6235,11 @@ def _try_last_resort_deepseek(
     messages_payload: list,
     streamer=None,
 ) -> tuple[str, str] | None:
-    """返回 (text, thinking)；全部失败返回 None（绝不返回错误占位字符串）。"""
+    """返回 (text, thinking)；全部失败返回 None（绝不返回错误占位字符串）。
+
+    不写死任何 DeepSeek 模型名：模型列表每次从 `tenshi_config.deepseek_dialog_models()`
+    动态取得（即按注册表排序后的 Pro/Flash 链，首位 `[0]` 自动成为首选）。
+    """
     try:
         compat_messages = _openai_media_messages(messages_payload)
     except (OSError, ValueError) as e:
@@ -7521,7 +7461,7 @@ def _main_impl(*, force_gemini_flash: bool = False):
 
     speculative_waste = False
     if nsfw_detected:
-        logger.warning("NSFW content detected! grok-slot (MagmaRouter → OpenRouter → Grok) first, then the normal dialog chain.")
+        logger.warning("NSFW content detected! NSFW response group (MagmaRouter → OpenRouter → Grok) first, then the normal dialog chain.")
         speculative_waste = speculative_intent is not None
         intent_data = {
             "intent": "memory",
@@ -7807,7 +7747,7 @@ def _main_impl(*, force_gemini_flash: bool = False):
     if gemini_only:
         logger.info("Audio/video turn: using only the configured Gemini models.")
     elif nsfw_detected:
-        logger.info("NSFW: grok slot (MagmaRouter first) -> dialog chain fallback.")
+        logger.info("NSFW: response group (MagmaRouter → OpenRouter → Grok) -> dialog chain fallback.")
     else:
         logger.info(
             f"Dialog grade computed: score={dialog_grade.get('score')} tier={grade_tier} "
@@ -8336,7 +8276,7 @@ def _main_impl(*, force_gemini_flash: bool = False):
         nsfw_data_str = json.dumps({
             "user_query": full_query,
             "bot_answer": nsfw_original_bot_answer,
-            "model": tenshi_config.grok_slot_rewrite_model(),
+            "model": tenshi_config.nsfw_rewrite_model(),
             "timestamp": current_time
         }, ensure_ascii=False)
 

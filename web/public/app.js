@@ -20,6 +20,29 @@ const legacyRouteIds = {
 const canonicalRouteId = (provider,route) => legacyRouteIds[provider]?.[route]||route;
 const routeLabel = (provider,route) => (pathCatalog[provider]||[])
   .find(([id])=>id===canonicalRouteId(provider,route))?.[1]||route;
+// NSFW 响应组是独立于主对话链的额外组：固定抽取三个普通厂商的模型，Grok 在组内无特殊地位。
+const NSFW_RESPONSE_PROVIDERS = ['magmarouter','openrouter','grok'];
+const providerLabel = key => state.config?.providers.find(p=>p.key===key)?.label || key;
+function nsfwResponseGroup(config = state.config) {
+  const group = [];
+  for (const provider of NSFW_RESPONSE_PROVIDERS) {
+    for (const model of config.models.filter(m=>m.provider===provider).sort(compareModels)) {
+      if (!group.some(existing=>existing.id===model.id)) group.push(model);
+    }
+  }
+  return group;
+}
+function nsfwResponseOrder(config = state.config) {
+  const ids = nsfwResponseGroup(config).map(m=>m.id);
+  const primary = (config.task_models || {}).nsfw;
+  if (primary && ids.includes(primary)) return [primary, ...ids.filter(id=>id!==primary)];
+  return ids;
+}
+// 主对话链尾的 DeepSeek 段：运行时按 Pro → Flash 动态取 [0]，不写死模型名。
+function deepseekTailOrder(config = state.config) {
+  return ['pro','flash'].flatMap(tier =>
+    config.models.filter(m=>m.provider==='deepseek'&&m.tier===tier).sort(compareModels));
+}
 const legacyPathNames = {
   gemini:{'Gemini Proxy':'Codeyu'},
   gpt:{'GPT Proxy':'Codeyu'},
@@ -34,8 +57,8 @@ const orderedRouteIds = provider => {
 const descriptions = {
   health:'从真实运行环境检查连接、鉴权和模型可用性。',
   models:'统一登记模型能力与代际，所有角色共享同一份模型目录。',
-  routing:'调整对话分档、随机池与厂商容灾顺序。',
-  settings:'辅助模型与向量：任务模型、总结链、嵌入与公开连接参数。',
+  routing:'调整对话分档、厂商容灾顺序与各厂商代理/官方通路优先级。',
+  settings:'辅助模型与向量：任务模型、NSFW 响应组、总结链、嵌入与公开连接参数。',
 };
 const state = {tab:'health',config:null,original:null,sha:null,session:{},registry:[],health:null,filter:'all',search:'',busy:false};
 let poll;
@@ -217,29 +240,38 @@ function compareModels(a, b) {
 }
 
 // Auxiliary task model overrides. Provider eligibility mirrors runtime validation.
+// nsfw 是独立组装的响应组，允许从 MagmaRouter / OpenRouter / Grok 三个普通厂商中任选其一作为组内首选。
 const taskSpecs = [
-  ['pre_routing','前置路由模型','gpt'],['review','后置审查模型','gpt'],['image_description','图片描述模型','gemini'],
-  ['intent_analysis','意图分析模型','deepseek'],['auxiliary','通用辅助模型','deepseek'],['nsfw','NSFW 主链模型','magmarouter'],
-  ['nsfw_rewrite','NSFW 改写模型','magmarouter'],['perception','感知层模型','gemini'],['scoring','消息评分模型','deepseek'],
-  ['context_compression','上下文压缩模型','deepseek'],['relationship','关系反思模型','claude'],
+  ['pre_routing','前置路由模型',['gpt']],['review','后置审查模型',['gpt']],['image_description','图片描述模型',['gemini']],
+  ['intent_analysis','意图分析模型',['deepseek']],['auxiliary','通用辅助模型',['deepseek']],
+  ['nsfw','NSFW 响应组首选模型',NSFW_RESPONSE_PROVIDERS],
+  ['nsfw_rewrite','NSFW 改写模型',['magmarouter']],['perception','感知层模型',['gemini']],['scoring','消息评分模型',['deepseek']],
+  ['context_compression','上下文压缩模型',['deepseek']],['relationship','关系反思模型',['claude']],
 ];
 const taskProvider = Object.fromEntries(taskSpecs.map(([key,,provider])=>[key,provider]));
-const taskChoices = task => state.config.models.filter(m=>m.provider===taskProvider[task]).sort(compareModels);
-const taskOption = (m,selected) => `<option value="${escape(m.id)}"${m.id===selected?' selected':''}>${escape(m.id)} · ${escape(m.tier)} · ${escape(m.generation)}</option>`;
+const taskChoices = task => task==='nsfw'
+  ? nsfwResponseGroup()
+  : state.config.models.filter(m=>taskProvider[task].includes(m.provider)).sort(compareModels);
+const taskOption = (m,selected,showProvider=false) => `<option value="${escape(m.id)}"${m.id===selected?' selected':''}>${escape(m.id)} · ${escape(m.tier)} · ${escape(m.generation)}${showProvider?` · ${escape(providerLabel(m.provider))}`:''}</option>`;
 function derivedTaskModel(task) {
-  const config=state.config,provider=taskProvider[task],byId=id=>config.models.find(m=>m.id===id);
+  const config=state.config,providers=taskProvider[task],byId=id=>config.models.find(m=>m.id===id);
   const tierOrder={max:0,pro:1,flash:2,lite:3};
-  const pool=config.models.filter(m=>m.provider===provider).sort(compareModels);
+  const pool=config.models.filter(m=>providers.includes(m.provider)).sort(compareModels);
   const chain=pool.filter(m=>m.in_chain);
+  if(task==='nsfw')return nsfwResponseGroup(config)[0]?.id||'';
+  if(task==='nsfw_rewrite'){
+    const magma=config.models.filter(m=>m.provider==='magmarouter').sort(compareModels);
+    return magma[0]?.id||'';
+  }
   if(task==='pre_routing'||task==='review')return (chain[0]||pool[0])?.id||'';
   if(task==='image_description'){const vision=pool.filter(m=>m.vision);return (vision.find(m=>m.in_chain)||vision[0]||chain[0]||pool[0])?.id||'';}
   if(task==='perception'){
-    for(const tier of ['low','minimal']){const hit=(config.dialog_tiers[tier]||[]).map(byId).find(m=>m?.provider===provider);if(hit)return hit.id;}
-    const low=(config.low_tier_pool||[]).map(byId).find(m=>m?.provider===provider);if(low)return low.id;
+    for(const tier of ['low','minimal']){const hit=(config.dialog_tiers[tier]||[]).map(byId).find(m=>providers.includes(m?.provider));if(hit)return hit.id;}
+    const low=(config.low_tier_pool||[]).map(byId).find(m=>providers.includes(m?.provider));if(low)return low.id;
     return [...pool].sort((a,b)=>(tierOrder[a.tier]-tierOrder[b.tier])||compareModels(a,b))[0]?.id||'';
   }
   if(task==='relationship'){
-    const summary=(config.summary_models||[]).map(byId).find(m=>m?.provider===provider);if(summary)return summary.id;
+    const summary=(config.summary_models||[]).map(byId).find(m=>providers.includes(m?.provider));if(summary)return summary.id;
     const pro=pool.filter(m=>m.tier==='pro');return (pro[0]||chain[0]||pool[0])?.id||'';
   }
   return (chain[0]||pool[0])?.id||'';
@@ -302,12 +334,21 @@ function chainCard(name,title,description) {
   const candidates=state.config.models.filter(m=>!chain.includes(m.id)&&(name!=='summary_models'||m.provider==='claude'));
   return `<article class="panel route-card"><h2>${title}</h2><p class="route-description">${description}</p><div class="chain">${chain.length?chain.map((id,i)=>`<div class="chain-item"><span class="chain-index">${String(i+1).padStart(2,'0')}</span><code>${escape(id)}</code><button aria-label="上移 ${escape(id)}" data-chain="${name}" data-index="${i}" data-move="-1"${i===0||!editable()?' disabled':''}>↑</button><button aria-label="下移 ${escape(id)}" data-chain="${name}" data-index="${i}" data-move="1"${i===chain.length-1||!editable()?' disabled':''}>↓</button><button aria-label="移除 ${escape(id)}" data-chain="${name}" data-index="${i}" data-move="remove"${disabled}>×</button></div>`).join(''):`<div class="chain-empty">${name==='summary_models'?'自动使用完整 Claude 对话链，首选最高 Pro 模型。':'此档没有静态链首，由随机池和后续容灾接管。'}</div>`}</div><div class="chain-add"><label class="chain-add-label" for="chain-add-${name.replace(':','-')}">添加模型</label><select id="chain-add-${name.replace(':','-')}" aria-label="添加到 ${title}" data-chain-select="${name}"${disabled}><option value="" selected>请选择…</option>${candidates.map(m=>`<option value="${escape(m.id)}">${escape(m.id)}</option>`).join('')}</select><button class="button secondary" data-add-chain="${name}" disabled>添加</button></div></article>`;
 }
+function modelChip(id) {
+  const model=state.config.models.find(m=>m.id===id);
+  return `<span class="overview-model"><code>${escape(id)}</code><span class="provider-tag">${escape(providerLabel(model?.provider||''))}</span></span>`;
+}
+function renderRoutingOverview() {
+  const nsfwIds=nsfwResponseOrder();
+  const deepseek=deepseekTailOrder();
+  return `<div class="panel routing-overview" data-routing-overview><h2>调用顺序总览 · 模型优先</h2><p class="route-description">对链上的每一个模型：先按下方「厂商代理 / 官方通路」中该厂商当前启用的顺序轮转全部通路，全部失败后才切换到下一个模型。感知层、内心阶段主回复与打字链都遵循这一顺序；单个模型的所有通路失败后才会换下一个模型。</p><div class="overview-grid"><section class="overview-block" data-nsfw-response-group><h3>① NSFW 响应组（仅 NSFW 回合，独立组装）</h3><p class="route-description">与主对话链逻辑相互独立，固定依次抽取 MagmaRouter → OpenRouter → Grok 三个普通厂商的模型；三者在组内完全平等，Grok 没有任何特殊实现。组内逐模型轮转全部通路，整组失败后才回落同档位主对话链（跳过已在组内试过的模型）。<code>task_models.nsfw</code> 指定的首选模型若在组内会置顶。</p><div class="chain">${nsfwIds.length?nsfwIds.map((id,i)=>`<div class="chain-item"><span class="chain-index">${String(i+1).padStart(2,'0')}</span><code>${escape(id)}</code><span class="provider-tag">${escape(providerLabel(state.config.models.find(m=>m.id===id)?.provider||''))}</span></div>`).join(''):'<div class="chain-empty">当前未注册 MagmaRouter / OpenRouter / Grok 模型。</div>'}</div></section><section class="overview-block"><h3>② 主对话降级链（SFW 回合直接从此开始）</h3><p class="route-description">从当前档位起，依次取本档及后续档位的静态链模型 → 厂商容灾组（按厂商容灾顺序交错各厂模型，第一轮不含 Lite，已是档位链首的模型剔除）→ DeepSeek 链尾（最后手段，不写死模型名，动态取当前注册表排序首位）。NSFW 回合在 ① 整组失败后接入同一主链。</p><div class="overview-chain"><span class="overview-step">当前档位 → 后续档位静态链</span><span>→</span><span class="overview-step">厂商容灾组</span><span>→</span><span class="overview-step">DeepSeek 链尾：${deepseek.length?deepseek.map(m=>`<code>${escape(m.id)}</code>`).join(' → '):'（未注册）'} <small>按 Pro → Flash 动态取 [0]</small></span></div><p class="route-description">打字链使用同一模型顺序，不特别剔除模型；NSFW 只影响打字提示词与「（不回）」拒收后的重试。NSFW 改写辅助链为 MagmaRouter → OpenRouter，与 Grok 无关。</p></section></div></div>`;
+}
 function renderRouting() {
   if (!state.config) return;
   const disabled=editable()?'':' disabled';
-  $('routing').innerHTML='<div class="hint">对话从当前分档开始，依次尝试后续档位、厂商容灾组与 DeepSeek 链尾。五档各有静态链首，风险标记会把档位保底抬到 High。保存后，所有实例共享同一套规则。</div><div class="route-grid">'+
+  $('routing').innerHTML='<div class="hint">对话从当前分档开始，依次尝试本档及后续档位的静态链模型、厂商容灾组与 DeepSeek 链尾；NSFW 回合先走独立的 NSFW 响应组（MagmaRouter → OpenRouter → Grok 三个普通厂商模型），整组失败后再接同档位主对话链。轮转始终「模型优先」：每个模型先轮转完该厂商全部启用通路，再换下一个模型。风险标记会把档位保底抬到 High。保存后，所有实例共享同一套规则。</div>'+renderRoutingOverview()+'<div class="route-grid">'+
     [['tier:max','Max · 最高档','最重的剧情与多重约束'],['tier:high','High · 高档','潜台词、心理博弈与高危人设'],['tier:medium','Medium · 标准档','常规剧情与关系推进'],['tier:low','Low · 低档','日常轻互动'],['tier:minimal','Minimal · 最低档','微反馈与过场']].map(a=>chainCard(...a)).join('')+'</div>'+
-    `<div class="section-heading"><div><h2>厂商容灾顺序</h2><p>同一轮按以下顺序轮转；Lite 从第二轮开始。取消参与只影响容灾组。</p></div></div><div class="panel"><div class="provider-order">${state.config.providers.map((p,i)=>`<div class="chain-item" draggable="${editable()?'true':'false'}" data-drag-kind="provider" data-drag-index="${i}"><span class="chain-index">${i+1}</span><code>${escape(p.label)}</code><label title="参与容灾"><input type="checkbox" data-provider-enabled="${i}" aria-label="${escape(p.label)} 参与容灾"${p.in_fallback_chain?' checked':''}${disabled}></label><button data-provider-move="${i}" data-direction="-1" aria-label="上移 ${escape(p.label)}"${i===0||!editable()?' disabled':''}>↑</button><button data-provider-move="${i}" data-direction="1" aria-label="下移 ${escape(p.label)}"${i===state.config.providers.length-1||!editable()?' disabled':''}>↓</button></div>`).join('')}</div></div>`;
+    `<div class="section-heading"><div><h2>厂商容灾顺序</h2><p>仅决定容灾组内各厂模型的交错次序与是否参与容灾；不影响 NSFW 响应组的固定顺序（MagmaRouter → OpenRouter → Grok），也不影响各厂商内部通路顺序。第一轮不含 Lite，Lite 从第二轮开始。</p></div></div><div class="panel"><div class="provider-order">${state.config.providers.map((p,i)=>`<div class="chain-item" draggable="${editable()?'true':'false'}" data-drag-kind="provider" data-drag-index="${i}"><span class="chain-index">${i+1}</span><code>${escape(p.label)}</code><label title="参与容灾"><input type="checkbox" data-provider-enabled="${i}" aria-label="${escape(p.label)} 参与容灾"${p.in_fallback_chain?' checked':''}${disabled}></label><button data-provider-move="${i}" data-direction="-1" aria-label="上移 ${escape(p.label)}"${i===0||!editable()?' disabled':''}>↑</button><button data-provider-move="${i}" data-direction="1" aria-label="下移 ${escape(p.label)}"${i===state.config.providers.length-1||!editable()?' disabled':''}>↓</button></div>`).join('')}</div></div>`;
   const routeCards=state.config.providers.map(provider=>{
     const policy=state.config.path_policies[provider.key];
     const routeOrder=orderedRouteIds(provider.key);
@@ -318,7 +359,7 @@ function renderRouting() {
     }).join('');
     return `<article class="panel path-policy"><h3>${escape(provider.label)}</h3><div class="path-list">${routes}</div></article>`;
   }).join('');
-  $('routing').innerHTML+=`<div class="section-heading"><div><h2>厂商代理 / 官方通路</h2><p>勾选表示启用，取消勾选表示禁用；可单独调整尝试顺序。未配置密钥或探活判红的通路会自动跳过。</p></div></div><div class="path-policy-grid">${routeCards}</div>`;
+  $('routing').innerHTML+=`<div class="section-heading"><div><h2>厂商代理 / 官方通路</h2><p>每个模型内按此顺序轮转全部启用通路，全部失败后才换下一个模型。勾选表示启用，取消勾选表示禁用；可单独调整尝试顺序。未配置密钥或探活判红的通路会自动跳过。</p></div></div><div class="path-policy-grid">${routeCards}</div>`;
   bindChains($('routing'),renderRouting);
   $('routing').querySelectorAll('[data-provider-enabled]').forEach(b=>b.onchange=()=>{state.config.providers[Number(b.dataset.providerEnabled)].in_fallback_chain=b.checked;updateDirty();});
   $('routing').querySelectorAll('[data-provider-move]').forEach(b=>b.onclick=()=>{const a=state.config.providers,i=Number(b.dataset.providerMove),j=i+Number(b.dataset.direction);[a[i],a[j]]=[a[j],a[i]];renderRouting();updateDirty();});
@@ -351,10 +392,15 @@ function renderSettings() {
     return `<label class="field">${label}<select data-task-primary="${key}" aria-label="${label}"${disabled}><option value="">默认（自动派生）· ${escape(derived)}</option>${taskChoices(key).map(m=>taskOption(m,current)).join('')}</select><small>当前生效：${escape(current||derived)}${current?'（显式覆盖）':'（自动派生）'}</small></label>`;
   }).join('');
   const taskRows=taskSpecs.map(([key,label])=>{
-    const derived=derivedTaskModel(key),current=overrides[key];
-    return `<tr data-task-row="${key}"><td>${label}<small>${key}</small></td><td>${current?`<code>${escape(current)}</code>`:`默认（自动派生）<small>${escape(derived)}</small>`}</td><td><select data-task-select="${key}" aria-label="${label}"${disabled}><option value="">默认（自动派生）· ${escape(derived)}</option>${taskChoices(key).map(m=>taskOption(m,current)).join('')}</select></td></tr>`;
+    const derived=derivedTaskModel(key),current=overrides[key],multi=taskProvider[key].length>1;
+    return `<tr data-task-row="${key}"><td>${label}<small>${key}</small></td><td>${current?`<code>${escape(current)}</code>`:`默认（自动派生）<small>${escape(derived)}</small>`}</td><td><select data-task-select="${key}" aria-label="${label}"${disabled}><option value="">默认（自动派生）· ${escape(derived)}</option>${taskChoices(key).map(m=>taskOption(m,current,multi)).join('')}</select></td></tr>`;
   }).join('');
-  $('settings').innerHTML=`<div class="panel"><div class="panel-header"><div><h2>前置路由与后置审查</h2><p>两项任务只接受 GPT 模型；留空表示默认（自动派生），保存时移除对应键。</p></div></div><div class="field-grid">${primary}</div></div><div class="panel"><div class="panel-header"><div><h2>辅助模型版本</h2><p>覆盖各辅助任务的首选模型；未覆盖时按运行时规则自动派生。</p></div></div><div class="table-scroll"><table class="task-table"><thead><tr><th>任务</th><th>当前版本</th><th>覆盖模型</th></tr></thead><tbody>${taskRows}</tbody></table></div></div>${chainCard('summary_models','总结模型链','现有总结客户端使用 Claude 协议')}<div class="panel"><div class="panel-header"><div><h2>向量与嵌入</h2><p>读取现有记忆库与缓存；修改配置不会自动重建数据库。</p></div></div><div class="field-grid"><label class="field">嵌入模型<input id="embedding-model" value="${escape(e.model)}"${disabled}></label><label class="field">向量维度<input id="embedding-dimensions" type="number" min="64" max="8192" value="${e.dimensions}"${disabled}><small>已有索引依赖此维度，切换需另行迁移。</small></label><label class="field">单次最大输入字符<input id="embedding-max" type="number" min="128" value="${e.max_input_chars}"${disabled}></label></div><div class="hint">更换嵌入模型或维度会影响历史向量兼容性。请先规划现有缓存与索引的迁移，再保存这两项。</div></div><div class="panel"><h2>公共请求参数</h2><p>留空表示沿用运行环境或框架默认值。这里保存的是公开设置，请勿填入 API key、带令牌的 URL 或个人信息。</p><div class="env-grid">${Object.entries(properties).map(([name,spec])=>`<label class="field">${escape(name)}${spec.enum?`<select data-env="${name}"${disabled}><option value="">框架 / 环境默认</option>${options(spec.enum,state.config.environment[name])}</select>`:`<input data-env="${name}" type="${name.includes('URL')?'url':'text'}" value="${escape(state.config.environment[name] || '')}" placeholder="框架 / 环境默认"${disabled}>`}</label>`).join('')}</div></div>`;
+  const modelOf=id=>state.config.models.find(m=>m.id===id);
+  const nsfwModels=nsfwResponseOrder().map(modelOf).filter(Boolean);
+  const rewritePrimary=overrides.nsfw_rewrite||derivedTaskModel('nsfw_rewrite');
+  const openrouterPrimary=state.config.models.filter(m=>m.provider==='openrouter').sort(compareModels)[0]?.id||'';
+  const nsfwPanel=`<div class="panel" data-nsfw-group><div class="panel-header"><div><h2>NSFW 响应组（独立于主对话链）</h2><p>NSFW 回合先按此组逐模型尝试，每个模型轮转完自己的全部启用通路后才换下一个模型。MagmaRouter、OpenRouter、Grok 都是普通模型，Grok 没有任何特殊待遇；整组失败后回落同档位主对话链（跳过已在本组试过的模型）。<code>task_models.nsfw</code> 指定的首选模型若在组内会置顶。</p></div></div><div class="chain">${nsfwModels.length?nsfwModels.map((m,i)=>`<div class="chain-item"><span class="chain-index">${String(i+1).padStart(2,'0')}</span><code>${escape(m.id)}</code><span class="provider-tag">${escape(providerLabel(m.provider))}</span></div>`).join(''):'<div class="chain-empty">当前没有 MagmaRouter / OpenRouter / Grok 模型。</div>'}</div><p class="route-description">NSFW 改写辅助链：<code>${escape(rewritePrimary)}</code>（MagmaRouter）→ <code>${escape(openrouterPrimary)}</code>（OpenRouter），与 Grok 无关；仅用于 NSFW 内容改写。</p></div>`;
+  $('settings').innerHTML=`<div class="panel"><div class="panel-header"><div><h2>前置路由与后置审查</h2><p>两项任务只接受 GPT 模型；留空表示默认（自动派生），保存时移除对应键。</p></div></div><div class="field-grid">${primary}</div></div>${nsfwPanel}<div class="panel"><div class="panel-header"><div><h2>辅助模型版本</h2><p>覆盖各辅助任务的首选模型；未覆盖时按运行时规则自动派生。NSFW 响应组首选模型可从 MagmaRouter / OpenRouter / Grok 三厂商中任选，其余任务只接受对应厂商。</p></div></div><div class="table-scroll"><table class="task-table"><thead><tr><th>任务</th><th>当前版本</th><th>覆盖模型</th></tr></thead><tbody>${taskRows}</tbody></table></div></div>${chainCard('summary_models','总结模型链','现有总结客户端使用 Claude 协议')}<div class="panel"><div class="panel-header"><div><h2>向量与嵌入</h2><p>读取现有记忆库与缓存；修改配置不会自动重建数据库。</p></div></div><div class="field-grid"><label class="field">嵌入模型<input id="embedding-model" value="${escape(e.model)}"${disabled}></label><label class="field">向量维度<input id="embedding-dimensions" type="number" min="64" max="8192" value="${e.dimensions}"${disabled}><small>已有索引依赖此维度，切换需另行迁移。</small></label><label class="field">单次最大输入字符<input id="embedding-max" type="number" min="128" value="${e.max_input_chars}"${disabled}></label></div><div class="hint">更换嵌入模型或维度会影响历史向量兼容性。请先规划现有缓存与索引的迁移，再保存这两项。</div></div><div class="panel"><h2>公共请求参数</h2><p>留空表示沿用运行环境或框架默认值。这里保存的是公开设置，请勿填入 API key、带令牌的 URL 或个人信息。</p><div class="env-grid">${Object.entries(properties).map(([name,spec])=>`<label class="field">${escape(name)}${spec.enum?`<select data-env="${name}"${disabled}><option value="">框架 / 环境默认</option>${options(spec.enum,state.config.environment[name])}</select>`:`<input data-env="${name}" type="${name.includes('URL')?'url':'text'}" value="${escape(state.config.environment[name] || '')}" placeholder="框架 / 环境默认"${disabled}>`}</label>`).join('')}</div></div>`;
   $('embedding-model').oninput=$('embedding-model').onchange=x=>{e.model=x.target.value;updateDirty();};
   $('embedding-dimensions').oninput=$('embedding-dimensions').onchange=x=>{e.dimensions=Number(x.target.value);updateDirty();};
   $('embedding-max').oninput=$('embedding-max').onchange=x=>{e.max_input_chars=Number(x.target.value);updateDirty();};
@@ -363,7 +409,7 @@ function renderSettings() {
     const task=select.dataset.taskPrimary||select.dataset.taskSelect;
     const overrides=state.config.task_models||(state.config.task_models={});
     if(select.value)overrides[task]=select.value;else delete overrides[task];
-    renderSettings();updateDirty();
+    renderSettings();renderRouting();updateDirty();
   });
   bindChains($('settings'),renderSettings);
 }

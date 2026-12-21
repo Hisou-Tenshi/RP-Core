@@ -42,7 +42,6 @@ import time as _time
 from dataclasses import dataclass
 from typing import Iterable
 
-from config.providers import MAGMAROUTER_API_KEY, OPENROUTER_API_KEY
 from _rp_model_config import CONFIG as MODEL_CONFIG
 
 __all__ = [
@@ -139,9 +138,8 @@ __all__ = [
     "grok_models",
     "grok_primary",
     "grok_fallback",
-    "grok_slot_models",
-    "grok_slot_primary",
-    "grok_slot_rewrite_model",
+    "nsfw_response_models",
+    "nsfw_rewrite_model",
     "gpt_flash_models",
     "gpt_flash_primary",
     "gpt_models",
@@ -219,15 +217,13 @@ class ModelSpec:
 class ProviderSpec:
     """一家厂商(唯一登记处)。
 
-    in_fallback_chain:是否参与容灾组厂商轮转;False = 只做专用槽(OpenRouter 等)。
-    route:模型 id → 通路槽的别名;仅 MagmaRouter / OpenRouter 需要(= "grok")。
+    in_fallback_chain:是否参与容灾组厂商轮转;False = 只做专用通路(OpenRouter 等)。
     model_prefixes:未注册模型 id 的厂商前缀兜底(provider_for_model 用)。
     """
 
     key: str
     label: str
     in_fallback_chain: bool = True
-    route: str | None = None
     model_prefixes: tuple[str, ...] = ()
 
 
@@ -724,7 +720,7 @@ def task_model_chain(task: str) -> list[str]:
             DEEPSEEK_FLASH_MODELS,
         )
     if key in ("nsfw",):
-        return dedupe_models(MAGMAROUTER_MODELS, OPENROUTER_MODELS, GROK_MODELS)
+        return nsfw_response_models()
     if key == "perception":
         return dialog_chain_from_tier("low")
     return [task_model_primary(key)]
@@ -843,26 +839,25 @@ def grok_fallback() -> str:
     return GROK_MODELS[1] if len(GROK_MODELS) > 1 else GROK_MODELS[0]
 
 
-def grok_slot_models() -> list[str]:
-    """MagmaRouter 主路 + OpenRouter 备选 + Grok 容灾(依次备选)。"""
-    return dedupe_models(MAGMAROUTER_MODELS, OPENROUTER_MODELS, GROK_MODELS)
+def nsfw_response_models() -> list[str]:
+    """NSFW 响应组（单独组装，与主链逻辑相互独立）：MagmaRouter → OpenRouter → Grok。
+
+    这里只是把三个普通厂商（MagmaRouter / OpenRouter / Grok）的模型按上述顺序
+    依次拼成一个额外响应组：Grok 在组内与另两个厂商完全平等，没有任何特殊待遇。
+    真正特殊的是「NSFW 响应组」这个组本身——它独立于主对话降级链组装，NSFW 回合
+    先按此组逐模型轮转（每个模型试完全部通路再换下一个模型），整组失败后才回落
+    同档位主对话链。task_models.nsfw 指定的首选模型（若在组内）置顶。
+    """
+    ordered = dedupe_models(MAGMAROUTER_MODELS, OPENROUTER_MODELS, GROK_MODELS)
+    primary = TASK_MODEL_PRIMARY.get("nsfw")
+    if primary and primary in ordered:
+        ordered = [primary] + [m for m in ordered if m != primary]
+    return ordered
 
 
-def grok_slot_primary() -> str:
-    if MAGMAROUTER_API_KEY and MAGMAROUTER_MODELS:
-        return magmarouter_primary()
-    if OPENROUTER_API_KEY and OPENROUTER_MODELS:
-        return openrouter_primary()
-    return grok_primary()
-
-
-def grok_slot_rewrite_model() -> str:
-    """NSFW 改写等任务:MagmaRouter 主路;OpenRouter 备选;Grok reasoning 兜底。"""
-    if MAGMAROUTER_API_KEY and MAGMAROUTER_MODELS:
-        return magmarouter_primary()
-    if OPENROUTER_API_KEY and OPENROUTER_MODELS:
-        return openrouter_primary()
-    return next((m for m in GROK_MODELS if "reasoning" in m), grok_primary())
+def nsfw_rewrite_model() -> str:
+    """NSFW 改写任务模型：以 JSON task_models.nsfw_rewrite 为准。"""
+    return TASK_MODEL_PRIMARY["nsfw_rewrite"]
 
 
 def gpt_flash_models() -> list[str]:
@@ -918,29 +913,24 @@ def kimi_primary() -> str:
 
 
 def provider_for_model(model_id: str) -> str:
-    """模型 id → 降级链 provider 名。
+    """模型 id → 真实 provider 名（不再折叠到任何其他厂商）。
 
-    与旧 `tenshi_reply._provider_from_model_id` 完全同口径:
-      * MagmaRouter / OpenRouter 自家模型 → "grok"(走 grok 槽:MagmaRouter→OR→Grok)
-      * glm-* → "glm"(注意 MagmaRouter 的 glm-*-xploded 已在上一步归到 grok)
-      * 含 "/" 或 OpenRouter 模型 → "grok"
-      * 其余 → 注册表里的 provider;未注册的默认 "claude"(兼容旧行为)
+    * 已注册模型 → 注册表里的 provider（MagmaRouter / OpenRouter / Grok 各自独立）
+    * glm-* 前缀兜底 → "glm"
+    * 含 "/" 的未注册模型 → "openrouter"
+    * 其余前缀兜底 → 对应 provider；未注册的默认 "claude"（兼容旧行为）
     """
     mid = (model_id or "").strip()
     base = mid.split("#", 1)[0].strip()
     lower = base.lower()
     spec = MODEL_REGISTRY.get(base) or MODEL_REGISTRY.get(lower)
     if spec:
-        route = _PROVIDER_BY_KEY[spec.provider].route
-        if route:
-            return route
+        return spec.provider
     if lower.startswith("glm-"):
         return "glm"
     if "/" in lower:
-        return "grok"
-    if spec:
-        return spec.provider
+        return "openrouter"
     for provider_spec in PROVIDERS:
         if any(lower.startswith(prefix) for prefix in provider_spec.model_prefixes):
-            return provider_spec.route or provider_spec.key
+            return provider_spec.key
     return "claude"

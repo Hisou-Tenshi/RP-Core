@@ -28,7 +28,6 @@
           "key",
           "label",
           "in_fallback_chain",
-          "route",
           "model_prefixes"
         ],
         "properties": {
@@ -53,12 +52,6 @@
           },
           "in_fallback_chain": {
             "type": "boolean"
-          },
-          "route": {
-            "enum": [
-              null,
-              "grok"
-            ]
           },
           "model_prefixes": {
             "type": "array",

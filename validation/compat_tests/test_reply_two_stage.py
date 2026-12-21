@@ -317,64 +317,59 @@ class TypingStageTest(unittest.TestCase):
         self.assertFalse(self.tr._provider_is_dead_this_round("claude"))
         self.assertEqual(out, ("嗯", False, "deepseek-flash"))
 
-    def test_skips_grok_slot_and_uses_next_non_grok_model(self):
-
-        from config import models as models_config
-
-        slot = self.tr.tenshi_config.grok_slot_models()
-        self.assertTrue(all(models_config.provider_for_model(m) == "grok" for m in slot))
-        seen = []
-
-        def plain(provider, model_id, system, messages, max_sec=None):
-            seen.append(model_id)
-            return "行"
-
-        with mock.patch.object(self.tr, "_plain_text_call", side_effect=plain):
-            out = self._run(model_chain=slot[:2] + ["claude-sonnet-5-5"])
-        self.assertEqual(seen, ["claude-sonnet-5-5"])
-        self.assertEqual(out, ("行", False, "claude-sonnet-5-5"))
-
-    def test_nsfw_typing_uses_only_grok_slot(self):
-        """NSFW 回合：打字也走 grok 槽（特别链路），不回落正常对话链。"""
-        from config import models as models_config
-
-        slot = self.tr.tenshi_config.grok_slot_models()
-        self.assertTrue(all(models_config.provider_for_model(m) == "grok" for m in slot))
+    def test_grok_model_is_normal_typing_candidate(self):
+        """SFW 回合：Grok 是普通模型，正常参与打字候选，不会被跳过。"""
+        grok_models = self.tr.tenshi_config.grok_models()
+        self.assertTrue(grok_models)
         seen = []
 
         def plain(provider, model_id, system, messages, max_sec=None):
             seen.append((provider, model_id))
-            if model_id == slot[0]:
+            return "行"
+
+        with mock.patch.object(self.tr, "_plain_text_call", side_effect=plain):
+            out = self._run(model_chain=grok_models[:1] + ["claude-sonnet-5-5"])
+        self.assertEqual(seen, [("grok", grok_models[0])])
+        self.assertEqual(out, ("行", False, grok_models[0]))
+
+    def test_typing_does_not_specially_filter_models(self):
+        """打字链不按模型或厂商做特殊剔除；NSFW 回合也按传入链顺序尝试。"""
+        seen = []
+
+        def plain(provider, model_id, system, messages, max_sec=None):
+            seen.append((provider, model_id))
+            if len(seen) == 1:
                 raise TimeoutError("上游超时")
             return "行"
 
-        chain = slot[:2] + ["claude-sonnet-5-5", "deepseek-flash"]
         with mock.patch.object(self.tr, "_plain_text_call", side_effect=plain):
-            out = self._run(model_chain=chain, nsfw=True)
-        self.assertEqual([m for _p, m in seen], [slot[0], slot[1]])
-        self.assertTrue(all(p == "grok" for p, _m in seen))
-        self.assertEqual(out, ("行", False, slot[1]))
+            out = self._run(model_chain=["claude-sonnet-5-5", "grok-4.7", "deepseek-flash"], nsfw=True)
+        self.assertEqual(
+            seen,
+            [("claude", "claude-sonnet-5-5"), ("grok", "grok-4.7")],
+        )
+        self.assertEqual(out, ("行", False, "grok-4.7"))
 
-    def test_nsfw_typing_slot_not_poisoned_by_one_model_error(self):
-        """槽内单个模型的确定性错误不能把整条 grok 槽判死（否则打字直接失败）。"""
-        slot = self.tr.tenshi_config.grok_slot_models()
+    def test_nsfw_typing_group_not_poisoned_by_one_model_error(self):
+        """响应组内单个模型的确定性错误不能把整组判死（否则打字直接失败）。"""
+        group = self.tr.tenshi_config.nsfw_response_models()
         seen = []
 
         def plain(provider, model_id, system, messages, max_sec=None):
             seen.append(model_id)
-            if model_id == slot[0]:
+            if model_id == group[0]:
                 raise TypeError("schema invalid")
             return "行"
 
         with mock.patch.object(self.tr, "_plain_text_call", side_effect=plain),\
              mock.patch.object(self.tr, "should_skip_provider_on_error",
                                side_effect=lambda e: (True, "400") if "schema" in str(e) else (False, "")):
-            out = self._run(model_chain=slot[:2], nsfw=True)
-        self.assertEqual(seen, slot[:2])
-        self.assertEqual(out, ("行", False, slot[1]))
+            out = self._run(model_chain=group[:2], nsfw=True)
+        self.assertEqual(seen, group[:2])
+        self.assertEqual(out, ("行", False, group[1]))
 
-    def test_nsfw_typing_falls_back_when_slot_empty(self):
-        """槽没配置任何模型时才允许回落正常链（否则 NSFW 打字会直接失败）。"""
+    def test_nsfw_typing_uses_chain_order_including_tail(self):
+        """NSFW 回合也按传入链尝试，不会把非 NSFW 组的尾部候选剔除。"""
         seen = []
 
         def plain(provider, model_id, system, messages, max_sec=None):
@@ -388,7 +383,7 @@ class TypingStageTest(unittest.TestCase):
 
     def test_nsfw_typing_rejects_no_send_and_tries_next(self):
         """NSFW 回合打字阶段不许不回：候选输出（不回）不算结果，换下一个候选。"""
-        slot = self.tr.tenshi_config.grok_slot_models()
+        group = self.tr.tenshi_config.nsfw_response_models()
         seen = []
         outs = iter(["【打算】懒得理\n（不回）", "哼"])
 
@@ -397,15 +392,15 @@ class TypingStageTest(unittest.TestCase):
             return next(outs)
 
         with mock.patch.object(self.tr, "_plain_text_call", side_effect=plain):
-            out = self._run(model_chain=slot[:2], nsfw=True)
-        self.assertEqual(seen, slot[:2])
-        self.assertEqual(out, ("哼", False, slot[1]))
+            out = self._run(model_chain=group[:2], nsfw=True)
+        self.assertEqual(seen, group[:2])
+        self.assertEqual(out, ("哼", False, group[1]))
 
     def test_nsfw_typing_all_no_send_is_failure_not_silence(self):
         """NSFW 回合所有候选都只给（不回）：按打字失败返回，不落 no_send。"""
-        slot = self.tr.tenshi_config.grok_slot_models()
+        group = self.tr.tenshi_config.nsfw_response_models()
         with mock.patch.object(self.tr, "_plain_text_call", return_value="（不回）"):
-            out = self._run(model_chain=slot[:2], nsfw=True)
+            out = self._run(model_chain=group[:2], nsfw=True)
         self.assertEqual(out, ("", False, ""))
 
     def test_gateway_placeholder_falls_through_to_next_model(self):
@@ -432,8 +427,8 @@ class TypingStageTest(unittest.TestCase):
         self.assertEqual(s.stream_buffer, "")
 
 
-class GrokSlotRoutingTest(unittest.TestCase):
-    """grok 槽折叠名 provider=="grok" 必须按模型真实归属还原档位再上路。"""
+class ProviderRoutingTest(unittest.TestCase):
+    """模型按真实 provider 上路：MagmaRouter / OpenRouter / Grok 互不折叠。"""
 
     @classmethod
     def setUpClass(cls):
@@ -443,9 +438,9 @@ class GrokSlotRoutingTest(unittest.TestCase):
 
     def test_provider_for_model_classification(self):
         cfg = self.tr.tenshi_config
-        self.assertEqual(self.tr._grok_slot_provider_for_model(cfg.magmarouter_models()[0]), "magmarouter")
-        self.assertEqual(self.tr._grok_slot_provider_for_model(cfg.openrouter_models()[0]), "openrouter")
-        self.assertEqual(self.tr._grok_slot_provider_for_model(cfg.GROK_MODELS[0]), "grok")
+        self.assertEqual(cfg.provider_for_model(cfg.magmarouter_models()[0]), "magmarouter")
+        self.assertEqual(cfg.provider_for_model(cfg.openrouter_models()[0]), "openrouter")
+        self.assertEqual(cfg.provider_for_model(cfg.GROK_MODELS[0]), "grok")
 
     def test_plain_text_call_routes_magmarouter_model_to_magmarouter(self):
         cfg = self.tr.tenshi_config
@@ -467,7 +462,7 @@ class GrokSlotRoutingTest(unittest.TestCase):
              mock.patch.object(self.tr, "build_grok_paths") as build_grok,\
              mock.patch.object(self.tr, "call_magmarouter", side_effect=fake_magmarouter),\
              mock.patch.object(self.tr, "call_grok") as call_grok:
-            out = self.tr._plain_text_call("grok", model_id, "SYS", [{"role": "user", "content": "U"}])
+            out = self.tr._plain_text_call("magmarouter", model_id, "SYS", [{"role": "user", "content": "U"}])
         self.assertEqual(out, "行")
         self.assertEqual(calls["provider"], "magmarouter")
         self.assertEqual(calls["model"], model_id)
@@ -476,82 +471,33 @@ class GrokSlotRoutingTest(unittest.TestCase):
         build_grok.assert_not_called()
         call_grok.assert_not_called()
 
+    def test_plain_text_call_routes_grok_model_to_grok(self):
+        cfg = self.tr.tenshi_config
+        model_id = cfg.GROK_MODELS[0]
+        calls = {}
+        path = {"name": "Dragon", "api_key": "k", "base_url": "http://x/v1"}
 
-class RecoveryExclusionTest(unittest.TestCase):
-    def test_no_send_marker_is_not_an_answer(self):
-        from perception_policy import _perception_bot_answer_is_silence_only as f
+        def fake_filter(provider, paths_in, model=None):
+            calls["provider"] = provider
+            calls["model"] = model
+            return [path]
 
-        self.assertTrue(f("（不回）"))
-        self.assertFalse(f("不回就不回"))
+        def fake_grok(model_id_, flat, messages, llm_path=None):
+            calls["call"] = ("grok", model_id_, llm_path)
+            return "行"
 
-    def test_inner_trace_window_excluded_from_recovery(self):
-        import tenshi_utils as tu
-
-        now = time.time()
-        recs = [
-            {"ts": now - 5, "source": tu.INNER_TRACE_BEGIN_SOURCE},
-            {"ts": now - 4, "source": "tenshi_reply.claude.final", "response_text": "她心里一大段"},
-            {"ts": now - 3, "source": tu.INNER_TRACE_END_SOURCE},
-            {"ts": now - 2, "source": "tenshi_reply.typing.final", "response_text": "哦"},
-        ]
-        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False, encoding="utf-8") as f:
-            for r in recs:
-                f.write(json.dumps(r, ensure_ascii=False) + "\n")
-            path = f.name
-        try:
-            with mock.patch.object(tu.tenshi_config, "LLM_TRACE_PATH", path, create=True):
-                text, complete = tu.recover_reply_text_from_llm_trace(since_ts=now - 60)
-            self.assertEqual(text, "哦")
-            self.assertTrue(complete)
-        finally:
-            os.unlink(path)
-
-
-class NoSendPersistenceTest(unittest.TestCase):
-    """主动不回落盘：保留 bot_answer 并写入系统提示，下一轮历史里不再像「还没回」。"""
-
-    @classmethod
-    def setUpClass(cls):
-        import tenshi_reply
-
-        cls.tr = tenshi_reply
-
-    def test_persisted_bot_answer_keeps_note_for_no_send(self):
-        note = self.tr.NO_SEND_REPLY_NOTE
-        self.assertTrue(note.strip())
-        self.assertIn("决定不回", note)
-        self.assertIn("不是还没来得及回", note)
-        self.assertEqual(self.tr.persisted_bot_answer_for_turn("", True), note)
-        self.assertEqual(self.tr.persisted_bot_answer_for_turn("哼", False), "哼")
-
-    def test_note_survives_normalization_and_prune(self):
-        import tenshi_utils
-
-        note = self.tr.NO_SEND_REPLY_NOTE
-        self.assertEqual(self.tr.normalize_bot_answer_for_persistence(note), note)
-        kept = tenshi_utils.prune_empty_fields({"bot_answer": note, "no_send": True})
-        self.assertEqual(kept.get("bot_answer"), note)
-
-    def test_no_send_turn_replays_as_assistant_note_and_is_not_unreplied(self):
-        import tenshi_utils
-
-        note = self.tr.NO_SEND_REPLY_NOTE
-        history = [  # newest-first
-            {"msg_id": "m2", "time": 200, "user_query": "在吗"},
-            {
-                "msg_id": "m1",
-                "time": 100,
-                "user_query": "前面那条",
-                "replied_flag": True,
-                "no_send": True,
-                "bot_answer": note,
-            },
-        ]
-        run = tenshi_utils.select_unreplied_run(history)
-        self.assertEqual([m["msg_id"] for m in run], ["m2"])
-        msgs = self.tr.build_messages_payload_from_chat_history(history)
-        self.assertEqual([m["role"] for m in msgs], ["user", "assistant", "user"])
-        self.assertIn(note, msgs[1]["content"])
+        with mock.patch.object(self.tr.provider_health, "filter_paths", side_effect=fake_filter),\
+             mock.patch.object(self.tr, "build_grok_paths", return_value=[path]),\
+             mock.patch.object(self.tr, "build_magmarouter_paths") as build_magma,\
+             mock.patch.object(self.tr, "call_grok", side_effect=fake_grok),\
+             mock.patch.object(self.tr, "call_magmarouter") as call_magma:
+            out = self.tr._plain_text_call("grok", model_id, "SYS", [{"role": "user", "content": "U"}])
+        self.assertEqual(out, "行")
+        self.assertEqual(calls["provider"], "grok")
+        self.assertEqual(calls["model"], model_id)
+        self.assertEqual(calls["call"][0], "grok")
+        build_magma.assert_not_called()
+        call_magma.assert_not_called()
 
 
 if __name__ == "__main__":

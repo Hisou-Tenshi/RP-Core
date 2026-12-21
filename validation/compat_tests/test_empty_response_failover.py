@@ -224,7 +224,7 @@ class CallClaudeEmptyResponseFailoverTest(unittest.TestCase):
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"tenshi_reply 不可用：{IMPORT_ERROR}")
 class PathFirstEmptyResponseFailoverTest(unittest.TestCase):
-    """非 Claude 主链（gemini/gpt/glm/deepseek/grok 槽）：空响应同样按失败降级。"""
+    """非 Claude 主链（gemini/gpt/glm/deepseek/grok 等）：空响应同样按失败降级。"""
 
     def setUp(self):
         self._orig_paths = tenshi_reply.build_gemini_paths

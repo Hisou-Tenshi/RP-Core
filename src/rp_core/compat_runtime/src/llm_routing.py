@@ -579,115 +579,6 @@ def build_glm_paths(
     )
 
 
-def build_grok_slot_tiers(
-    magmarouter_models: list[str],
-    magmarouter_key: str | None,
-    magmarouter_base_url: str | None,
-    openrouter_model: str,
-    openrouter_key: str | None,
-    openrouter_base_url: str | None,
-    grok_model_ids: list[str],
-    grok_key: str | None,
-    grok_base_url: str | None,
-    proxy_configs: Iterable[dict[str, Any]] | None = None,
-) -> list[dict[str, Any]]:
-    """grok 槽（NSFW 主链 + 链末容灾）的「档」列表，依次备选：
-
-    MagmaRouter（tunable.MAGMAROUTER_MODELS 依次备选）
-      → OpenRouter（原主路，降级为下一级备选）
-      → Grok（官方 + 代理）。
-    """
-    tiers = [
-        {
-            "provider": "magmarouter",
-            "label": "MagmaRouter 主路",
-            "models": [m for m in (magmarouter_models or []) if m],
-            "paths": build_magmarouter_paths(magmarouter_key, magmarouter_base_url, None),
-        },
-        {
-            "provider": "openrouter",
-            "label": "OpenRouter 备选",
-            "models": [openrouter_model] if openrouter_model else [],
-            "paths": build_openrouter_paths(openrouter_key, openrouter_base_url, None),
-        },
-        {
-            "provider": "grok",
-            "label": "Grok 容灾",
-            "models": [m for m in (grok_model_ids or []) if m],
-            "paths": build_grok_paths(grok_key, grok_base_url, proxy_configs),
-        },
-    ]
-    import tenshi_config
-
-    nsfw_primary = tenshi_config.task_model_primary("nsfw")
-    if magmarouter_models and nsfw_primary:
-        magmarouter_models = [nsfw_primary] + [
-            m for m in magmarouter_models if m != nsfw_primary
-        ]
-    route_policies = getattr(tenshi_config, "PROVIDER_ROUTE_POLICIES", {}) or {}
-    magma_settings = (getattr(tenshi_config, "PROVIDER_ROUTE_POLICIES", {}) or {}).get("magmarouter", {})
-    openrouter_settings = route_policies.get("openrouter", {})
-    magma_disabled = "official" in set(magma_settings.get("disabled", ()))
-    openrouter_disabled = "official" in set(openrouter_settings.get("disabled", ()))
-    tiers = [
-        tier for tier in tiers
-        if not (tier["provider"] == "magmarouter" and magma_disabled)
-        and not (tier["provider"] == "openrouter" and openrouter_disabled)
-    ]
-    return tiers
-
-
-
-def run_slot_path_first(
-    tiers: Iterable[dict[str, Any]],
-    invoke: Callable[[str, dict[str, Any]], T],
-    *,
-    max_attempts_per_model: int = 1,
-    sleep_fn: Callable[[float], None] | None = None,
-    log: Any = None,
-) -> T:
-    """按「档」依次尝试；每档 = 一个 provider 的若干通路 + 该档模型列表。
-
-    tiers 元素形如：{"provider": "magmarouter", "label": "MagmaRouter 主路",
-                      "models": [...], "paths": [...]}。
-    每档先按 provider 的每日探活结果丢掉红通路（`provider_health.filter_paths`），
-    再在该档内按「通路 × 模型」降级；整档失败后进入下一档。全部失败时抛 RuntimeError。
-    """
-    from error_text import format_errors, format_exception_inline
-
-    import provider_health
-
-    last_err: Exception | None = None
-    failures: list[tuple[str, BaseException]] = []
-    for tier in tiers or []:
-        provider = str(tier.get("provider") or "")
-        label = str(tier.get("label") or provider or "?")
-        models = [m for m in (tier.get("models") or []) if m]
-        paths = provider_health.filter_paths(provider, list(tier.get("paths") or []))
-        if not paths or not models:
-            if log is not None and not paths:
-                log.warning(f"[slot] {label}：没有可用通路（探活全红 / 未配置），跳过。")
-            continue
-        try:
-            return run_path_first(
-                models,
-                paths,
-                invoke,
-                max_attempts_per_model=max_attempts_per_model,
-                sleep_fn=sleep_fn,
-                log=log,
-            )
-        except ProviderIdleBudgetExceeded:
-            raise
-        except Exception as e:
-            last_err = e
-            failures.append((label, e))
-            if log is not None:
-                log.warning(f"[slot] {label} 全部失败，切下一档：{format_exception_inline(e)}")
-
-    raise RuntimeError(f"grok slot failed: {format_errors(failures)}") from last_err
-
-
 def build_deepseek_paths(
     deepseek_api_key: str | None,
     deepseek_base_url: str | None,
@@ -736,9 +627,10 @@ def run_path_first(
     log: Any = None,
 ) -> T:
     """
-    按通路循环：同一通路内依次尝试各模型；该通路全部失败后换下一通路。
+    按模型降级顺序轮转：每个模型依次尝试全部通路（每个通路一次/可重试），
+    该模型的所有通路都失败后才切换到下一个模型。
     默认 max_attempts_per_model=1：单次尝试、失败即切（回复链策略）。
-    传入 log 时逐通路打印尝试/成功/失败，便于定位"哪个通路挂了、是否真的切到下一个通路"。
+    传入 log 时逐次打印尝试/成功/失败，便于定位"哪个模型/通路挂了、是否真的切到下一个"。
 
     失败时抛出的异常带上**每一个通路/模型的完整原文**（含 cause 链），
     不再只留最后一句——多通路全灭时，只留最后一条会把真正的原因盖掉。
@@ -750,9 +642,9 @@ def run_path_first(
     sleep = sleep_fn or time.sleep
     last_err: Exception | None = None
     failures: list[tuple[str, BaseException]] = []
-    for path in paths:
-        path_name = path.get("name") or path.get("base_url") or "?"
-        for model_id in model_ids:
+    for model_id in model_ids:
+        for path in paths:
+            path_name = path.get("name") or path.get("base_url") or "?"
             for attempt in range(1, max_attempts_per_model + 1):
                 if log is not None:
                     log.info(

@@ -46,6 +46,22 @@ def test_model_validation_rejects_invalid_references_and_pools():
         validator.validate_config(invalid)
 
 
+def test_nsfw_task_model_accepts_only_its_three_ordinary_providers():
+    validator = module(CODE / "src/_rp_model_config.py", "model_config_nsfw_test")
+    current = json.loads((CODE / "model-config.json").read_text())
+    for provider in ("magmarouter", "openrouter", "grok"):
+        config = copy.deepcopy(current)
+        model = next(m for m in config["models"] if m["provider"] == provider)
+        config["task_models"]["nsfw"] = model["id"]
+        validator.validate_config(config)
+    for task, provider in (("nsfw", "gpt"), ("nsfw_rewrite", "grok")):
+        config = copy.deepcopy(current)
+        model = next(m for m in config["models"] if m["provider"] == provider)
+        config["task_models"][task] = model["id"]
+        with pytest.raises(ValueError, match=task):
+            validator.validate_config(config)
+
+
 def test_shared_json_edits_reach_real_full_engine_without_private_code(tmp_path):
     sandbox = tmp_path / "runtime"
     shutil.copytree(CODE / "src", sandbox / "src")

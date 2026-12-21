@@ -158,16 +158,40 @@ class ReviewRegressions(unittest.TestCase):
         self.assertTrue(result['intent_attempted'])
         self.assertEqual(result['routing'], {'nsfw': False})
 
-    def test_proxy_only_grok_enters_actual_available_tiers(self):
-        tiers = [{'provider': 'grok', 'models': ['synthetic'], 'paths': [{'api_key': 'synthetic'}]}]
-        with mock.patch.object(tr, 'MAGMAROUTER_API_KEY', ''), \
-             mock.patch.object(tr, 'OPENROUTER_API_KEY', ''), \
-             mock.patch.object(tr, 'GROK_API_KEY', ''), \
-             mock.patch.object(tr, 'build_grok_slot_tiers', return_value=tiers), \
-             mock.patch.object(tr, 'run_slot_path_first', return_value='synthetic') as run:
+    def test_grok_uses_its_own_paths_without_shared_slot(self):
+        path = {'name': 'Dragon', 'api_key': 'synthetic', 'base_url': 'https://example.invalid'}
+        with mock.patch.object(tr, 'build_grok_paths', return_value=[path]) as build, \
+             mock.patch.object(tr.provider_health, 'filter_paths', side_effect=lambda p, paths, **k: paths), \
+             mock.patch.object(tr.provider_health, 'model_path_state', return_value=None), \
+             mock.patch.object(tr, 'call_grok_with_tools_loop', return_value=('synthetic', '', False)) as loop, \
+             mock.patch.object(tr, 'call_magmarouter_with_tools_loop') as magma:
             result = tr._run_path_first_provider('grok', ['grok-synthetic'], 'sys', [], None, [], set())
-        self.assertEqual(result, 'synthetic')
-        self.assertEqual(run.call_args.args[0], tiers)
+        self.assertEqual(result, ('synthetic', '', False))
+        self.assertEqual(result.provider, 'grok')
+        self.assertEqual(result.model_id, 'grok-synthetic')
+        build.assert_called_once()
+        loop.assert_called_once()
+        magma.assert_not_called()
+
+    def test_run_path_first_rotates_all_paths_per_model_before_next_model(self):
+        from llm_routing import run_path_first
+        calls = []
+
+        def invoke(model_id, path):
+            calls.append((model_id, path['name']))
+            raise RuntimeError('synthetic failure')
+
+        with self.assertRaises(RuntimeError):
+            run_path_first(
+                ['m1', 'm2'],
+                [{'name': 'A'}, {'name': 'B'}],
+                invoke,
+                sleep_fn=lambda _s: None,
+            )
+        self.assertEqual(
+            calls,
+            [('m1', 'A'), ('m1', 'B'), ('m2', 'A'), ('m2', 'B')],
+        )
 
     def test_actual_fallback_model_is_preserved_for_evaluation(self):
         path = {"name": "Synthetic", "api_key": "synthetic", "base_url": "https://example.invalid"}

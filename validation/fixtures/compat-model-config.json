@@ -5,7 +5,6 @@
       "key": "claude",
       "label": "Claude",
       "in_fallback_chain": true,
-      "route": null,
       "model_prefixes": [
         "claude-"
       ]
@@ -14,7 +13,6 @@
       "key": "gemini",
       "label": "Gemini",
       "in_fallback_chain": true,
-      "route": null,
       "model_prefixes": [
         "gemini-"
       ]
@@ -23,7 +21,6 @@
       "key": "grok",
       "label": "Grok",
       "in_fallback_chain": true,
-      "route": null,
       "model_prefixes": [
         "grok-"
       ]
@@ -32,7 +29,6 @@
       "key": "deepseek",
       "label": "DeepSeek",
       "in_fallback_chain": true,
-      "route": null,
       "model_prefixes": [
         "deepseek-"
       ]
@@ -41,14 +37,12 @@
       "key": "magmarouter",
       "label": "MagmaRouter",
       "in_fallback_chain": true,
-      "route": "grok",
       "model_prefixes": []
     },
     {
       "key": "gpt",
       "label": "GPT",
       "in_fallback_chain": true,
-      "route": null,
       "model_prefixes": [
         "gpt-",
         "o1",
@@ -59,7 +53,6 @@
       "key": "glm",
       "label": "GLM",
       "in_fallback_chain": true,
-      "route": null,
       "model_prefixes": [
         "glm-"
       ]
@@ -68,21 +61,18 @@
       "key": "qwen",
       "label": "Qwen",
       "in_fallback_chain": false,
-      "route": null,
       "model_prefixes": []
     },
     {
       "key": "openrouter",
       "label": "OpenRouter",
       "in_fallback_chain": false,
-      "route": "grok",
       "model_prefixes": []
     },
     {
       "key": "kimi",
       "label": "KIMI",
       "in_fallback_chain": false,
-      "route": null,
       "model_prefixes": [
         "kimi-"
       ]

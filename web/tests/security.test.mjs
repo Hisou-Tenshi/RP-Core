@@ -19,6 +19,19 @@ const request = (path, method='GET', data, origin=env.RP_APP_ORIGIN, cookie) => 
 const token={accessToken:'synthetic-oauth-token',githubId:'1',login:'owner'};
 
 test('canonical full-engine catalog passes both shape and semantic constraints',()=>assert.deepEqual(validateConfig(config),[]));
+test('nsfw response group primary may use magmarouter, openrouter or grok but not other providers',()=>{
+  for(const provider of ['magmarouter','openrouter','grok']){
+    const c=structuredClone(config);
+    c.task_models.nsfw=c.models.find(m=>m.provider===provider).id;
+    assert.deepEqual(validateConfig(c),[]);
+  }
+  const bad=structuredClone(config);
+  bad.task_models.nsfw=bad.models.find(m=>m.provider==='gpt').id;
+  assert.ok(validateConfig(bad).some(error=>error.includes('nsfw')));
+  const badRewrite=structuredClone(config);
+  badRewrite.task_models.nsfw_rewrite=badRewrite.models.find(m=>m.provider==='grok').id;
+  assert.ok(validateConfig(badRewrite).some(error=>error.includes('nsfw_rewrite')));
+});
 test('rejects secret injection, bad URLs, duplicate IDs, dangling routes, and empty runtime pools',()=>{
   for(const mutate of [
     c=>{c.environment.GPT_API_KEY='should-never-be-published';},
@@ -30,8 +43,7 @@ test('rejects secret injection, bad URLs, duplicate IDs, dangling routes, and em
     c=>{c.summary_models=[c.models.find(m=>m.provider==='gpt').id];},
   ]) {const c=structuredClone(config);mutate(c);assert.ok(validateConfig(c).length);}
 });
-test('rejects config writes and dispatches without a signed session',async()=>{
-  const options={env,fetcher:()=>{throw new Error('No network allowed');},getSession:async()=>null};
+test('rejects config writes and dispatches without a signed session',async()=>{  const options={env,fetcher:()=>{throw new Error('No network allowed');},getSession:async()=>null};
   for(const [path,method,data] of [['/api/config','PUT',{config,sha:'a'.repeat(40)}],['/api/probe','POST',{instance_id:'tenshi'}]]){
     const response=await handle(request(path,method,data),options);assert.equal(response.status,401);
   }

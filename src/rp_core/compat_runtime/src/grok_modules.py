@@ -244,7 +244,7 @@ def _call_openai_compat_text(
 
 
 def call_magmarouter(model_name, system_prompt, messages, llm_path=None, stream_callback=None):
-    """通过 OpenAI 兼容层调用 MagmaRouter（纯文本，不带 tools；grok 槽主路）。"""
+    """通过 OpenAI 兼容层调用 MagmaRouter（纯文本，不带 tools）。"""
     return _call_openai_compat_text(
         label="MagmaRouter",
         default_name="MagmaRouter",
@@ -259,7 +259,7 @@ def call_magmarouter(model_name, system_prompt, messages, llm_path=None, stream_
 
 
 def call_openrouter(model_name, system_prompt, messages, llm_path=None, stream_callback=None):
-    """通过 OpenAI 兼容层调用 OpenRouter（纯文本，不带 tools；MagmaRouter 之后的备选）。"""
+    """通过 OpenAI 兼容层调用 OpenRouter（纯文本，不带 tools）。"""
     return _call_openai_compat_text(
         label="OpenRouter",
         default_name="OpenRouter",
@@ -555,7 +555,7 @@ def _call_openai_compat_with_tools(
 
 
 def call_magmarouter_with_tools(model_name, system_prompt, messages, tools, llm_path=None):
-    """以 OpenAI 兼容 tool calling 方式调用 MagmaRouter（grok 槽主路）。"""
+    """以 OpenAI 兼容 tool calling 方式调用 MagmaRouter。"""
     return _call_openai_compat_with_tools(
         label="MagmaRouter",
         default_name="MagmaRouter",
@@ -1087,34 +1087,27 @@ def run_pre_dialog_routing(query: str, history_context: str = "") -> dict:
 
 
 
-def _call_grok_slot_text(
+def _call_nsfw_rewrite_text(
     system_prompt: str,
     user_prompt: str,
-    *,
-    prefer_reasoning_grok: bool = False,
 ) -> tuple[str, str]:
-    """MagmaRouter 主路 → OpenRouter 备选 → Grok 容灾的简单文本调用。
+    """NSFW 改写任务的独立文本调用链：MagmaRouter → OpenRouter（与 Grok 无关）。
 
     每一档都有自己的硬上限（`REPLY_AUX_LLM_TIMEOUT_SEC`，默认 45s）：
     到点即放弃该档、切下一档；各档都失败时把最后一次异常抛给调用方
     （`rewrite_nsfw_content` 会回退为原文，绝不返回错误占位）。
     """
     messages = [{"role": "user", "content": user_prompt}]
-    grok_model = (
-        next((m for m in tenshi_config.grok_models() if "reasoning" in m), tenshi_config.grok_primary())
-        if prefer_reasoning_grok
-        else tenshi_config.grok_primary()
-    )
     last_err: Exception | None = None
     if tenshi_config.MAGMAROUTER_API_KEY:
         try:
             text, thinking = _bounded(
                 lambda: call_magmarouter(
-                    model_name=tenshi_config.task_model_primary("nsfw_rewrite"),
+                    model_name=tenshi_config.nsfw_rewrite_model(),
                     system_prompt=system_prompt,
                     messages=messages,
                 ),
-                "grok-slot-text:magmarouter",
+                "nsfw-rewrite:magmarouter",
             )
             provider_call_stats.record_default("magmarouter", success=True)
             return text, thinking
@@ -1122,7 +1115,8 @@ def _call_grok_slot_text(
             provider_call_stats.record_default("magmarouter", success=False)
             last_err = e
             logger.warning(
-                f"MagmaRouter slot call failed, falling back to OpenRouter/Grok: {format_exception_inline(e)}"
+                f"MagmaRouter NSFW rewrite call failed, falling back to OpenRouter: "
+                f"{format_exception_inline(e)}"
             )
     if tenshi_config.OPENROUTER_API_KEY:
         try:
@@ -1132,32 +1126,17 @@ def _call_grok_slot_text(
                     system_prompt=system_prompt,
                     messages=messages,
                 ),
-                "grok-slot-text:openrouter",
+                "nsfw-rewrite:openrouter",
             )
             provider_call_stats.record_default("openrouter", success=True)
             return text, thinking
         except Exception as e:
             provider_call_stats.record_default("openrouter", success=False)
             last_err = e
-            logger.warning(f"OpenRouter slot call failed, falling back to Grok: {format_exception_inline(e)}")
-    try:
-        text, thinking = _bounded(
-            lambda: call_grok(
-                model_name=grok_model,
-                system_prompt=system_prompt,
-                messages=messages,
-            ),
-            "grok-slot-text:grok",
-        )
-        provider_call_stats.record_default("grok", success=True)
-        return text, thinking
-    except Exception as e:
-        provider_call_stats.record_default("grok", success=False)
-        last_err = e
-        logger.error(f"Grok slot call also failed: {format_exception_inline(e)}")
+            logger.warning(f"OpenRouter NSFW rewrite call failed: {format_exception_inline(e)}")
     if last_err is not None:
         raise last_err
-    raise RuntimeError("grok slot text: no usable API path configured")
+    raise RuntimeError("nsfw rewrite text: no usable API path configured")
 
 
 def rewrite_nsfw_content(user_query, bot_response):
@@ -1166,7 +1145,7 @@ def rewrite_nsfw_content(user_query, bot_response):
     返回：(sfw_user_query, sfw_bot_response)
     """
     logger.info("正在将 NSFW 内容改写为 SFW...")
-    system_prompt = tenshi_config.GROK_NSFW_REWRITE_PROMPT
+    system_prompt = tenshi_config.NSFW_REWRITE_PROMPT
     try:
 
         user_rewrite_prompt = (
@@ -1174,10 +1153,9 @@ def rewrite_nsfw_content(user_query, bot_response):
             "the original intent as much as possible:\n\n"
             f"{user_query}"
         )
-        sfw_user_query, _ = _call_grok_slot_text(
+        sfw_user_query, _ = _call_nsfw_rewrite_text(
             system_prompt,
             user_rewrite_prompt,
-            prefer_reasoning_grok=True,
         )
 
 
@@ -1186,10 +1164,9 @@ def rewrite_nsfw_content(user_query, bot_response):
             "the character's personality:\n\n"
             f"{bot_response}"
         )
-        sfw_bot_response, _ = _call_grok_slot_text(
+        sfw_bot_response, _ = _call_nsfw_rewrite_text(
             system_prompt,
             bot_rewrite_prompt,
-            prefer_reasoning_grok=True,
         )
         sfw_user_query = _extract_sfw_rewrite_text(
             sfw_user_query,

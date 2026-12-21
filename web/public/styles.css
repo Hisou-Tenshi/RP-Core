@@ -244,6 +244,16 @@ tbody tr:hover{background:var(--row-hover)}
 .provider-order{display:flex;gap:10px;flex-wrap:wrap}
 .provider-order .chain-item{flex:1;min-width:210px;max-width:300px}
 .route-enable{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:12px;cursor:pointer}
+.routing-overview h2{font-size:15px}
+.overview-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:14px}
+.overview-block{border:1px solid var(--line);border-radius:7px;padding:14px;background:var(--panel-inset);min-width:0}
+.overview-block h3{font-size:13px;margin:0 0 4px}
+.overview-block .route-description{margin-bottom:10px}
+.overview-chain{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:11px;color:var(--text-soft);line-height:1.9;margin:4px 0 10px}
+.overview-chain code{font-size:10px;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+.overview-step{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center;border:1px solid var(--line);border-radius:5px;padding:4px 8px;background:var(--panel)}
+.provider-tag{font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:1px 6px;white-space:nowrap}
+.panel[data-nsfw-group] .route-description{margin:12px 0 0}
 
 /* ── Per-provider route policies ──────────────────────────────────────────── */
 .path-policy-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
@@ -324,7 +334,7 @@ dialog pre{background:var(--code-bg);padding:18px;border-radius:6px;color:var(--
   .toolbar select{max-width:130px}
   .toolbar .button{margin-left:0}
   /* every multi-column grid collapses */
-  .route-grid,.path-policy-grid,.field-grid,.env-grid{grid-template-columns:1fr}
+  .route-grid,.path-policy-grid,.field-grid,.env-grid,.overview-grid{grid-template-columns:1fr}
   /* routing chains: keep labels readable instead of one letter per line */
   .route-grid{gap:14px}
   .path-policy{padding:16px}

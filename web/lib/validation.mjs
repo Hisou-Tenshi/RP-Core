@@ -55,12 +55,15 @@ export function validateConfig(value) {
   if (value.summary_models.some(id => value.models.find(m => m.id === id)?.provider !== 'claude')) {
     errors.push('总结客户端只接受 Claude 模型');
   }
-  const taskProviders = {pre_routing: 'gpt', review: 'gpt', image_description: 'gemini', intent_analysis: 'deepseek',
-    auxiliary: 'deepseek', nsfw: 'magmarouter', nsfw_rewrite: 'magmarouter', perception: 'gemini',
-    scoring: 'deepseek', context_compression: 'deepseek', relationship: 'claude'};
-  for (const [task, provider] of Object.entries(taskProviders)) {
+  // nsfw 是独立组装的响应组（MagmaRouter → OpenRouter → Grok 三厂商普通模型），
+  // 任务覆盖可指向组内任一模型；其余任务仍限定单厂商。
+  const taskProviders = {pre_routing: ['gpt'], review: ['gpt'], image_description: ['gemini'],
+    intent_analysis: ['deepseek'], auxiliary: ['deepseek'], nsfw: ['magmarouter', 'openrouter', 'grok'],
+    nsfw_rewrite: ['magmarouter'], perception: ['gemini'], scoring: ['deepseek'],
+    context_compression: ['deepseek'], relationship: ['claude']};
+  for (const [task, providers] of Object.entries(taskProviders)) {
     const model = taskModels[task] && value.models.find(m => m.id === taskModels[task]);
-    if (model && model.provider !== provider) errors.push(`辅助模型厂商不匹配：${task}`);
+    if (model && !providers.includes(model.provider)) errors.push(`辅助模型厂商不匹配：${task}`);
   }
   return errors;
 }

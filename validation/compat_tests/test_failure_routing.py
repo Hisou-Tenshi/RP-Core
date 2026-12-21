@@ -215,35 +215,66 @@ class OpenRouterTextStreamTest(unittest.TestCase):
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"依赖不可用：{IMPORT_ERROR}")
 class NsfwSlotPriorityTest(unittest.TestCase):
-    """2b) NSFW 与主回复走同一条两步流程；模型差异只剩 grok 槽优先，槽内 MagmaRouter 置顶 mimo。"""
+    """2b) NSFW 与主回复走同一条两步流程；NSFW 响应组单独组装（MagmaRouter → OpenRouter → Grok 三个普通厂商）。"""
 
     def test_magmarouter_order_puts_mimo_first(self):
         models = tenshi_config.magmarouter_models()
         self.assertEqual(models[0], "mimo-v2.6-flash-xploded")
         self.assertEqual(tenshi_config.magmarouter_primary(), models[0])
 
-    def test_nsfw_slot_and_rewrite_use_slot_head(self):
-        self.assertEqual(tenshi_config.grok_slot_models()[0], "mimo-v2.6-flash-xploded")
-        self.assertIn(
-            tenshi_config.grok_slot_rewrite_model(), tenshi_config.grok_slot_models()
+    def test_nsfw_response_group_contains_three_ordinary_providers(self):
+        group = tenshi_config.nsfw_response_models()
+        self.assertEqual(group[0], "mimo-v2.6-flash-xploded")
+        self.assertEqual(
+            set(group),
+            set(tenshi_config.magmarouter_models())
+            | set(tenshi_config.openrouter_models())
+            | set(tenshi_config.grok_models()),
         )
+        self.assertEqual(
+            {tenshi_config.provider_for_model(m) for m in group},
+            {"magmarouter", "openrouter", "grok"},
+        )
+        # Grok 在 NSFW 组里只是普通模型，不再被排除也不被特殊对待
+        self.assertTrue(any(tenshi_config.provider_for_model(m) == "grok" for m in group))
+        self.assertIn(tenshi_config.nsfw_rewrite_model(), group)
         self.assertEqual(tenshi_config.TASK_MODEL_PRIMARY["nsfw"], "mimo-v2.6-flash-xploded")
         self.assertEqual(tenshi_config.TASK_MODEL_PRIMARY["nsfw_rewrite"], "mimo-v2.6-flash-xploded")
+        self.assertEqual(tenshi_config.task_model_chain("nsfw"), group)
 
-    def test_nsfw_model_groups_grok_slot_then_dialog_chain(self):
-
+    def test_nsfw_model_groups_response_group_then_dialog_chain(self):
         groups = tenshi_reply._build_reply_model_groups(True, "medium")
-        self.assertEqual(groups[0], ("grok", tenshi_config.grok_slot_models()))
-        slot = set(tenshi_config.grok_slot_models())
-        expected_tail = [
-            m for m in tenshi_reply._build_dialog_model_chain("medium") if m not in slot
-        ]
-        tail_flat = [m for _p, ids in groups[1:] for m in ids]
-        self.assertEqual(tail_flat, expected_tail)
-        self.assertTrue(
-            [m for m in tail_flat if tenshi_config.provider_for_model(m) != "grok"],
-            "打字阶段会跳过 grok 槽，NSFW 链上必须有非 grok 候选",
+        nsfw_ids = tenshi_config.nsfw_response_models()
+        nsfw_groups = groups[:len(nsfw_ids)]
+        self.assertEqual([ids[0] for _p, ids in nsfw_groups], nsfw_ids)
+        self.assertTrue(all(len(ids) == 1 for _p, ids in nsfw_groups))
+        self.assertEqual(
+            {p for p, _ids in nsfw_groups},
+            {"magmarouter", "openrouter", "grok"},
         )
+        for (provider, ids), model_id in zip(nsfw_groups, nsfw_ids):
+            self.assertEqual(provider, tenshi_config.provider_for_model(model_id))
+            self.assertEqual(ids, [model_id])
+        used = set(nsfw_ids)
+        tail_flat = [m for _p, ids in groups[len(nsfw_ids):] for m in ids]
+        expected_tail = [
+            m for m in tenshi_reply._build_dialog_model_chain("medium") if m not in used
+        ]
+        self.assertEqual(tail_flat, expected_tail)
+
+    def test_sfw_grok_group_contains_only_grok_models(self):
+        groups = tenshi_reply._build_reply_model_groups(False, "medium")
+        chain = tenshi_reply._build_dialog_model_chain("medium")
+        self.assertEqual([ids[0] for _p, ids in groups], chain)
+        for (provider, ids), model_id in zip(groups, chain):
+            self.assertEqual(ids, [model_id])
+            self.assertEqual(provider, tenshi_config.provider_for_model(model_id))
+        for provider, ids in groups:
+            if provider == "grok":
+                self.assertTrue(
+                    all(tenshi_config.provider_for_model(m) == "grok" for m in ids),
+                    "Grok 组只能包含 Grok 自己的模型",
+                )
 
     def test_two_step_is_not_downgraded_for_nsfw(self):
 

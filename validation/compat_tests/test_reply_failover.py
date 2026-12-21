@@ -679,6 +679,30 @@ class LastResortFallbackTest(unittest.TestCase):
             tenshi_reply.build_deepseek_paths = orig_paths
             tenshi_reply.DEEPSEEK_API_KEY = orig_key
 
+    def test_uses_dynamic_deepseek_model_name(self):
+        """最后手段不写死模型名：每次从 deepseek_dialog_models() 动态取。"""
+        orig_dialog = tenshi_reply.tenshi_config.deepseek_dialog_models
+        orig_call = tenshi_reply.call_deepseek
+        orig_paths = tenshi_reply.build_deepseek_paths
+        seen = []
+        tenshi_reply.tenshi_config.deepseek_dialog_models = lambda: ["synthetic-deepseek-primary"]
+        tenshi_reply.build_deepseek_paths = lambda *a, **k: [
+            {"name": "Official", "api_key": "x", "base_url": None, "is_official": True}
+        ]
+        tenshi_reply.call_deepseek = lambda model_id, *a, **k: (seen.append(model_id) or ("ok", ""))
+        try:
+            out = tenshi_reply._try_last_resort_deepseek(
+                system_prompt="sys",
+                messages_payload=[{"role": "user", "content": "hi"}],
+                streamer=None,
+            )
+        finally:
+            tenshi_reply.tenshi_config.deepseek_dialog_models = orig_dialog
+            tenshi_reply.call_deepseek = orig_call
+            tenshi_reply.build_deepseek_paths = orig_paths
+        self.assertEqual(seen, ["synthetic-deepseek-primary"])
+        self.assertEqual(out, ("ok", ""))
+
     def test_never_returns_error_placeholder(self):
         orig_call = tenshi_reply.call_deepseek
         orig_paths = tenshi_reply.build_deepseek_paths
