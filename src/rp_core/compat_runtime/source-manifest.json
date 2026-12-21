@@ -139,7 +139,8 @@
       "published_sha256": "84769927f9bf3f6c66cdb0fa0c2daea64d076ef383ad951358b1560fe6fd16fc",
       "functions": 0,
       "unchanged_functions": 0,
-      "changed_functions": []
+      "changed_functions": [],
+      "reviewed_sha256": "fd86809dcb1de142a8940679e12cec7183b5c29f4d0468131461d53b4566ac05"
     },
     {
       "path": "src/config/providers.py",
@@ -482,7 +483,7 @@
         "read_config_file",
         "_main_impl"
       ],
-      "reviewed_sha256": "b0c052d4b5e9d5919b5a55c871ff99379dc68547a6fe43cbbe81ecf274329b99"
+      "reviewed_sha256": "e4c666d040233325217f16b866b0708b7a3eed2423c786984e90f576a6d2f2b9"
     },
     {
       "path": "src/tenshi_skills.py",

@@ -910,6 +910,18 @@ def normalize_bot_answer_for_persistence(text: str) -> str:
 
 
 
+def persisted_bot_answer_for_turn(final_response: str, reply_no_send: bool) -> str:
+    """落盘用 bot_answer：主动不回时写入系统提示，保留回复字段。
+
+    历史回灌（主回复 / 感知层 / 摘要）都按 bot_answer 渲染成 assistant 轮；
+    写入提示后，下一轮能看出这条是「已经决定不回」，而不是「还没来得及回」，
+    不会把前面没回的消息连着新消息一起重新回。
+    """
+    if reply_no_send:
+        return NO_SEND_REPLY_NOTE
+    return final_response or ""
+
+
 SMOKE_MODE = os.getenv("TENSHI_SMOKE_MODE") == "1"
 _smoke_record: dict = {}
 
@@ -1158,6 +1170,7 @@ from config.prompts import (
     MEMORY_SHARED_EXPERIENCE_HEADER,
     MEMORY_WORLD_HISTORY_HEADER,
     MEMORY_WORLD_HISTORY_LOCAL_HEADER,
+    NO_SEND_REPLY_NOTE,
     REPLY_TIMESTAMP_PREFIX_SYSTEM_NOTE,
     SEARCH_AGENT_SUMMARY_USER_TEMPLATE,
     SEARCH_KEYWORD_REFINE_SYSTEM_PROMPT,
@@ -7097,6 +7110,7 @@ def _persist_unsafe_turn_outcome(*, reason: str, withdraw_ok: bool) -> bool:
                         msg["delivery_status"] = delivery_status
                         if withdraw_ok:
                             msg["no_send"] = True
+                            msg["bot_answer"] = NO_SEND_REPLY_NOTE
                         thinking = msg.get("bot_thinking")
                         if not isinstance(thinking, dict):
                             thinking = {}
@@ -8675,7 +8689,7 @@ def _main_impl(*, force_gemini_flash: bool = False):
 
     final_response = strip_choice_layer_markup(final_response or "")
     final_response_cleaned = strip_choice_layer_markup(final_response_cleaned or "") or final_response
-    last_msg['bot_answer'] = final_response
+    last_msg['bot_answer'] = persisted_bot_answer_for_turn(final_response, reply_no_send)
     last_msg.pop('bot_decision', None)
     if reply_no_send:
 
@@ -8733,7 +8747,7 @@ def _main_impl(*, force_gemini_flash: bool = False):
                 if msg['msg_id'] in unreplied_ids:
                     msg['replied_flag'] = True
                     if msg['msg_id'] == last_msg_id:
-                        msg['bot_answer'] = final_response
+                        msg['bot_answer'] = persisted_bot_answer_for_turn(final_response, reply_no_send)
                         msg['delivery_status'] = (
                             "no_send" if reply_no_send
                             else getattr(streamer, "delivery_status", "delivery_unknown")

@@ -507,5 +507,52 @@ class RecoveryExclusionTest(unittest.TestCase):
             os.unlink(path)
 
 
+class NoSendPersistenceTest(unittest.TestCase):
+    """主动不回落盘：保留 bot_answer 并写入系统提示，下一轮历史里不再像「还没回」。"""
+
+    @classmethod
+    def setUpClass(cls):
+        import tenshi_reply
+
+        cls.tr = tenshi_reply
+
+    def test_persisted_bot_answer_keeps_note_for_no_send(self):
+        note = self.tr.NO_SEND_REPLY_NOTE
+        self.assertTrue(note.strip())
+        self.assertIn("决定不回", note)
+        self.assertIn("不是还没来得及回", note)
+        self.assertEqual(self.tr.persisted_bot_answer_for_turn("", True), note)
+        self.assertEqual(self.tr.persisted_bot_answer_for_turn("哼", False), "哼")
+
+    def test_note_survives_normalization_and_prune(self):
+        import tenshi_utils
+
+        note = self.tr.NO_SEND_REPLY_NOTE
+        self.assertEqual(self.tr.normalize_bot_answer_for_persistence(note), note)
+        kept = tenshi_utils.prune_empty_fields({"bot_answer": note, "no_send": True})
+        self.assertEqual(kept.get("bot_answer"), note)
+
+    def test_no_send_turn_replays_as_assistant_note_and_is_not_unreplied(self):
+        import tenshi_utils
+
+        note = self.tr.NO_SEND_REPLY_NOTE
+        history = [  # newest-first
+            {"msg_id": "m2", "time": 200, "user_query": "在吗"},
+            {
+                "msg_id": "m1",
+                "time": 100,
+                "user_query": "前面那条",
+                "replied_flag": True,
+                "no_send": True,
+                "bot_answer": note,
+            },
+        ]
+        run = tenshi_utils.select_unreplied_run(history)
+        self.assertEqual([m["msg_id"] for m in run], ["m2"])
+        msgs = self.tr.build_messages_payload_from_chat_history(history)
+        self.assertEqual([m["role"] for m in msgs], ["user", "assistant", "user"])
+        self.assertIn(note, msgs[1]["content"])
+
+
 if __name__ == "__main__":
     unittest.main()
