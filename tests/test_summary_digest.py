@@ -41,9 +41,9 @@ def _create_memory_db(path: Path, chats: int, events: int) -> None:
 
 
 def _seed(root: Path) -> None:
-    (root / "data/knowledge_base_events").mkdir(parents=True)
-    (root / "data/knowledge_base_shared_experience").mkdir(parents=True)
-    (root / "logs").mkdir(parents=True)
+    (root / "data/knowledge_base_events").mkdir(parents=True, exist_ok=True)
+    (root / "data/knowledge_base_shared_experience").mkdir(parents=True, exist_ok=True)
+    (root / "logs").mkdir(parents=True, exist_ok=True)
     write_json(
         root / "data/knowledge_base.json",
         {
@@ -356,3 +356,47 @@ def test_send_cf_email_builds_object_addresses(monkeypatch):
     assert captured["body"]["to"] == {"address": "owner@example.com", "name": "大小姐"}
     assert captured["body"]["subject"] == "测试"
     assert captured["body"]["text"] == "大小姐：\n正文"
+
+
+def test_queue_prepares_baseline_before_persist_and_sends_after(tmp_path, monkeypatch):
+    from rp_core import full_service as service
+    from rp_core.data_init import initialize_data
+
+    initialize_data(tmp_path, driver="tenshi-v1")
+    write_json(
+        tmp_path / "identity.json",
+        {"allowed_user_ids": [1], "telegram": {"chat_id": 1, "allowed_chat_ids": [1]}},
+    )
+    _seed(tmp_path)
+    write_json(tmp_path / ".rp/maintenance.json", {"summary": 1})
+    monkeypatch.setenv("RP_ALLOW_LIVE", "1")
+    monkeypatch.setattr(service, "merge_staging", lambda root: None)
+    monkeypatch.setattr(service, "overdue_tasks", lambda root, config: [])
+    events = []
+
+    def fake_run(root, task, **kwargs):
+        if task == "summary":
+            write_json(
+                root / "data/summary_cursor.json",
+                {"last_summarized_time": 200.0, "updated_at": "2026-12-21 07:07:06"},
+            )
+            return {"status": "completed"}
+        return {"status": "completed"}
+
+    def fake_persist(root, branch, *, task):
+        events.append(("persist", task, (root / summary_digest.BASELINE_RELATIVE_PATH).exists()))
+
+    def fake_deliver(ticket, **kwargs):
+        events.append(("send", ticket["subject"]))
+        return {"sent": True, "subject": ticket["subject"]}
+
+    monkeypatch.setattr(service, "run_full", fake_run)
+    monkeypatch.setattr(service, "persist", fake_persist)
+    monkeypatch.setattr(summary_digest, "deliver", fake_deliver)
+    result = service.run_queue(
+        tmp_path,
+        {"persistence": {"driver": "git"}, "maintenance_seconds": {"summary": 10800}},
+    )
+    assert result["failed"] == 0
+    assert events[0] == ("persist", "summary", True)
+    assert events[1][0] == "send" and events[1][1].startswith("[卷宗摘要] 12-21 07:07:06")
