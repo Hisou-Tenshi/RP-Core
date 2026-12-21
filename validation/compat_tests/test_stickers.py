@@ -133,7 +133,9 @@ class ParseTest(_LibMixin, unittest.TestCase):
 
 class PromptTest(_LibMixin, unittest.TestCase):
     def _expected_plain(self, card):
-        proto = rts.TYPING_PROTOCOL.replace("{medium}", rts.MEDIUM_TELEGRAM)
+        proto = rts.TYPING_PROTOCOL.replace("{medium}", rts.MEDIUM_TELEGRAM).replace(
+            "{no_reply_rule}", rts.TYPING_NO_REPLY_CLAUSE
+        )
         return f"{card.strip()}\n\n{proto}"
 
     def test_disabled_prompt_byte_identical(self):

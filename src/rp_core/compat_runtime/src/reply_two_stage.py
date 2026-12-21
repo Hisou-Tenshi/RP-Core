@@ -39,7 +39,6 @@ from config.persona import (
     INNER_REPLY_PROTOCOL,
     MEDIUM_TELEGRAM,
     TYPING_BACKGROUND_LEAD,
-    TYPING_NSFW_NO_REPLY_CLAUSE,
     TYPING_NSFW_PROTOCOL,
     TYPING_NO_REPLY_CLAUSE,
     TYPING_PROTOCOL,
@@ -225,8 +224,10 @@ def build_typing_system(
     不含工具说明。2026-10-29：打字只凭角色卡 + 心里那段，心里默认已知的叫法、关系、近况全丢了，
     打出来更冷，还跟心里自相矛盾。给了背景时 bond_block 通常留空（背景里已有完整的「我和他」）。
     为空时输出与没有这一层时逐字一致。
-    nsfw：NSFW 回合的打字阶段不许不回。为 True 时把协议里「打算是不回，就只写（不回）」
-    那一句换成禁止不回的写法，并在 system 末尾追加 TYPING_NSFW_PROTOCOL；默认 False 时输出逐字不变。
+    nsfw：NSFW 回合的打字阶段不许不回。协议里「{no_reply_rule}」占位（紧跟
+    「…不写旁白和说明。」之后）：正常回合注入 TYPING_NO_REPLY_CLAUSE（「不回」说明）；
+    NSFW 回合不注入该说明（占位留空），改为在协议末尾追加 TYPING_NSFW_PROTOCOL（要求必须回）。
+    默认 False 时输出与原先逐字一致。
     """
     if sticker_block is None:
         try:
@@ -242,8 +243,10 @@ def build_typing_system(
         med = f"{med}\n\n{reaction_block.strip()}"
     proto = TYPING_PROTOCOL.replace("{medium}", med)
     if nsfw:
-        proto = proto.replace(TYPING_NO_REPLY_CLAUSE, TYPING_NSFW_NO_REPLY_CLAUSE)
+        proto = proto.replace("{no_reply_rule}", "")
         proto = f"{proto}\n\n{TYPING_NSFW_PROTOCOL}"
+    else:
+        proto = proto.replace("{no_reply_rule}", TYPING_NO_REPLY_CLAUSE)
     card = (persona_card or "").strip()
     bond = (bond_block or "").strip()
     if bond:

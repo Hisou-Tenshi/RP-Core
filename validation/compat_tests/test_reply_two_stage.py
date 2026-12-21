@@ -190,18 +190,27 @@ class PureFunctionTest(unittest.TestCase):
         self.assertNotIn("note_patch", s)
 
     def test_typing_system_nsfw_forbids_no_reply(self):
-        """NSFW 回合的打字 system：把「可以不回」换成必须回，并追加禁止不回协议。"""
+        """打字协议占位注入：正常回合在「不写旁白和说明。」后注入「不回」说明；
+        NSFW 回合不注入该说明，改为在协议末尾追加「必须回」说明。"""
         plain = rts.build_typing_system("CARD", sticker_block="")
         nsfw = rts.build_typing_system("CARD", sticker_block="", nsfw=True)
-        self.assertIn("打算是不回，就在第二行只写：（不回）", plain)
+        # 正常回合：紧跟在句子后注入原来的「不回」说明，逐字还原。
+        self.assertIn(
+            "不写旁白和说明。打算是不回，就在第二行只写：（不回）\n打算行",
+            plain,
+        )
         self.assertNotIn("这一轮：必须回", plain)
-        self.assertNotIn("不写旁白和说明。打算是不回，就在第二行只写：（不回）", nsfw)
-        self.assertIn("这一轮没有「不回」这个选项", nsfw)
+        # NSFW 回合：该位置不注入「不回」说明，占位不留痕迹。
+        self.assertIn("不写旁白和说明。\n打算行", nsfw)
+        self.assertNotIn("打算是不回", nsfw)
         self.assertIn("# 这一轮：必须回", nsfw)
+        self.assertIn("没有「不回」这个选项", nsfw)
         self.assertIn("不许不回", nsfw)
         self.assertIn("【打算】", nsfw)
-        self.assertNotIn("{medium}", nsfw)
-        self.assertNotIn("note_patch", nsfw)
+        for text in (plain, nsfw):
+            self.assertNotIn("{no_reply_rule}", text)
+            self.assertNotIn("{medium}", text)
+            self.assertNotIn("note_patch", text)
 
     def test_inner_protocols(self):
         self.assertIn("现在不是回他", rts.inner_protocol(False))
