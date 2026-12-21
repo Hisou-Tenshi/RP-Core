@@ -1,71 +1,78 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-21T15:00:44+00:00",
+  "generated_at_utc": "2026-12-21T18:00:47+00:00",
   "window": 500,
   "sample_size": 500,
   "providers": {
-    "gpt": {
-      "dragon": {
-        "calls": 93,
-        "success": 65,
-        "failure": 28
-      },
-      "codeyu": {
-        "calls": 28,
-        "success": 28,
-        "failure": 0
-      }
-    },
     "gemini": {
       "dragon": {
-        "calls": 129,
-        "success": 52,
-        "failure": 77
+        "calls": 114,
+        "success": 51,
+        "failure": 63
       },
       "codeyu": {
-        "calls": 77,
-        "success": 49,
-        "failure": 28
+        "calls": 63,
+        "success": 38,
+        "failure": 25
       },
       "official": {
-        "calls": 28,
+        "calls": 25,
         "success": 1,
-        "failure": 27
+        "failure": 24
+      }
+    },
+    "gpt": {
+      "dragon": {
+        "calls": 99,
+        "success": 70,
+        "failure": 29
+      },
+      "codeyu": {
+        "calls": 29,
+        "success": 29,
+        "failure": 0
       }
     },
     "deepseek": {
       "official": {
-        "calls": 46,
-        "success": 46,
+        "calls": 49,
+        "success": 49,
+        "failure": 0
+      }
+    },
+    "magmarouter": {
+      "official": {
+        "calls": 56,
+        "success": 54,
+        "failure": 2
+      }
+    },
+    "openrouter": {
+      "official": {
+        "calls": 2,
+        "success": 2,
+        "failure": 0
+      }
+    },
+    "grok": {
+      "dragon": {
+        "calls": 1,
+        "success": 1,
         "failure": 0
       }
     },
     "qwen": {
       "official": {
-        "calls": 41,
-        "success": 41,
+        "calls": 43,
+        "success": 43,
         "failure": 0
       }
     },
     "claude": {
       "dragon": {
-        "calls": 21,
-        "success": 14,
+        "calls": 19,
+        "success": 12,
         "failure": 7
-      }
-    },
-    "magmarouter": {
-      "official": {
-        "calls": 36,
-        "success": 35,
-        "failure": 1
-      }
-    },
-    "openrouter": {
-      "official": {
-        "calls": 1,
-        "success": 1,
-        "failure": 0
       }
     }
   }
