@@ -21,8 +21,7 @@ from datetime import datetime, timezone, timedelta
 import re
 
 
-sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
-
+sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 
 def _is_empty_value(v: Any) -> bool:
     if v is None:
@@ -32,7 +31,6 @@ def _is_empty_value(v: Any) -> bool:
     if isinstance(v, (list, tuple, set, dict)):
         return len(v) == 0
     return False
-
 
 def prune_empty_fields(obj: Any) -> Any:
     """
@@ -57,7 +55,6 @@ def prune_empty_fields(obj: Any) -> Any:
         return out_list
     return obj
 
-
 def _conv_last_time(conv: Dict[str, Any]) -> float:
     hist = conv.get("chat_history") or []
     if not hist:
@@ -72,7 +69,6 @@ def _conv_last_time(conv: Dict[str, Any]) -> float:
         if t > best:
             best = t
     return best
-
 
 def ensure_tenshi_log_newest_first(data: Any) -> Tuple[Any, bool]:
     """
@@ -91,6 +87,8 @@ def ensure_tenshi_log_newest_first(data: Any) -> Tuple[Any, bool]:
         if not isinstance(conv, dict):
             new_data.append(conv)
             continue
+
+
 
         hist0 = conv.get("chat_history")
         if isinstance(hist0, list) and hist0:
@@ -120,16 +118,16 @@ def ensure_tenshi_log_newest_first(data: Any) -> Tuple[Any, bool]:
             t1 = (hist[1] or {}).get("time", 0)
             try:
                 if float(t0) < float(t1):
+
                     conv = dict(conv)
-                    conv["chat_history"] = sorted(
-                        hist, key=lambda m: (m or {}).get("time", 0), reverse=True
-                    )
+                    conv["chat_history"] = sorted(hist, key=lambda m: (m or {}).get("time", 0), reverse=True)
                     changed = True
             except Exception:
                 pass
         new_data.append(conv)
 
     if len(new_data) >= 2:
+
         try:
             if _conv_last_time(new_data[0]) < _conv_last_time(new_data[1]):
                 new_data = sorted(new_data, key=_conv_last_time, reverse=True)
@@ -198,6 +196,7 @@ def select_unreplied_messages(
     return None, []
 
 
+
 _RELATIVE_TS_PREFIX_RE = re.compile(r"^（[^）]{1,24}）\s*")
 
 
@@ -247,9 +246,11 @@ def evaluate_stream_final_consistency(
         return result
 
     if streamed in final:
+
         return result
 
     if final in streamed:
+
         result["streamed_superset"] = True
         return result
 
@@ -318,7 +319,11 @@ def dedupe_back_to_back_long_repeat(
 
 
 def scan_newest_first_until_bool_flip(
-    items: List[Dict[str, Any]], *, field: str, desired_value: bool, confirm_after_flip_n: int = 0
+    items: List[Dict[str, Any]],
+    *,
+    field: str,
+    desired_value: bool,
+    confirm_after_flip_n: int = 0
 ) -> Tuple[List[Dict[str, Any]], bool, int]:
     """
     扫描一个“最新在前”的列表，返回满足 `item[field] == desired_value` 的前缀片段。
@@ -353,7 +358,9 @@ def scan_newest_first_until_bool_flip(
             confirm_remaining -= 1
             continue
 
+
         if v == desired_value:
+
             flip_observed = False
             prefix.append(it)
             continue
@@ -364,12 +371,13 @@ def scan_newest_first_until_bool_flip(
 
     return prefix, flip_observed, scanned
 
-
 def get_master_key():
     """从源字符串派生一个稳定的 32 字节 URL 安全 Base64 密钥。"""
     source = tenshi_config.MASTER_KEY_SOURCE
 
+
     if source:
+
         source = source.strip()
 
         for char in ['"', "'", "\\", "="]:
@@ -377,11 +385,12 @@ def get_master_key():
 
         source = source.lower()
     else:
+
         raise ValueError("灯！！MASTER_KEY_SOURCE 竟然是空的！没它我可没法帮你守护秘密。")
 
-    digest = hashlib.sha256(source.encode("utf-8")).digest()
-    return base64.urlsafe_b64encode(digest)
 
+    digest = hashlib.sha256(source.encode('utf-8')).digest()
+    return base64.urlsafe_b64encode(digest)
 
 def encrypt_content_wrapped(data):
     """
@@ -389,31 +398,31 @@ def encrypt_content_wrapped(data):
     返回格式：{ "data": <enc_data_b64>, "key": <enc_key_b64> }
     """
     try:
+
         msg_key = Fernet.generate_key()
         f_msg = Fernet(msg_key)
 
+
         if isinstance(data, str):
-            data = data.encode("utf-8")
+            data = data.encode('utf-8')
         encrypted_data = f_msg.encrypt(data)
+
 
         master_key = get_master_key()
         f_master = Fernet(master_key)
         encrypted_key = f_master.encrypt(msg_key)
 
         return {
-            "data": base64.b64encode(encrypted_data).decode("utf-8"),
-            "key": base64.b64encode(encrypted_key).decode("utf-8"),
+            "data": base64.b64encode(encrypted_data).decode('utf-8'),
+            "key": base64.b64encode(encrypted_key).decode('utf-8')
         }
     except Exception as e:
         print(f"加密失败：{e}")
 
         return {
-            "data": base64.b64encode(
-                data if isinstance(data, bytes) else data.encode("utf-8")
-            ).decode("utf-8"),
-            "key": "UNENCRYPTED",
+            "data": base64.b64encode(data if isinstance(data, bytes) else data.encode('utf-8')).decode('utf-8'),
+            "key": "UNENCRYPTED"
         }
-
 
 def decrypt_content_wrapped(wrapped_obj):
     """
@@ -427,8 +436,10 @@ def decrypt_content_wrapped(wrapped_obj):
         if not enc_data_b64:
             return "[Empty Data]"
 
+
         if enc_key_b64 == "UNENCRYPTED":
-            return base64.b64decode(enc_data_b64).decode("utf-8")
+            return base64.b64decode(enc_data_b64).decode('utf-8')
+
 
         master_key = get_master_key()
         f_master = Fernet(master_key)
@@ -436,15 +447,15 @@ def decrypt_content_wrapped(wrapped_obj):
         encrypted_key_bytes = base64.b64decode(enc_key_b64)
         msg_key = f_master.decrypt(encrypted_key_bytes)
 
+
         f_msg = Fernet(msg_key)
         encrypted_data_bytes = base64.b64decode(enc_data_b64)
         decrypted_data = f_msg.decrypt(encrypted_data_bytes)
 
-        return decrypted_data.decode("utf-8")
+        return decrypted_data.decode('utf-8')
 
     except Exception as e:
         return f"[Decryption Failed: {e}]"
-
 
 class FileLock:
     def __init__(self, lock_file_path, timeout=30):
@@ -456,13 +467,16 @@ class FileLock:
         start_time = time.time()
         while True:
             try:
+
                 fd = os.open(self.lock_file, os.O_CREAT | os.O_EXCL | os.O_RDWR)
                 os.close(fd)
                 return self
             except FileExistsError:
+
                 try:
                     mtime = os.path.getmtime(self.lock_file)
                     if time.time() - mtime > self.timeout + 60:
+
                         try:
                             os.remove(self.lock_file)
                             print(f"已移除失效锁文件：{self.lock_file}")
@@ -470,12 +484,14 @@ class FileLock:
                             pass
                         continue
                 except FileNotFoundError:
+
                     continue
 
                 if time.time() - start_time > self.timeout:
                     raise TimeoutError(f"在 {self.timeout}s 内无法获取锁：{self.lock_file}")
                 time.sleep(self.check_interval)
             except OSError as e:
+
                 if time.time() - start_time > self.timeout:
                     raise e
                 time.sleep(self.check_interval)
@@ -486,10 +502,8 @@ class FileLock:
         except FileNotFoundError:
             pass
 
-
 class PollingFilter(logging.Filter):
     """从文件日志中过滤掉轮询相关日志。"""
-
     def filter(self, record):
         msg = record.getMessage().lower()
         if "polling" in msg or "getupdates" in msg:
@@ -528,7 +542,7 @@ def _sanitize_actions_message_body(msg: str) -> str:
     for marker in block_markers:
         if marker in msg:
             idx = msg.index(marker)
-            body = msg[idx + len(marker) :]
+            body = msg[idx + len(marker):]
             return msg[: idx + len(marker)] + _redact_payload("", body)
 
     single_prefixes = (
@@ -540,7 +554,7 @@ def _sanitize_actions_message_body(msg: str) -> str:
     )
     for prefix in single_prefixes:
         if msg.startswith(prefix):
-            return prefix + _redact_payload("", msg[len(prefix) :])
+            return prefix + _redact_payload("", msg[len(prefix):])
 
     if " with input: " in msg and msg.startswith("Executing tool: "):
         head, rest = msg.split(" with input: ", 1)
@@ -584,7 +598,7 @@ def sanitize_actions_console_line(text: str) -> str:
     for p in ("[reply][stderr] ", "[reply] "):
         if text.startswith(p):
             proc_prefix = p
-            text = text[len(p) :]
+            text = text[len(p):]
             break
 
     log_prefix = ""
@@ -594,7 +608,7 @@ def sanitize_actions_console_line(text: str) -> str:
     )
     if m:
         log_prefix = m.group(1)
-        text = text[len(log_prefix) :]
+        text = text[len(log_prefix):]
 
     sanitized = _sanitize_actions_message_body(text)
     return proc_prefix + log_prefix + sanitized + newline
@@ -618,11 +632,7 @@ def install_actions_console_redaction() -> None:
                     text = data.decode(stream.encoding or "utf-8", errors="replace")
                 except Exception:
                     return orig_write(data)
-                return orig_write(
-                    sanitize_actions_console_line(text).encode(
-                        stream.encoding or "utf-8", errors="replace"
-                    )
-                )
+                return orig_write(sanitize_actions_console_line(text).encode(stream.encoding or "utf-8", errors="replace"))
             return orig_write(sanitize_actions_console_line(str(data)))
 
         stream.write = write
@@ -690,30 +700,33 @@ def setup_logger(name, log_file_path, level=logging.DEBUG):
     logger = logging.getLogger(name)
     logger.setLevel(level)
 
+
     if logger.hasHandlers():
         logger.handlers.clear()
 
-    formatter = _BeijingFormatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+
+    formatter = _BeijingFormatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+
 
     console_handler = logging.StreamHandler(sys.stdout)
     console_handler.setLevel(level)
     if actions_console_redaction_enabled():
-        console_handler.setFormatter(
-            _RedactingFormatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
-        )
+
+        console_handler.setFormatter(_RedactingFormatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s'))
     else:
         console_handler.setFormatter(formatter)
     logger.addHandler(console_handler)
+
+
 
     log_dir = os.path.dirname(log_file_path)
     if log_dir and not os.path.exists(log_dir):
         os.makedirs(log_dir, exist_ok=True)
 
-    file_handler = RotatingFileHandler(
-        log_file_path, maxBytes=10 * 1024 * 1024, backupCount=5, encoding="utf-8"
-    )
+    file_handler = RotatingFileHandler(log_file_path, maxBytes=10*1024*1024, backupCount=5, encoding='utf-8')
     file_handler.setFormatter(formatter)
     file_handler.setLevel(level)
+
 
     file_handler.addFilter(PollingFilter())
 
@@ -728,7 +741,6 @@ def append_llm_trace(record: Dict[str, Any], *, trace_path: str | None = None) -
     log_update 等应传入 trace_path=tenshi_config.SUMMARY_LLM_TRACE_PATH 与回复 trace 脱钩。
     """
     try:
-
         def _truncate_str(s: str, *, max_len: int = 2000, head: int = 1200, tail: int = 300) -> str:
             if not isinstance(s, str):
                 return s
@@ -740,19 +752,19 @@ def append_llm_trace(record: Dict[str, Any], *, trace_path: str | None = None) -
             suffix = f"\n...[已截断 {len(s) - (head + tail)} 个字符]...\n"
             return s[:head] + suffix + (s[-tail:] if tail else "")
 
-        path = (
-            trace_path
-            or getattr(tenshi_config, "LLM_TRACE_PATH", None)
-            or os.path.join(tenshi_config.PROJECT_ROOT, "logs", "llm_trace.jsonl")
+        path = trace_path or getattr(tenshi_config, "LLM_TRACE_PATH", None) or os.path.join(
+            tenshi_config.PROJECT_ROOT, "logs", "llm_trace.jsonl"
         )
         log_dir = os.path.dirname(path)
         if log_dir and not os.path.exists(log_dir):
             os.makedirs(log_dir, exist_ok=True)
 
+
         if "ts" not in record:
             record["ts"] = time.time()
         if "source" not in record:
             record["source"] = "unknown"
+
 
         for k in ["prompt", "system_prompt", "user_prompt"]:
             v = record.get(k)
@@ -776,12 +788,15 @@ def append_llm_trace(record: Dict[str, Any], *, trace_path: str | None = None) -
         return False
 
 
+
 # Explicit child outcome, only for failures proven to precede outbound delivery.
 REPLY_PREDELIVERY_FAILURE_EXIT = 76
 REPLY_SCRIPT_TIMEOUT_SEC = float(os.getenv("REPLY_SCRIPT_TIMEOUT_SEC") or 1260.0)
 
 
-INCOMPLETE_REPLY_SUFFIX = "\n\n——（以上回复因系统原因未能完整生成，此处为已输出部分的存档。）"
+INCOMPLETE_REPLY_SUFFIX = (
+    "\n\n——（以上回复因系统原因未能完整生成，此处为已输出部分的存档。）"
+)
 
 _REPLY_FAILURE_REASON_TEXT = {
     "timeout": "回复脚本执行超时（已超过 {timeout_min} 分钟上限）",
@@ -805,9 +820,7 @@ def format_reply_failure_telegram_message(
 ) -> str:
     """构造发往 Telegram 的完整报错说明（不落盘）。"""
     timeout_min = int(REPLY_SCRIPT_TIMEOUT_SEC // 60)
-    situation = _REPLY_FAILURE_REASON_TEXT.get(reason, "回复生成失败").format(
-        timeout_min=timeout_min
-    )
+    situation = _REPLY_FAILURE_REASON_TEXT.get(reason, "回复生成失败").format(timeout_min=timeout_min)
     if reason == "crash" and return_code is not None:
         situation += f"（退出码 {return_code}）"
 
@@ -895,9 +908,7 @@ def format_reply_failure_email(
 ) -> Tuple[str, str]:
     """构造发往主人的回复失败详情邮件，返回 ``(subject, body)``。"""
     timeout_min = int(REPLY_SCRIPT_TIMEOUT_SEC // 60)
-    situation = _REPLY_FAILURE_REASON_TEXT.get(reason, "回复生成失败").format(
-        timeout_min=timeout_min
-    )
+    situation = _REPLY_FAILURE_REASON_TEXT.get(reason, "回复生成失败").format(timeout_min=timeout_min)
     if reason == "crash" and return_code is not None:
         situation += f"（退出码 {return_code}）"
     short_reason = _REPLY_FAILURE_REASON_SUBJECT.get(reason, "回复生成失败")
@@ -1006,7 +1017,6 @@ def format_no_reply_notice_telegram_message() -> str:
         return text
     return "【系统小提醒】天子这次选择不回你。"
 
-
 _LLM_TRACE_STREAM_SOURCES = frozenset(
     {
         "tenshi_reply.gemini.stream",
@@ -1015,12 +1025,16 @@ _LLM_TRACE_STREAM_SOURCES = frozenset(
 )
 
 
+
+
+
 PERCEPTION_TRACE_SOURCE_PREFIX = "perception_layer."
 PERCEPTION_TRACE_BEGIN_SOURCE = "perception_layer.begin"
 PERCEPTION_TRACE_END_SOURCE = "perception_layer.end"
 
 
 PERCEPTION_TRACE_MAX_SPAN_SEC = 30 * 60
+
 
 
 INNER_TRACE_BEGIN_SOURCE = "tenshi_reply.inner.begin"
@@ -1101,16 +1115,14 @@ def recover_reply_text_from_llm_trace(since_ts: Optional[float] = None) -> Tuple
         ts = float(rec.get("ts") or 0)
         source = str(rec.get("source") or "")
 
-        if (
-            source.startswith(PERCEPTION_TRACE_SOURCE_PREFIX)
-            or source in _EXCLUDED_TURN_BEGIN_SOURCES
-            or source in _EXCLUDED_TURN_END_SOURCES
-        ):
+
+        if source.startswith(PERCEPTION_TRACE_SOURCE_PREFIX) or source in _EXCLUDED_TURN_BEGIN_SOURCES or source in _EXCLUDED_TURN_END_SOURCES:
             if source in _EXCLUDED_TURN_END_SOURCES:
                 if open_end is None:
                     open_end = ts
             elif source in _EXCLUDED_TURN_BEGIN_SOURCES:
                 if open_end is None:
+
                     perception_intervals.append((ts, ts + PERCEPTION_TRACE_MAX_SPAN_SEC))
                 else:
                     perception_intervals.append((ts, open_end))
@@ -1141,10 +1153,11 @@ def recover_reply_text_from_llm_trace(since_ts: Optional[float] = None) -> Tuple
                     final_stream_candidates.append((ts, joined))
 
     if open_end is not None:
+
         perception_intervals.append((float("-inf"), open_end))
 
-    if perception_intervals:
 
+    if perception_intervals:
         def _belongs_to_perception_turn(candidate_ts: float) -> bool:
             return any(lo <= candidate_ts <= hi for lo, hi in perception_intervals)
 
@@ -1155,6 +1168,8 @@ def recover_reply_text_from_llm_trace(since_ts: Optional[float] = None) -> Tuple
             if _belongs_to_perception_turn(ts)
         )
         if dropped:
+
+
             logging.getLogger("TenshiLogger").warning(
                 "[llm-trace-recover] 窗口内有 %d 段感知层轮次；已丢弃 %d 条落在其中的 trace 候选，"
                 "避免把感知层的正文当成本轮回复。",
@@ -1170,6 +1185,7 @@ def recover_reply_text_from_llm_trace(since_ts: Optional[float] = None) -> Tuple
         ]
 
     if stream_tokens:
+
         stream_tokens.sort(key=lambda x: x[0])
         return "".join(t for _, t in stream_tokens).strip(), False
 
@@ -1220,10 +1236,7 @@ def persist_partial_bot_answer(
             user_id_s = str(user_id)
             patched = False
             for conv in data:
-                if (
-                    str(conv.get("conversation_id")) != user_id_s
-                    and str(conv.get("user_id")) != user_id_s
-                ):
+                if str(conv.get("conversation_id")) != user_id_s and str(conv.get("user_id")) != user_id_s:
                     continue
                 for msg in conv.get("chat_history", []):
                     if str(msg.get("msg_id")) != msg_id_s:
@@ -1262,16 +1275,8 @@ def format_chat_memory_content(*, ts: float, user_query: Any = None, bot_answer:
     except Exception:
         time_str = datetime.fromtimestamp(time.time(), tz).strftime("%Y-%m-%d %H:%M")
 
-    uq = (
-        user_query
-        if isinstance(user_query, str)
-        else ("" if user_query is None else str(user_query))
-    )
-    ba = (
-        bot_answer
-        if isinstance(bot_answer, str)
-        else ("" if bot_answer is None else str(bot_answer))
-    )
+    uq = user_query if isinstance(user_query, str) else ("" if user_query is None else str(user_query))
+    ba = bot_answer if isinstance(bot_answer, str) else ("" if bot_answer is None else str(bot_answer))
     uq = uq.strip()
     ba = ba.strip()
 
@@ -1280,6 +1285,15 @@ def format_chat_memory_content(*, ts: float, user_query: Any = None, bot_answer:
     if ba:
         return f"[{time_str}]\n{tenshi_config.CHAT_SCORE_BOT_LABEL}: {ba}"
     return ""
+
+
+
+
+
+
+
+
+
 
 
 _REPLY_QUOTE_MEDIA_LABELS = {
@@ -1351,10 +1365,12 @@ def format_reply_quote_block(msg: dict, max_chars: int | None = None) -> str:
     body_text = reply_to.get("text")
     body_text = body_text.strip() if isinstance(body_text, str) else ""
 
+
     is_partial = bool(quote_text)
     chosen = quote_text or body_text
     if chosen:
         if from_bot:
+
             chosen = sanitize_model_text(chosen)
 
         chosen = _truncate_reply_quote_body(chosen, max_chars)
@@ -1364,6 +1380,7 @@ def format_reply_quote_block(msg: dict, max_chars: int | None = None) -> str:
         if when:
             return f"（引用{who} {when} {tail}：「{chosen}」）"
         return f"（引用{who} {tail}：「{chosen}」）"
+
 
     if reply_to.get("has_media"):
         media_type = str(reply_to.get("media_type") or "").strip().lower()
