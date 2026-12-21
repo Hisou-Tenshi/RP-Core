@@ -62,6 +62,34 @@ def test_nsfw_task_model_accepts_only_its_three_ordinary_providers():
             validator.validate_config(config)
 
 
+def test_daily_summary_tasks_accept_only_their_provider_pools():
+    validator = module(CODE / "src/_rp_model_config.py", "model_config_summary_test")
+    current = json.loads((CODE / "model-config.json").read_text())
+    for task in ("summary", "summary_merge"):
+        config = copy.deepcopy(current)
+        config["task_models"][task] = next(
+            m["id"] for m in config["models"] if m["provider"] == "deepseek"
+        )
+        validator.validate_config(config)
+        bad = copy.deepcopy(current)
+        bad["task_models"][task] = next(
+            m["id"] for m in bad["models"] if m["provider"] == "claude"
+        )
+        with pytest.raises(ValueError, match=task):
+            validator.validate_config(bad)
+    config = copy.deepcopy(current)
+    config["task_models"]["relationship"] = next(
+        m["id"] for m in config["models"] if m["provider"] == "claude" and m["tier"] == "flash"
+    )
+    validator.validate_config(config)
+    bad = copy.deepcopy(current)
+    bad["task_models"]["relationship"] = next(
+        m["id"] for m in bad["models"] if m["provider"] == "deepseek"
+    )
+    with pytest.raises(ValueError, match="relationship"):
+        validator.validate_config(bad)
+
+
 def test_shared_json_edits_reach_real_full_engine_without_private_code(tmp_path):
     sandbox = tmp_path / "runtime"
     shutil.copytree(CODE / "src", sandbox / "src")
@@ -80,12 +108,10 @@ def test_shared_json_edits_reach_real_full_engine_without_private_code(tmp_path)
         for chain in [
             *config["dialog_tiers"].values(),
             config["low_tier_pool"],
-            config["summary_models"],
         ]:
             chain[:] = [new_id if model == previous else model for model in chain]
     config["dialog_tiers"]["medium"] = ["claude-fixture-flash"]
     config["low_tier_pool"] = ["gemini-fixture-flash"]
-    config["summary_models"] = ["claude-fixture-pro"]
     config["environment"]["GPT_REASONING_EFFORT"] = "high"
     (sandbox / "model-config.json").write_text(json.dumps(config))
     card = sandbox / "character.json"
@@ -102,7 +128,9 @@ def test_shared_json_edits_reach_real_full_engine_without_private_code(tmp_path)
 import json
 from config import models, fixed
 print(json.dumps({"medium":models.dialog_chain_from_tier("medium")[0],
- "low":models.low_tier_flash_models(), "summary":models.claude_summary_model_chain(),
+ "low":models.low_tier_flash_models(), "summary":models.task_model_chain("summary"),
+ "summary_merge":models.task_model_chain("summary_merge"),
+ "relationship":models.task_model_chain("relationship")[0],
  "reasoning":fixed.GPT_REASONING_EFFORT}))
 """
     result = subprocess.run(
@@ -111,7 +139,9 @@ print(json.dumps({"medium":models.dialog_chain_from_tier("medium")[0],
     assert json.loads(result.stdout) == {
         "medium": "claude-fixture-flash",
         "low": ["gemini-fixture-flash"],
-        "summary": ["claude-fixture-pro"],
+        "summary": ["deepseek-v4-pro", "deepseek-flash"],
+        "summary_merge": ["deepseek-flash", "deepseek-v4-pro"],
+        "relationship": "claude-fixture-flash",
         "reasoning": "high",
     }
 

@@ -403,7 +403,7 @@ def _dedupe_models(models):
 
 
 def _merge_lite_models():
-    return tenshi_config.deepseek_merge_models()
+    return tenshi_config.task_model_chain("summary_merge")
 
 
 def _deepseek_generate_json_with_fallback(
@@ -485,51 +485,9 @@ def get_summary_with_fallback(text, existing_summary=None, summary_day: str | No
     user_prompt = f"以下是【当前对话记录】：\n{text}"
 
 
-    try:
-        from llm_routing import claude_summary_model_chain, run_claude_model_fallback
-        from tenshi_reply import call_claude
-
-        def _invoke_summary_claude(model_id: str) -> str:
-            result = call_claude(
-                model_id,
-                system_prompt,
-                [{"role": "user", "content": user_prompt}],
-            )
-            if isinstance(result, tuple):
-                return (result[0] or "") if result else ""
-            return result or ""
-
-        out_text = run_claude_model_fallback(
-            claude_summary_model_chain(),
-            _invoke_summary_claude,
-            max_attempts_per_model=int(
-                getattr(tenshi_config, "LOG_UPDATE_LLM_MAX_ATTEMPTS_PER_MODEL", 5) or 5
-            ),
-            base_sleep=float(getattr(tenshi_config, "LOG_UPDATE_LLM_BASE_SLEEP", 2.5) or 2.5),
-            log=logger,
-        )
-        if out_text:
-            try:
-                _append_summary_trace({
-                    "source": "log_update.summary",
-                    "provider": "claude",
-                    "model": claude_summary_model_chain()[0],
-                    "system_prompt": system_prompt,
-                    "user_prompt": user_prompt,
-                    "response_text": out_text,
-                })
-            except Exception:
-                pass
-            return out_text
-    except RuntimeError as e:
-        logger.warning(f"[Summary] Claude 降级链全部失败：{format_exception_inline(e)}")
-    except Exception as e:
-        logger.warning(f"[Summary] Claude 调用异常：{format_exception_inline(e)}")
-
-
     from deepseek_modules import call_deepseek
 
-    for model_name in tenshi_config.deepseek_merge_models():
+    for model_name in tenshi_config.task_model_chain("summary"):
         try:
             logger.info(f"[Summary] 正在尝试 DeepSeek {model_name}...")
             def _invoke_summary_deepseek(mn=model_name):

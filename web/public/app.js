@@ -58,7 +58,7 @@ const descriptions = {
   health:'从真实运行环境检查连接、鉴权和模型可用性。',
   models:'统一登记模型能力与代际，所有角色共享同一份模型目录。',
   routing:'调整对话分档、厂商容灾顺序与各厂商代理/官方通路优先级。',
-  settings:'辅助模型与向量：任务模型、NSFW 响应组、总结链、嵌入与公开连接参数。',
+  settings:'辅助模型与向量：任务模型、NSFW 响应组、嵌入与公开连接参数。',
 };
 const state = {tab:'health',config:null,original:null,sha:null,session:{},registry:[],health:null,filter:'all',search:'',busy:false};
 let poll;
@@ -246,6 +246,7 @@ const taskSpecs = [
   ['intent_analysis','意图分析模型',['deepseek']],['auxiliary','通用辅助模型',['deepseek']],
   ['nsfw','NSFW 响应组首选模型',NSFW_RESPONSE_PROVIDERS],
   ['nsfw_rewrite','NSFW 改写模型',['magmarouter']],['perception','感知层模型',['gemini']],['scoring','消息评分模型',['deepseek']],
+  ['summary','长期记忆总结模型',['deepseek']],['summary_merge','长期记忆整理模型',['deepseek']],
   ['context_compression','上下文压缩模型',['deepseek']],['relationship','关系反思模型',['claude']],
 ];
 const taskProvider = Object.fromEntries(taskSpecs.map(([key,,provider])=>[key,provider]));
@@ -270,9 +271,14 @@ function derivedTaskModel(task) {
     const low=(config.low_tier_pool||[]).map(byId).find(m=>providers.includes(m?.provider));if(low)return low.id;
     return [...pool].sort((a,b)=>(tierOrder[a.tier]-tierOrder[b.tier])||compareModels(a,b))[0]?.id||'';
   }
-  if(task==='relationship'){
-    const summary=(config.summary_models||[]).map(byId).find(m=>providers.includes(m?.provider));if(summary)return summary.id;
+  if(task==='summary'){
     const pro=pool.filter(m=>m.tier==='pro');return (pro[0]||chain[0]||pool[0])?.id||'';
+  }
+  if(task==='summary_merge'){
+    const flash=pool.filter(m=>m.tier==='flash');return (flash[0]||chain[0]||pool[0])?.id||'';
+  }
+  if(task==='relationship'){
+    const flash=pool.filter(m=>m.tier==='flash');return (flash[0]||chain[0]||pool[0])?.id||'';
   }
   return (chain[0]||pool[0])?.id||'';
 }
@@ -320,19 +326,19 @@ function renderModels() {
     const m=config.models[Number(input.closest('[data-model]').dataset.model)];const key=input.dataset.field;const previous=m[key];
     m[key]=input.type==='checkbox'?input.checked:input.type==='number'?(input.value===''&&key==='order'?null:Number(input.value)):input.value;
     if (key==='id') {
-      for (const chain of [...Object.values(config.dialog_tiers),config.low_tier_pool,config.summary_models]) chain.forEach((id,i)=>{if(id===previous)chain[i]=m.id;});
+      for (const chain of [...Object.values(config.dialog_tiers),config.low_tier_pool]) chain.forEach((id,i)=>{if(id===previous)chain[i]=m.id;});
     }
     renderRouting();renderSettings();updateDirty();
   });
   $('models').querySelectorAll('[data-delete-model]').forEach(button=>button.onclick=()=>{const i=Number(button.dataset.deleteModel);const id=config.models[i].id;
-    if ([...Object.values(config.dialog_tiers),config.low_tier_pool,config.summary_models].some(c=>c.includes(id))) {message('该模型仍被路由引用，请先在路由配置中移除引用。','error');return;}
+    if ([...Object.values(config.dialog_tiers),config.low_tier_pool].some(c=>c.includes(id))) {message('该模型仍被路由引用，请先在路由配置中移除引用。','error');return;}
     config.models.splice(i,1);renderModels();renderRouting();renderSettings();updateDirty();});
 }
 const chainFor = name => name.startsWith('tier:') ? state.config.dialog_tiers[name.slice(5)] : state.config[name];
 function chainCard(name,title,description) {
   const disabled=editable()?'':' disabled';const chain=chainFor(name);
-  const candidates=state.config.models.filter(m=>!chain.includes(m.id)&&(name!=='summary_models'||m.provider==='claude'));
-  return `<article class="panel route-card"><h2>${title}</h2><p class="route-description">${description}</p><div class="chain">${chain.length?chain.map((id,i)=>`<div class="chain-item"><span class="chain-index">${String(i+1).padStart(2,'0')}</span><code>${escape(id)}</code><button aria-label="上移 ${escape(id)}" data-chain="${name}" data-index="${i}" data-move="-1"${i===0||!editable()?' disabled':''}>↑</button><button aria-label="下移 ${escape(id)}" data-chain="${name}" data-index="${i}" data-move="1"${i===chain.length-1||!editable()?' disabled':''}>↓</button><button aria-label="移除 ${escape(id)}" data-chain="${name}" data-index="${i}" data-move="remove"${disabled}>×</button></div>`).join(''):`<div class="chain-empty">${name==='summary_models'?'自动使用完整 Claude 对话链，首选最高 Pro 模型。':'此档没有静态链首，由随机池和后续容灾接管。'}</div>`}</div><div class="chain-add"><label class="chain-add-label" for="chain-add-${name.replace(':','-')}">添加模型</label><select id="chain-add-${name.replace(':','-')}" aria-label="添加到 ${title}" data-chain-select="${name}"${disabled}><option value="" selected>请选择…</option>${candidates.map(m=>`<option value="${escape(m.id)}">${escape(m.id)}</option>`).join('')}</select><button class="button secondary" data-add-chain="${name}" disabled>添加</button></div></article>`;
+  const candidates=state.config.models.filter(m=>!chain.includes(m.id));
+  return `<article class="panel route-card"><h2>${title}</h2><p class="route-description">${description}</p><div class="chain">${chain.length?chain.map((id,i)=>`<div class="chain-item"><span class="chain-index">${String(i+1).padStart(2,'0')}</span><code>${escape(id)}</code><button aria-label="上移 ${escape(id)}" data-chain="${name}" data-index="${i}" data-move="-1"${i===0||!editable()?' disabled':''}>↑</button><button aria-label="下移 ${escape(id)}" data-chain="${name}" data-index="${i}" data-move="1"${i===chain.length-1||!editable()?' disabled':''}>↓</button><button aria-label="移除 ${escape(id)}" data-chain="${name}" data-index="${i}" data-move="remove"${disabled}>×</button></div>`).join(''):`<div class="chain-empty">此档没有静态链首，由随机池和后续容灾接管。</div>`}</div><div class="chain-add"><label class="chain-add-label" for="chain-add-${name.replace(':','-')}">添加模型</label><select id="chain-add-${name.replace(':','-')}" aria-label="添加到 ${title}" data-chain-select="${name}"${disabled}><option value="" selected>请选择…</option>${candidates.map(m=>`<option value="${escape(m.id)}">${escape(m.id)}</option>`).join('')}</select><button class="button secondary" data-add-chain="${name}" disabled>添加</button></div></article>`;
 }
 function modelChip(id) {
   const model=state.config.models.find(m=>m.id===id);
@@ -400,7 +406,7 @@ function renderSettings() {
   const rewritePrimary=overrides.nsfw_rewrite||derivedTaskModel('nsfw_rewrite');
   const openrouterPrimary=state.config.models.filter(m=>m.provider==='openrouter').sort(compareModels)[0]?.id||'';
   const nsfwPanel=`<div class="panel" data-nsfw-group><div class="panel-header"><div><h2>NSFW 响应组（独立于主对话链）</h2><p>NSFW 回合先按此组逐模型尝试，每个模型轮转完自己的全部启用通路后才换下一个模型。MagmaRouter、OpenRouter、Grok 都是普通模型，Grok 没有任何特殊待遇；整组失败后回落同档位主对话链（跳过已在本组试过的模型）。<code>task_models.nsfw</code> 指定的首选模型若在组内会置顶。</p></div></div><div class="chain">${nsfwModels.length?nsfwModels.map((m,i)=>`<div class="chain-item"><span class="chain-index">${String(i+1).padStart(2,'0')}</span><code>${escape(m.id)}</code><span class="provider-tag">${escape(providerLabel(m.provider))}</span></div>`).join(''):'<div class="chain-empty">当前没有 MagmaRouter / OpenRouter / Grok 模型。</div>'}</div><p class="route-description">NSFW 改写辅助链：<code>${escape(rewritePrimary)}</code>（MagmaRouter）→ <code>${escape(openrouterPrimary)}</code>（OpenRouter），与 Grok 无关；仅用于 NSFW 内容改写。</p></div>`;
-  $('settings').innerHTML=`<div class="panel"><div class="panel-header"><div><h2>前置路由与后置审查</h2><p>两项任务只接受 GPT 模型；留空表示默认（自动派生），保存时移除对应键。</p></div></div><div class="field-grid">${primary}</div></div>${nsfwPanel}<div class="panel"><div class="panel-header"><div><h2>辅助模型版本</h2><p>覆盖各辅助任务的首选模型；未覆盖时按运行时规则自动派生。NSFW 响应组首选模型可从 MagmaRouter / OpenRouter / Grok 三厂商中任选，其余任务只接受对应厂商。</p></div></div><div class="table-scroll"><table class="task-table"><thead><tr><th>任务</th><th>当前版本</th><th>覆盖模型</th></tr></thead><tbody>${taskRows}</tbody></table></div></div>${chainCard('summary_models','总结模型链','现有总结客户端使用 Claude 协议')}<div class="panel"><div class="panel-header"><div><h2>向量与嵌入</h2><p>读取现有记忆库与缓存；修改配置不会自动重建数据库。</p></div></div><div class="field-grid"><label class="field">嵌入模型<input id="embedding-model" value="${escape(e.model)}"${disabled}></label><label class="field">向量维度<input id="embedding-dimensions" type="number" min="64" max="8192" value="${e.dimensions}"${disabled}><small>已有索引依赖此维度，切换需另行迁移。</small></label><label class="field">单次最大输入字符<input id="embedding-max" type="number" min="128" value="${e.max_input_chars}"${disabled}></label></div><div class="hint">更换嵌入模型或维度会影响历史向量兼容性。请先规划现有缓存与索引的迁移，再保存这两项。</div></div><div class="panel"><h2>公共请求参数</h2><p>留空表示沿用运行环境或框架默认值。这里保存的是公开设置，请勿填入 API key、带令牌的 URL 或个人信息。</p><div class="env-grid">${Object.entries(properties).map(([name,spec])=>`<label class="field">${escape(name)}${spec.enum?`<select data-env="${name}"${disabled}><option value="">框架 / 环境默认</option>${options(spec.enum,state.config.environment[name])}</select>`:`<input data-env="${name}" type="${name.includes('URL')?'url':'text'}" value="${escape(state.config.environment[name] || '')}" placeholder="框架 / 环境默认"${disabled}>`}</label>`).join('')}</div></div>`;
+  $('settings').innerHTML=`<div class="panel"><div class="panel-header"><div><h2>前置路由与后置审查</h2><p>两项任务只接受 GPT 模型；留空表示默认（自动派生），保存时移除对应键。</p></div></div><div class="field-grid">${primary}</div></div>${nsfwPanel}<div class="panel"><div class="panel-header"><div><h2>辅助模型版本</h2><p>覆盖各辅助任务的首选模型；未覆盖时按运行时规则自动派生（长期记忆总结模型派生自 DeepSeek[0]，关系反思模型派生自 Claude Flash）。NSFW 响应组首选模型可从 MagmaRouter / OpenRouter / Grok 三厂商中任选，其余任务只接受对应厂商。</p></div></div><div class="table-scroll"><table class="task-table"><thead><tr><th>任务</th><th>当前版本</th><th>覆盖模型</th></tr></thead><tbody>${taskRows}</tbody></table></div></div><div class="panel"><div class="panel-header"><div><h2>向量与嵌入</h2><p>读取现有记忆库与缓存；修改配置不会自动重建数据库。</p></div></div><div class="field-grid"><label class="field">嵌入模型<input id="embedding-model" value="${escape(e.model)}"${disabled}></label><label class="field">向量维度<input id="embedding-dimensions" type="number" min="64" max="8192" value="${e.dimensions}"${disabled}><small>已有索引依赖此维度，切换需另行迁移。</small></label><label class="field">单次最大输入字符<input id="embedding-max" type="number" min="128" value="${e.max_input_chars}"${disabled}></label></div><div class="hint">更换嵌入模型或维度会影响历史向量兼容性。请先规划现有缓存与索引的迁移，再保存这两项。</div></div><div class="panel"><h2>公共请求参数</h2><p>留空表示沿用运行环境或框架默认值。这里保存的是公开设置，请勿填入 API key、带令牌的 URL 或个人信息。</p><div class="env-grid">${Object.entries(properties).map(([name,spec])=>`<label class="field">${escape(name)}${spec.enum?`<select data-env="${name}"${disabled}><option value="">框架 / 环境默认</option>${options(spec.enum,state.config.environment[name])}</select>`:`<input data-env="${name}" type="${name.includes('URL')?'url':'text'}" value="${escape(state.config.environment[name] || '')}" placeholder="框架 / 环境默认"${disabled}>`}</label>`).join('')}</div></div>`;
   $('embedding-model').oninput=$('embedding-model').onchange=x=>{e.model=x.target.value;updateDirty();};
   $('embedding-dimensions').oninput=$('embedding-dimensions').onchange=x=>{e.dimensions=Number(x.target.value);updateDirty();};
   $('embedding-max').oninput=$('embedding-max').onchange=x=>{e.max_input_chars=Number(x.target.value);updateDirty();};

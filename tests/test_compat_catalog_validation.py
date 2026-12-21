@@ -55,7 +55,6 @@ def test_renamed_model_and_explicit_tier_are_not_tied_to_historical_names(tmp_pa
     for chain in [
         *customized["dialog_tiers"].values(),
         customized["low_tier_pool"],
-        customized["summary_models"],
     ]:
         chain[:] = [target["id"] if model == previous else model for model in chain]
     customized["dialog_tiers"]["high"] = [target["id"]]

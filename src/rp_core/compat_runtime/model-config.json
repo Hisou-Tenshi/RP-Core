@@ -465,7 +465,6 @@
     "GPT_CODEYU_BASE_URL": "https://codeyu.shop/v1",
     "GROK_CODEYU_BASE_URL": "https://codeyu.shop/v1"
   },
-  "summary_models": [],
   "task_models": {
     "pre_routing": "gpt-6.2-sol",
     "review": "gpt-6.2-sol"

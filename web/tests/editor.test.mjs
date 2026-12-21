@@ -89,7 +89,7 @@ test('all model route selectors start blank with a left label and disabled add b
   try {
     const {document}=dom.window;
     const selectors=[...document.querySelectorAll('[data-chain-select]')];
-    assert.equal(selectors.length,6);
+    assert.equal(selectors.length,5);
     for(const select of selectors){
       assert.equal(select.value,'');
       assert.match(select.options[0].textContent,/请选择/);
@@ -145,7 +145,7 @@ test('renaming a model preserves route references through intermediate edits and
     const saved=writes[0].config;
     assert.equal(saved.models[index].id,'gemini-workflow-renamed-fixture');
     assert.deepEqual(saved.dialog_tiers.high,['gemini-workflow-renamed-fixture']);
-    assert.ok(![...Object.values(saved.dialog_tiers).flat(),...saved.low_tier_pool,...saved.summary_models].includes(oldId));
+    assert.ok(![...Object.values(saved.dialog_tiers).flat(),...saved.low_tier_pool].includes(oldId));
     assert.deepEqual(validateConfig(saved),[]);
   } finally {dom.window.close();}
 });
@@ -410,14 +410,14 @@ test('the model registry sorts all models without changing edit or save indices'
   } finally {dom.window.close();}
 });
 
-test('the auxiliary page lists all eleven task models and saves a gpt review override',async()=>{
+test('the auxiliary page lists all thirteen task models and saves a gpt review override',async()=>{
   const {dom,writes}=await page();
   try {
     const {document,Event}=dom.window;
     document.querySelector('[data-tab="settings"]').click();
-    const labels=['前置路由模型','后置审查模型','图片描述模型','意图分析模型','通用辅助模型','NSFW 响应组首选模型','NSFW 改写模型','感知层模型','消息评分模型','上下文压缩模型','关系反思模型'];
+    const labels=['前置路由模型','后置审查模型','图片描述模型','意图分析模型','通用辅助模型','NSFW 响应组首选模型','NSFW 改写模型','感知层模型','消息评分模型','长期记忆总结模型','长期记忆整理模型','上下文压缩模型','关系反思模型'];
     const rows=[...document.querySelectorAll('#settings [data-task-row]')];
-    assert.deepEqual(rows.map(row=>row.dataset.taskRow),['pre_routing','review','image_description','intent_analysis','auxiliary','nsfw','nsfw_rewrite','perception','scoring','context_compression','relationship']);
+    assert.deepEqual(rows.map(row=>row.dataset.taskRow),['pre_routing','review','image_description','intent_analysis','auxiliary','nsfw','nsfw_rewrite','perception','scoring','summary','summary_merge','context_compression','relationship']);
     assert.deepEqual(rows.map(row=>row.querySelector('td').textContent.replace(row.dataset.taskRow,'')),labels);
     const gptOnly=select=>[...select.options].filter(option=>option.value).every(option=>config.models.find(model=>model.id===option.value).provider==='gpt');
     assert.ok(gptOnly(document.querySelector('[data-task-primary="pre_routing"]')));
@@ -429,7 +429,12 @@ test('the auxiliary page lists all eleven task models and saves a gpt review ove
     const imageRow=rows.find(row=>row.dataset.taskRow==='image_description');
     assert.match(imageRow.querySelector('td:nth-child(2)').textContent,/默认（自动派生）/);
     assert.match(imageRow.querySelector('td:nth-child(2)').textContent,/gemini-3\.8-flash/);
-    assert.match(rows.find(row=>row.dataset.taskRow==='relationship').querySelector('td:nth-child(2)').textContent,/claude-opus-5-5/);
+    assert.match(rows.find(row=>row.dataset.taskRow==='summary').querySelector('td:nth-child(2)').textContent,/deepseek-v4-pro/);
+    assert.match(rows.find(row=>row.dataset.taskRow==='summary_merge').querySelector('td:nth-child(2)').textContent,/deepseek-flash/);
+    assert.match(rows.find(row=>row.dataset.taskRow==='relationship').querySelector('td:nth-child(2)').textContent,/claude-sonnet-5-5/);
+    const deepseekOnly=select=>[...select.options].filter(option=>option.value).every(option=>config.models.find(model=>model.id===option.value).provider==='deepseek');
+    assert.ok(deepseekOnly(document.querySelector('[data-task-select="summary"]')));
+    assert.ok(deepseekOnly(document.querySelector('[data-task-select="summary_merge"]')));
     const select=document.querySelector('[data-task-select="review"]');
     const override=[...select.options].map(option=>option.value).find(value=>value&&value!==currentReview);
     assert.ok(override,'expected another GPT model to override the review task');
@@ -458,15 +463,18 @@ test('clearing a task model override removes the key from the saved config',asyn
   } finally {dom.window.close();}
 });
 
-test('the summary chain editor moved from the routing page to the auxiliary page',async()=>{
+test('the long-term memory summary model is managed inside the auxiliary task table instead of its own panel',async()=>{
   const {dom}=await page();
   try {
     const {document}=dom.window;
-    assert.equal(document.querySelector('#routing [data-chain-select="summary_models"]'),null);
-    assert.equal(document.querySelector('#routing [data-add-chain="summary_models"]'),null);
-    assert.ok(document.querySelector('#settings [data-chain-select="summary_models"]'));
-    assert.ok(document.querySelector('#settings [data-add-chain="summary_models"]'));
-    assert.match(document.querySelector('#settings [data-chain-select="summary_models"]').closest('.panel').textContent,/总结模型链/);
+    document.querySelector('[data-tab="settings"]').click();
+    assert.equal(document.querySelector('[data-chain-select="summary_models"]'),null);
+    assert.equal(document.querySelector('[data-add-chain="summary_models"]'),null);
+    assert.doesNotMatch(document.querySelector('#settings').textContent,/总结模型链/);
+    const table=document.querySelector('#settings .task-table');
+    assert.ok(table.querySelector('[data-task-row="summary"]'));
+    assert.ok(table.querySelector('[data-task-select="summary"]'));
+    assert.ok(table.querySelector('[data-task-row="summary_merge"]'));
   } finally {dom.window.close();}
 });
 

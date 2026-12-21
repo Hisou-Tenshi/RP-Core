@@ -776,13 +776,9 @@ def default_llm(prompt: str, label: str) -> str:
     system = "你是一个严谨的整理助手，只输出要求的 JSON。"
     out = ""
     try:
-        from llm_routing import claude_summary_model_chain, run_claude_model_fallback
-        from config.models import task_model_primary
+        from llm_routing import run_claude_model_fallback
+        from config.models import task_model_chain
 
-        def _relationship_chain() -> list[str]:
-            head = task_model_primary("relationship")
-            chain = [head] + [m for m in claude_summary_model_chain() if m != head]
-            return chain
         from tenshi_reply import call_claude
 
         def _invoke(model_id: str) -> str:
@@ -790,7 +786,7 @@ def default_llm(prompt: str, label: str) -> str:
             return ((r[0] if isinstance(r, tuple) and r else r) or "").strip()
 
         out = run_claude_model_fallback(
-            _relationship_chain(), _invoke,
+            task_model_chain("relationship"), _invoke,
             max_attempts_per_model=int(_c("LOG_UPDATE_LLM_MAX_ATTEMPTS_PER_MODEL", 3) or 3),
             base_sleep=float(_c("LOG_UPDATE_LLM_BASE_SLEEP", 2.5) or 2.5), log=logger,
         ) or ""
@@ -800,7 +796,7 @@ def default_llm(prompt: str, label: str) -> str:
         try:
             from deepseek_modules import deepseek_generate_json
 
-            for mn in (_cfg.deepseek_merge_models() if _cfg is not None else []):
+            for mn in (_cfg.task_model_chain("summary_merge") if _cfg is not None else []):
                 try:
                     out = deepseek_generate_json(mn, prompt, system_prompt=system) or ""
                     if _parse_json_obj(out):

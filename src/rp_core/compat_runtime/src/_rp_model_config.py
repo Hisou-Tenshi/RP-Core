@@ -27,7 +27,7 @@ def validate_config(value):
     ids = [m["id"] for m in value["models"]]
     if len(set(ids)) != len(ids):
         raise ValueError("Model IDs must be unique.")
-    referenced = value["low_tier_pool"] + value["summary_models"]
+    referenced = list(value["low_tier_pool"])
     for chain in value["dialog_tiers"].values():
         referenced += chain
     if any(model not in ids for model in referenced):
@@ -52,11 +52,6 @@ def validate_config(value):
                 raise ValueError(f"Required runtime pool is empty: {provider}/{tier}.")
     if not any(m["provider"] == "gemini" and m["vision"] for m in value["models"]):
         raise ValueError("A Gemini vision model is required by the full engine.")
-    if any(
-        next(m for m in value["models"] if m["id"] == mid)["provider"] != "claude"
-        for mid in value["summary_models"]
-    ):
-        raise ValueError("The summary client requires Claude model IDs.")
     task_models = value.get("task_models") or {}
     by_id = {m["id"]: m for m in value["models"]}
     task_providers = {
@@ -70,6 +65,8 @@ def validate_config(value):
         "context_compression": {"deepseek"},
         "nsfw": {"magmarouter", "openrouter", "grok"},
         "nsfw_rewrite": {"magmarouter"},
+        "summary": {"deepseek"},
+        "summary_merge": {"deepseek"},
         "relationship": {"claude"},
     }
     for task, model_id in task_models.items():

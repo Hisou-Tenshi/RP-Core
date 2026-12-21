@@ -13,9 +13,11 @@ Telegram messages, private repositories or provider credentials.
 - Model IDs, provider/tier/generation, explicit order, vision/chain flags, OpenRouter slugs.
 - Five dialog tiers (Max / High / Medium / Low / Minimal), each with a static head; the
   legacy low-tier pool field is retained for compatibility but no longer drives routing.
-- The optional explicit Claude summary chain (empty = automatic existing Claude chain).
-- Optional per-task auxiliary model overrides (`task_models`); omitted tasks keep their
-  automatic provider-specific defaults.
+- Optional per-task auxiliary model overrides (`task_models`), including `summary`
+  (long-term memory summary, derived from DeepSeek[0]), `summary_merge` (memory
+  cleanup/repair, derived from DeepSeek Flash) and `relationship` (relationship
+  reflection, derived from Claude Flash); omitted tasks keep their automatic
+  provider-specific defaults.
 - Embedding model/dimensions/input limit and allowlisted public connection/reasoning settings.
 
 `config.models` derives its existing exported constants and helper functions from this
@@ -60,11 +62,14 @@ GPT models only and currently use `gpt-6.2-sol`. Each select shows the
 effective model and offers a blank choice that removes the key and returns to the
 derived default.
 
-Below them, the 辅助模型版本 table lists all eleven tasks with their Chinese labels.
+Below them, the 辅助模型版本 table lists all thirteen tasks with their Chinese labels.
 Each row shows the current override, or 默认（自动派生） with the derived model ID,
 and a select scoped to that task's required provider. Clearing an override deletes
-the key from `task_models`. The Claude summary chain editor now lives on this page
-instead of 路由配置. The embedding model/dimensions/max-input settings and the
+the key from `task_models`. The long-term memory summary task is part of this table
+rather than a separate panel: `summary` derives from DeepSeek[0] (`deepseek-v4-pro`)
+and `summary_merge` (preference/identity folding and JSON repair) derives from
+DeepSeek Flash; `relationship` derives from the Claude Flash tier head
+(`claude-sonnet-5-5`). The embedding model/dimensions/max-input settings and the
 allowlisted public request parameters remain on this page as well.
 
 ## Deploy your fork

@@ -164,13 +164,6 @@ def claude_model_chain(
     return dedupe_model_ids(base)
 
 
-def claude_summary_model_chain() -> list[str]:
-    """log_update 总结用 Claude 链(实现集中在 config/models.py)。"""
-    import tenshi_config
-
-    return tenshi_config.claude_summary_model_chain()
-
-
 def try_openrouter_fallback_path(
     model_id: str,
     invoke: Callable[[str, dict[str, Any]], T],

@@ -40,7 +40,9 @@ test('rejects secret injection, bad URLs, duplicate IDs, dangling routes, and em
     c=>{c.dialog_tiers.max=['missing-model'];},
     c=>{c.models=c.models.filter(m=>m.provider!=='gemini'||m.tier!=='lite');},
     c=>{c.models.forEach(m=>{m.vision=false;});},
-    c=>{c.summary_models=[c.models.find(m=>m.provider==='gpt').id];},
+    c=>{c.task_models.summary=c.models.find(m=>m.provider==='gpt').id;},
+    c=>{c.task_models.summary_merge=c.models.find(m=>m.provider==='claude').id;},
+    c=>{c.task_models.relationship=c.models.find(m=>m.provider==='deepseek').id;},
   ]) {const c=structuredClone(config);mutate(c);assert.ok(validateConfig(c).length);}
 });
 test('rejects config writes and dispatches without a signed session',async()=>{  const options={env,fetcher:()=>{throw new Error('No network allowed');},getSession:async()=>null};

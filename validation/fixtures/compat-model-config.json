@@ -407,7 +407,6 @@
     "GPT_CODEYU_BASE_URL": "https://codeyu.shop/v1",
     "GROK_CODEYU_BASE_URL": "https://codeyu.shop/v1"
   },
-  "summary_models": [],
   "path_policies": {
     "claude": {
       "order": [],

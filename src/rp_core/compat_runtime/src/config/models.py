@@ -125,7 +125,9 @@ __all__ = [
     "claude_dialog_models",
     "claude_lite_models",
     "claude_lite_primary",
-    "claude_summary_model_chain",
+    "summary_model_chain",
+    "summary_merge_model_chain",
+    "relationship_model_chain",
     "gemini_dialog_models",
     "gemini_pro_models",
     "gemini_image_models",
@@ -631,9 +633,6 @@ def dialog_model_chain() -> list[str]:
 
 
 
-CLAUDE_SUMMARY_MODEL = MODEL_CONFIG["summary_models"][0] if MODEL_CONFIG["summary_models"] else CLAUDE_PRO_MODELS[0]
-CLAUDE_SUMMARY_MODELS: list[str] = list(MODEL_CONFIG["summary_models"])
-
 _TASK_MODEL_OVERRIDES: dict[str, str] = {
     str(_task).strip(): str(_model).strip()
     for _task, _model in (MODEL_CONFIG.get("task_models") or {}).items()
@@ -670,10 +669,11 @@ TASK_MODEL_PRIMARY: dict[str, str] = {
 
     "perception": _task_primary("perception", DIALOG_TIER_LOW_MODELS[0]),
 
-    "summary": _task_primary("summary", CLAUDE_SUMMARY_MODEL),
+    "summary": _task_primary("summary", DEEPSEEK_PRO_MODELS[0]),
+    "summary_merge": _task_primary("summary_merge", DEEPSEEK_FLASH_MODELS[0]),
     "scoring": _task_primary("scoring", DEEPSEEK_FLASH_MODELS[0]),
     "context_compression": _task_primary("context_compression", DEEPSEEK_FLASH_MODELS[0]),
-    "relationship": _task_primary("relationship", CLAUDE_SUMMARY_MODEL),
+    "relationship": _task_primary("relationship", CLAUDE_FLASH_MODELS[0]),
 
     "embedding": EMBEDDING_MODEL,
 }
@@ -703,7 +703,11 @@ def task_model_chain(task: str) -> list[str]:
     if key in ("auxiliary", "intent_analysis"):
         return dedupe_models(DEEPSEEK_FLASH_MODELS, MAGMAROUTER_MODELS, OPENROUTER_MODELS, GROK_MODELS)
     if key == "summary":
-        return claude_summary_model_chain()
+        return summary_model_chain()
+    if key == "summary_merge":
+        return summary_merge_model_chain()
+    if key == "relationship":
+        return relationship_model_chain()
     if key == "scoring":
         return deepseek_preprocess_models()
     if key == "context_compression":
@@ -777,14 +781,23 @@ def claude_lite_primary() -> str:
     return CLAUDE_LITE_MODELS[0]
 
 
-def claude_summary_model_chain() -> list[str]:
-    """log_update 总结用 Claude 链;未单独配置时与 claude_dialog_models 一致。"""
-    preferred = CLAUDE_SUMMARY_MODEL
-    explicit = CLAUDE_SUMMARY_MODELS
-    base = list(explicit) if explicit else claude_dialog_models()
-    if preferred:
-        base = [preferred] + [m for m in base if m != preferred]
-    return dedupe_models(base)
+def summary_model_chain() -> list[str]:
+    """log_update 长期记忆总结链：从 DeepSeek[0] 派生（Pro → Flash）；task_models.summary 覆盖时置顶。"""
+    preferred = TASK_MODEL_PRIMARY["summary"]
+    return dedupe_models([preferred], deepseek_dialog_models())
+
+
+def summary_merge_model_chain() -> list[str]:
+    """log_update 长期记忆整理链（偏好合并 / 身份折叠 / JSON 修复）：DeepSeek Flash → Pro；
+    task_models.summary_merge 覆盖时置顶。"""
+    preferred = TASK_MODEL_PRIMARY["summary_merge"]
+    return dedupe_models([preferred], deepseek_preprocess_models())
+
+
+def relationship_model_chain() -> list[str]:
+    """关系反思 Claude 链：从 Claude Flash 档首位（Sonnet）派生，task_models.relationship 覆盖时置顶。"""
+    preferred = TASK_MODEL_PRIMARY["relationship"]
+    return dedupe_models([preferred], claude_dialog_models())
 
 
 def gemini_dialog_models() -> list[str]:
