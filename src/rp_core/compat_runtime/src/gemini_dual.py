@@ -91,7 +91,6 @@ class DualGeminiClient:
 def build_gemini_dual_client() -> DualGeminiClient:
     """构造「代理优先、官方兜底」的多通路客户端。
 
-    * To-Tokens：key 取 ``GEMINI_TOTOKENS_API_KEY``，优先尝试。
     * Codeyu：key 取 ``GEMINI_CODEYU_API_KEY``（未配则不建），
       base_url 取 ``GEMINI_CODEYU_BASE_URL``（默认 codeyu.shop）。
     * 官方路：key 取 ``GEMINI_API_KEY``；key 缺失时官方路不建。
@@ -108,10 +107,6 @@ def build_gemini_dual_client() -> DualGeminiClient:
 
 
     proxies: list[dict] = []
-    _totokens_key = getattr(tenshi_config, "GEMINI_TOTOKENS_API_KEY", None)
-    _totokens_url = getattr(tenshi_config, "GEMINI_TOTOKENS_BASE_URL", None)
-    if _totokens_key and _totokens_url:
-        proxies.append({"name": "To-Tokens", "api_key": _totokens_key, "base_url": _totokens_url})
     _codeyu_key = getattr(tenshi_config, "GEMINI_CODEYU_API_KEY", None)
     _codeyu_url = getattr(tenshi_config, "GEMINI_CODEYU_BASE_URL", None)
     if _codeyu_key and _codeyu_url:

@@ -188,7 +188,7 @@ def test_non_breaker_error_allows_retry_and_next_model_restarts_from_first_path(
 def test_review_plain_call_does_not_split_timeout_across_paths(monkeypatch):
     paths = [
         {"name": name, "api_key": "k", "base_url": f"https://{name.lower()}.example"}
-        for name in ("Dragon", "Codeyu", "77", "Official")
+        for name in ("Dragon", "Codeyu", "OpenRouter", "Official")
     ]
     monkeypatch.setattr(reply, "build_gpt_paths", lambda *a, **k: paths)
     monkeypatch.setattr(

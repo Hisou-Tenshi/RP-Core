@@ -471,12 +471,6 @@
     "max_input_chars": 9000
   },
   "environment": {
-    "CLAUDE_TOTOKENS_BASE_URL": "https://drc.totokens.cc",
-    "GEMINI_TOTOKENS_BASE_URL": "https://drc.totokens.cc",
-    "GPT_TOTOKENS_BASE_URL": "https://drc.totokens.cc/v1",
-    "GROK_TOTOKENS_BASE_URL": "https://drc.totokens.cc/v1",
-    "GPT_TOTOKENS_PROTOCOL": "responses",
-    "GROK_TOTOKENS_PROTOCOL": "responses",
     "GEMINI_CODEYU_BASE_URL": "https://codeyu.shop",
     "GPT_CODEYU_BASE_URL": "https://codeyu.shop/v1",
     "GROK_CODEYU_BASE_URL": "https://codeyu.shop/v1",
@@ -491,11 +485,9 @@
     "claude": {
       "order": [
         "dragon",
-        "totokens",
         "codeyu_base",
         "codeyu_prime",
         "codeyu_max",
-        "77",
         "openrouter",
         "official"
       ],
@@ -504,52 +496,42 @@
         "official",
         "codeyu_base",
         "codeyu_prime",
-        "codeyu_max",
-        "77",
-        "totokens"
+        "codeyu_max"
       ]
     },
     "gemini": {
       "order": [
         "dragon",
         "codeyu",
-        "totokens",
         "official",
         "openrouter"
       ],
       "disabled": [
-        "openrouter",
-        "totokens"
+        "openrouter"
       ]
     },
     "gpt": {
       "order": [
         "dragon",
-        "totokens",
         "codeyu",
-        "77",
         "openrouter",
         "official"
       ],
       "disabled": [
         "official",
-        "openrouter",
-        "totokens",
-        "77"
+        "openrouter"
       ]
     },
     "grok": {
       "order": [
         "dragon",
-        "totokens",
         "codeyu",
         "openrouter",
         "official"
       ],
       "disabled": [
         "openrouter",
-        "official",
-        "totokens"
+        "official"
       ]
     },
     "deepseek": {

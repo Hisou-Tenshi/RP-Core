@@ -547,11 +547,7 @@ def collect_targets(providers: list[str]) -> list[dict]:
 
     # Include missing-key placeholders for the site-labelled routes.
     for provider, name, url_name, protocol in (
-        ("claude", "To-Tokens", "CLAUDE_TOTOKENS_BASE_URL", "anthropic"),
-        ("gemini", "To-Tokens", "GEMINI_TOTOKENS_BASE_URL", "gemini"),
-        ("gpt", "To-Tokens", "GPT_TOTOKENS_BASE_URL", "openai"),
         ("grok", "Codeyu", "GROK_CODEYU_BASE_URL", "openai"),
-        ("grok", "To-Tokens", "GROK_TOTOKENS_BASE_URL", "openai"),
     ):
         base = getattr(tenshi_config, url_name, None)
         if (

@@ -1,12 +1,11 @@
 # Provider site names and Actions secret migration
 
-Route IDs and labels use upstream site names: `77` (77), `totokens` (To-Tokens),
-`dragon` (Dragon), `codeyu` (Codeyu), `fireworks_pro`
-(Fireworks DeepSeek Pro), and `official`. Claude's Codeyu routes retain separate
-`base`, `prime`, and `max` tiers. Current first routes are 77 for Claude, Dragon
-for Gemini, Grok and GPT, DeepSeek official for DeepSeek, and the official
-endpoints for GLM and Kimi (Gemini's second route is Codeyu). Renaming does not
-change request protocols.
+Route IDs and labels use upstream site names: `dragon` (Dragon), `codeyu`
+(Codeyu), `fireworks_pro` (Fireworks DeepSeek Pro), and `official`. Claude's
+Codeyu routes retain separate `base`, `prime`, and `max` tiers. Current first
+routes are Dragon for Claude, Gemini, Grok and GPT, DeepSeek official for
+DeepSeek, and the official endpoints for GLM and Kimi (Gemini's second route is
+Codeyu). Renaming does not change request protocols.
 
 The console uses **checked = enabled**. Unchecking disables a route; checking it
 again enables it. The persisted `path_policies.disabled` array keeps its existing
@@ -27,24 +26,18 @@ uses the value you configured separately.
 
 | Previously used secret | New secret |
 |---|---|
-| `CLAUDE_PROXY_KEY_3` | `CLAUDE_TOTOKENS_API_KEY` |
 | `CLAUDE_PROXY_KEY_BASE` | `CLAUDE_CODEYU_BASE_API_KEY` |
 | `CLAUDE_PROXY_KEY_PRIME` | `CLAUDE_CODEYU_PRIME_API_KEY` |
 | `CLAUDE_PROXY_KEY_MAX` | `CLAUDE_CODEYU_MAX_API_KEY` |
-| `GEMINI_PROXY3_KEY` | `GEMINI_TOTOKENS_API_KEY` |
 | `GEMINI_PROXY_KEY` | `GEMINI_CODEYU_API_KEY` |
-| `GPT_PROXY3_KEY` | `GPT_TOTOKENS_API_KEY` |
 | `GPT_PROXY_KEY` | `GPT_CODEYU_API_KEY` |
-| `GROK_PROXY2_KEY` | `GROK_TOTOKENS_API_KEY` |
 | Newly added | `GROK_CODEYU_API_KEY` |
 
-Gateway secrets added for 77 and Dragon (`sk-...` values are stored only in
+Gateway secrets added for Dragon (`sk-...` values are stored only in
 Actions secrets, never in the public catalog):
 
 | Provider | Gateway | Secret |
 |---|---|---|
-| Claude | 77 | `CLAUDE_77_API_KEY` |
-| GPT | 77 | `GPT_77_API_KEY` |
 | Claude | Dragon | `CLAUDE_DRAGON_API_KEY` |
 | GPT | Dragon | `GPT_DRAGON_API_KEY` |
 | Gemini | Dragon | `GEMINI_DRAGON_API_KEY` |
@@ -54,9 +47,8 @@ Actions secrets, never in the public catalog):
 | Kimi | Dragon | `KIMI_DRAGON_API_KEY` |
 | Kimi | Official | `KIMI_API_KEY` (reserved; Kimi models are registered but not scheduled yet) |
 
-`CLAUDE_77_BASE_URL` / `CLAUDE_DRAGON_BASE_URL` and the matching provider base
-URLs have public defaults (`https://api.a77ai.cn`,
-`https://newapi.dragon3api.com`), so only the keys need to be stored.
+`CLAUDE_DRAGON_BASE_URL` and the matching provider base URLs have public
+defaults (`https://newapi.dragon3api.com`), so only the keys need to be stored.
 
 `CLAUDE_PROXY_KEY` was only a legacy fallback for an absent
 `CLAUDE_PROXY_KEY_BASE`. Prefer the effective Base credential previously used;
@@ -70,10 +62,10 @@ workflow uses repository secrets.
 
 ## Public endpoint settings
 
-Proxy URLs and To-Tokens GPT/Grok protocols live in the public model catalog and
-remain editable through the console. Claude Codeyu uses `https://codeyu.shop`;
-GPT and Grok Codeyu use `https://codeyu.shop/v1`. No provider URL needs to be
-stored as an Actions secret or variable.
+Proxy URLs live in the public model catalog and remain editable through the
+console. Claude Codeyu uses `https://codeyu.shop`; GPT and Grok Codeyu use
+`https://codeyu.shop/v1`. No provider URL needs to be stored as an Actions
+secret or variable.
 
 Official provider keys, OpenRouter, MagmaRouter, Telegram and GitHub secrets keep
 their current names. Vercel needs no provider credentials.

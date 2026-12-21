@@ -127,8 +127,6 @@ def sanitize_call_history(path: Path | None) -> dict:
     """Aggregate the latest 500 allowed attempts across all providers."""
     allowed = {
         "claude": {
-            "77",
-            "totokens",
             "dragon",
             "codeyu_base",
             "codeyu_prime",
@@ -136,9 +134,9 @@ def sanitize_call_history(path: Path | None) -> dict:
             "openrouter",
             "official",
         },
-        "gemini": {"dragon", "totokens", "codeyu", "official", "openrouter"},
-        "gpt": {"totokens", "codeyu", "77", "dragon", "openrouter", "official"},
-        "grok": {"dragon", "totokens", "codeyu", "openrouter", "official"},
+        "gemini": {"dragon", "codeyu", "official", "openrouter"},
+        "gpt": {"codeyu", "dragon", "openrouter", "official"},
+        "grok": {"dragon", "codeyu", "openrouter", "official"},
         "deepseek": {"official", "dragon", "fireworks_pro", "openrouter"},
         "glm": {"official", "dragon", "openrouter"},
         "kimi": {"dragon", "official"},
@@ -154,14 +152,12 @@ def sanitize_call_history(path: Path | None) -> dict:
         rows = []
     legacy = {
         "claude": {
-            "proxy3": "totokens",
             "proxy1_base": "codeyu_base",
             "proxy1_prime": "codeyu_prime",
             "proxy1_max": "codeyu_max",
         },
-        "gemini": {"proxy3": "totokens", "proxy1": "codeyu"},
-        "gpt": {"proxy3": "totokens", "proxy1": "codeyu"},
-        "grok": {"proxy2": "totokens"},
+        "gemini": {"proxy1": "codeyu"},
+        "gpt": {"proxy1": "codeyu"},
     }
     counts = {}
     accepted = 0

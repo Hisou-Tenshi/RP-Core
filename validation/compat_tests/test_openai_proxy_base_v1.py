@@ -98,8 +98,8 @@ class EnsureOpenaiV1Test(unittest.TestCase):
 
         self.assertIn("/v1", providers.GPT_CODEYU_BASE_URL)
         self.assertIn("/v1", providers.GROK_CODEYU_BASE_URL)
-        self.assertIn("/v1", providers.GPT_TOTOKENS_BASE_URL)
-        self.assertIn("/v1", providers.GROK_TOTOKENS_BASE_URL)
+        self.assertIn("/v1", providers.GPT_DRAGON_BASE_URL)
+        self.assertIn("/v1", providers.GROK_DRAGON_BASE_URL)
 
     def test_env_specs_document_v1_defaults(self):
         specs = _url_spec_defaults()

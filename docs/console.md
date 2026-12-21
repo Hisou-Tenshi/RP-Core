@@ -106,7 +106,7 @@ disabled until all credentials and the administrator list are present.
 
 Route checkboxes use **checked = enabled**, unchecked = disabled. With the current
 empty disabled lists all routes are checked. Proxy labels, IDs and credentials use
-77, To-Tokens, Dragon and Codeyu instead of numbered proxies.
+Dragon and Codeyu instead of numbered proxies.
 
 Provider order on every page is Claude, Gemini, Grok, ChatGPT, DeepSeek, GLM, KIMI,
 Qwen, OpenRouter, MagmaRouter. Routing rows and provider cards can be reordered by
@@ -131,24 +131,21 @@ saved `path_policies` order:
 
 | Provider | First route | Public URL setting | Actions secret |
 |---|---|---|---|
-| Claude | 77 | `CLAUDE_77_BASE_URL` | `CLAUDE_77_API_KEY` |
+| Claude | Dragon | `CLAUDE_DRAGON_BASE_URL` | `CLAUDE_DRAGON_API_KEY` |
 | Gemini | Dragon | `GEMINI_DRAGON_BASE_URL` | `GEMINI_DRAGON_API_KEY` |
 | Grok | Dragon | `GROK_DRAGON_BASE_URL` | `GROK_DRAGON_API_KEY` |
-| GPT | To-Tokens | `GPT_TOTOKENS_BASE_URL` | `GPT_TOTOKENS_API_KEY` |
+| GPT | Dragon | `GPT_DRAGON_BASE_URL` | `GPT_DRAGON_API_KEY` |
 | DeepSeek | Official | `DEEPSEEK_BASE_URL` | `DEEPSEEK_API_KEY` |
 | GLM | Official | `GLM_BASE_URL` | `GLM_API_KEY` |
 | Kimi | Dragon | `KIMI_DRAGON_BASE_URL` | `KIMI_DRAGON_API_KEY` |
 
-The vendor's key-use panels specify `https://drc.totokens.cc`; OpenAI-compatible
-clients use its `/v1` base. GPT and Grok To-Tokens routes use the Responses protocol,
-configured by `GPT_TOTOKENS_PROTOCOL` / `GROK_TOTOKENS_PROTOCOL`. The public compatibility
-adapter preserves existing Chat callers, tool IDs/history, response text, streaming
-deltas, finish reasons and token accounting. Existing proxies retain their transport.
-Claude's model-specific proxy builder and Gemini's auxiliary dual client honor the
-same new-first order. Missing new keys omit those routes and retain old fallbacks.
+OpenAI-compatible clients use the `/v1` base. Existing proxies retain their
+transport. Claude's model-specific proxy builder and Gemini's auxiliary dual client
+honor the same order. Missing gateway keys omit those routes and retain Codeyu
+fallbacks.
 
 These are ordinary public nonsecret model settings, editable through the console;
-the four independent credentials belong only in RP-Core Actions secrets.
+provider credentials belong only in RP-Core Actions secrets.
 
 `.github/workflows/provider-health.yml` runs every three hours from a Cloudflare
 Cron Trigger (a `repository_dispatch` with event type `rp_provider_health`), on

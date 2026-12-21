@@ -44,11 +44,11 @@ def test_instance_probe_and_validation_pass_the_same_site_credentials():
         for spec in specs
         if spec["role"] == "key"
         and re.fullmatch(
-            r"(?:CLAUDE|GEMINI|GPT|GROK)_(?:CODEYU|CODERPLAN|TOTOKENS)(?:_(?:BASE|PRIME|MAX))?_API_KEY",
+            r"(?:CLAUDE|GEMINI|GPT|GROK)_CODEYU(?:_(?:BASE|PRIME|MAX))?_API_KEY",
             spec["env"],
         )
     }
-    assert len(expected) == 10
+    assert len(expected) == 6
     for name, job in (
         ("instance.yml", "run"),
         ("provider-health.yml", "probe"),
@@ -76,15 +76,11 @@ def test_claude_codeyu_url_is_public_and_does_not_need_an_actions_variable():
 @pytest.mark.parametrize(
     ("provider", "old", "new"),
     [
-        ("claude", "proxy3", "totokens"),
         ("claude", "proxy1_base", "codeyu_base"),
         ("claude", "proxy1_prime", "codeyu_prime"),
         ("claude", "proxy1_max", "codeyu_max"),
         ("gemini", "proxy1", "codeyu"),
-        ("gemini", "proxy3", "totokens"),
         ("gpt", "proxy1", "codeyu"),
-        ("gpt", "proxy3", "totokens"),
-        ("grok", "proxy2", "totokens"),
         ("grok", "codeyu", "codeyu"),
     ],
 )

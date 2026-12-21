@@ -165,9 +165,8 @@ test('current routes start checked unless saved as disabled, with named sites an
     assert.ok(routes.every(route=>route.closest('label').textContent==='启用'));
     const policies=document.querySelector('.path-policy-grid').textContent;
     assert.match(policies,/Codeyu/);
-    assert.match(policies,/To-Tokens/);
-    assert.match(policies,/77/);
     assert.match(policies,/Dragon/);
+    assert.doesNotMatch(policies,/To-Tokens|77/);
     assert.doesNotMatch(policies,/Proxy|proxy[123]/);
     assert.equal(document.querySelector('#save').disabled,true);
   }finally{dom.window.close();}
@@ -175,7 +174,7 @@ test('current routes start checked unless saved as disabled, with named sites an
 
 test('per-vendor routes save named priorities and preserve existing disabled routes',async()=>{
   const catalog=structuredClone(config);
-  const order=['dragon','totokens','codeyu','official','openrouter'];
+  const order=['dragon','codeyu','official','openrouter'];
   catalog.path_policies.gemini={order:[...order],disabled:['openrouter']};
   const {dom,writes}=await page({catalog});
   try{
@@ -189,7 +188,7 @@ test('per-vendor routes save named priorities and preserve existing disabled rou
     await document.querySelector('#save').onclick();
     assert.equal(writes.length,1);
     assert.deepEqual(writes[0].config.path_policies.gemini,{
-      order:['totokens','dragon','codeyu','official','openrouter'],
+      order:['codeyu','dragon','official','openrouter'],
       disabled:['openrouter','official'],
     });
     assert.deepEqual(validateConfig(writes[0].config),[]);
@@ -223,11 +222,11 @@ test('partial route priorities still show all routes and can move an appended ro
   try{
     const {document}=dom.window;
     const routes=[...document.querySelectorAll('[data-provider="gpt"][data-route-enabled]')];
-    assert.equal(routes.length,6);
+    assert.equal(routes.length,4);
     assert.equal(routes[0].dataset.routeEnabled,'official');
-    document.querySelector('[data-route-move][data-provider="gpt"][data-index="4"][data-direction="-1"]').click();
+    document.querySelector('[data-route-move][data-provider="gpt"][data-index="3"][data-direction="-1"]').click();
     await document.querySelector('#save').onclick();
-    assert.deepEqual(writes[0].config.path_policies.gpt.order,['official','totokens','codeyu','dragon','77','openrouter']);
+    assert.deepEqual(writes[0].config.path_policies.gpt.order,['official','codeyu','openrouter','dragon']);
     assert.deepEqual(validateConfig(writes[0].config),[]);
   }finally{dom.window.close();}
 });
@@ -236,8 +235,8 @@ test('health labels and history bridge old numbered names and new site names',as
   const ok={ok:true,verdict:'ok',severity:'green',latency_ms:10,models:{}};
   const timestamp='2026-11-16T00:00:00Z';
   for(const [oldName,newName,provider] of [
-    ['Proxy 1 Base','Codeyu Base','claude'],['Gemini Proxy 3','To-Tokens','gemini'],
-    ['GPT Proxy','Codeyu','gpt'],['Grok Proxy 2','To-Tokens','grok'],['Proxy 1','Codeyu','claude'],
+    ['Proxy 1 Base','Codeyu Base','claude'],['Gemini Proxy','Codeyu','gemini'],
+    ['GPT Proxy','Codeyu','gpt'],['Proxy 1','Codeyu','claude'],
   ]){
     for(const [latestName,historyName] of [[oldName,newName],[newName,oldName]]){
       const latest={instance_id:'example',generated_at_utc:timestamp,run_id:'1',providers:{[provider]:{paths:{[latestName]:ok}}}};
@@ -261,14 +260,14 @@ test('health panel orders the shared call window by configured provider and rout
     ...catalog.providers.filter(provider=>!providerOrder.includes(provider.key)),
   ];
   catalog.path_policies.gemini.order=['official',...catalog.path_policies.gemini.order.filter(route=>route!=='official')];
-  const callStats={generated_at_utc:'2026-11-16T00:00:00Z',window:500,sample_size:500,providers:{claude:{official:{calls:9,success:9,failure:0}},gemini:{proxy3:{calls:460,success:459,failure:1},official:{calls:31,success:31,failure:0}}}};
+  const callStats={generated_at_utc:'2026-11-16T00:00:00Z',window:500,sample_size:500,providers:{claude:{official:{calls:9,success:9,failure:0}},gemini:{proxy1:{calls:460,success:459,failure:1},official:{calls:31,success:31,failure:0}}}};
   const result=await page({catalog,healthResult:{available:true,latest:{instance_id:'example',generated_at_utc:'2026-11-16T00:00:00Z',run_id:'1',config_sha256:'d'.repeat(64),providers:{}},history:[],calls:callStats}});
   try{
     const {document}=result.dom.window;
     document.querySelector('[data-tab="health"]').click();
     assert.match(document.querySelector('.call-stats h2').textContent,/最近 500 次通路调用 · 共 500 次/);
     assert.deepEqual([...document.querySelectorAll('.call-stats tbody tr')].map(row=>[...row.cells].map(cell=>cell.textContent)),[
-      ['Gemini','Official','31','31','0'],['Gemini','To-Tokens','460','459','1'],['Claude','Official','9','9','0'],
+      ['Gemini','Official','31','31','0'],['Gemini','Codeyu','460','459','1'],['Claude','Official','9','9','0'],
     ]);
     const [official,proxy]=document.querySelectorAll('.call-stats tbody tr');
     const width=cell=>parseFloat(cell.querySelector('.call-count-bar').style.width);
@@ -293,8 +292,8 @@ test('health panel does not label an old per-provider snapshot as a shared windo
 });
 
 test('health marks partial availability in the badge and history without recoloring healthy checks',async()=>{
-  const latest={instance_id:'example',generated_at_utc:'2026-11-16T00:00:00Z',run_id:'1',providers:{claude:{models_ok:1,models_total:2,enabled:true,paths:{'Proxy 3':{ok:true,verdict:'ok',severity:'green',latency_ms:10,models:{'claude-opus-5-5':{ok:true,verdict:'ok'},'claude-haiku-5-5':{ok:false,verdict:'auth_denied'}}}}}}};
-  const sample=(timestamp,run_id,status)=>({generated_at_utc:timestamp,run_id,providers:{claude:{paths:{'To-Tokens':{ok:true,verdict:'ok',...status}}}}});
+  const latest={instance_id:'example',generated_at_utc:'2026-11-16T00:00:00Z',run_id:'1',providers:{claude:{models_ok:1,models_total:2,enabled:true,paths:{'Proxy 1':{ok:true,verdict:'ok',severity:'green',latency_ms:10,models:{'claude-opus-5-5':{ok:true,verdict:'ok'},'claude-haiku-5-5':{ok:false,verdict:'auth_denied'}}}}}}};
+  const sample=(timestamp,run_id,status)=>({generated_at_utc:timestamp,run_id,providers:{claude:{paths:{'Codeyu':{ok:true,verdict:'ok',...status}}}}});
   const history=[
     sample('2026-11-15T06:00:00Z','10',{models_ok:2,models_total:2}),
     sample('2026-11-15T12:00:00Z','11',{models_ok:1,models_total:2}),

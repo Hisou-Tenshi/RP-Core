@@ -492,7 +492,7 @@ class ReviewRegressions(unittest.TestCase):
     def test_provider_call_history_keeps_newest_500_across_providers_and_only_route_metadata(self):
         import provider_call_stats
 
-        attempts = [("gemini", "official")] * 110 + [("gpt", "proxy3")] * 400
+        attempts = [("gemini", "official")] * 110 + [("gpt", "proxy1")] * 400
         with tempfile.TemporaryDirectory() as temporary, mock.patch.dict(
             os.environ, {"RP_DATA_ROOT": temporary}
         ), mock.patch.object(provider_call_stats.time, "time", side_effect=range(len(attempts))):
@@ -504,7 +504,7 @@ class ReviewRegressions(unittest.TestCase):
             rows = json.loads(path.read_text())
         self.assertEqual([row["ts"] for row in rows], list(range(10, 510)))
         self.assertEqual([row["provider"] for row in rows], ["gemini"] * 100 + ["gpt"] * 400)
-        self.assertEqual([row["route"] for row in rows], ["official"] * 100 + ["totokens"] * 400)
+        self.assertEqual([row["route"] for row in rows], ["official"] * 100 + ["codeyu"] * 400)
         self.assertEqual([row["outcome"] for row in rows[-2:]], ["success", "failure"])
         self.assertTrue(all(set(row) == {"ts", "provider", "route", "outcome"} for row in rows))
         self.assertNotIn("never-store", json.dumps(rows))
@@ -517,12 +517,11 @@ class ReviewRegressions(unittest.TestCase):
             tr.tenshi_config.PROVIDER_ROUTE_POLICIES = {
                 **original,
                 "gpt": {
-                    "order": ("official", "totokens", "codeyu", "dragon", "openrouter"),
+                    "order": ("official", "dragon", "codeyu", "openrouter"),
                     "disabled": frozenset({"codeyu"}),
                 },
             }
             paths = [
-                {"name": "To-Tokens", "route_id": "totokens"},
                 {"name": "Codeyu", "route_id": "codeyu"},
                 {"name": "Dragon", "route_id": "dragon"},
                 {"name": "OpenAI", "is_official": True},
@@ -530,7 +529,7 @@ class ReviewRegressions(unittest.TestCase):
             actual = llm_routing.apply_provider_route_policy("gpt", paths)
         finally:
             tr.tenshi_config.PROVIDER_ROUTE_POLICIES = original
-        self.assertEqual([path["name"] for path in actual], ["OpenAI", "To-Tokens", "Dragon"])
+        self.assertEqual([path["name"] for path in actual], ["OpenAI", "Dragon"])
 
     def test_withdraw_waits_for_pending_send_before_deleting_message(self):
         streamer = reply_streaming.TelegramStreamer("token", 1)

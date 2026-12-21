@@ -122,7 +122,7 @@ def should_skip_claude_client(model_id: str, client_name: str) -> bool:
 
 def build_claude_proxy_configs_for_model(model_id: str) -> list[dict[str, Any]]:
     """
-    To-Tokens 固定优先，再按模型选择 Codeyu 档位顺序：
+    通用网关（Dragon）优先，再按模型选择 Codeyu 档位顺序：
     - Fable（5.1）：Prime → Max
     - Opus / Sonnet 及其他：Base → Prime → Max
     """
@@ -132,8 +132,8 @@ def build_claude_proxy_configs_for_model(model_id: str) -> list[dict[str, Any]]:
     order = ("prime", "max") if is_claude_fable_model(model_id) else ("base", "prime", "max")
 
     out: list[dict[str, Any]] = []
-    # 通用代理（77、To-Tokens、Dragon）对所有档位一致，先按控制台顺序接入。
-    generic_names = {"77", "To-Tokens", "Dragon"}
+    # 通用代理（Dragon）对所有档位一致，先按控制台顺序接入。
+    generic_names = {"Dragon"}
     seen: set[str] = set()
     for proxy in getattr(tenshi_config, "CLAUDE_PROXIES", []) or []:
         name = str(proxy.get("name") or "")
@@ -503,7 +503,7 @@ def build_gemini_paths(
     gemini_api_key: str | None,
     proxy_configs: Iterable[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Gemini 通路:Dragon → Codeyu → To-Tokens → 官方(OpenRouter 已禁用)。"""
+    """Gemini 通路:Dragon → Codeyu → 官方(OpenRouter 已禁用)。"""
     import tenshi_config
 
     return build_provider_paths(

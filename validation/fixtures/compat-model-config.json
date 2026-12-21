@@ -413,12 +413,6 @@
     "max_input_chars": 9000
   },
   "environment": {
-    "CLAUDE_TOTOKENS_BASE_URL": "https://drc.totokens.cc",
-    "GEMINI_TOTOKENS_BASE_URL": "https://drc.totokens.cc",
-    "GPT_TOTOKENS_BASE_URL": "https://drc.totokens.cc/v1",
-    "GROK_TOTOKENS_BASE_URL": "https://drc.totokens.cc/v1",
-    "GPT_TOTOKENS_PROTOCOL": "responses",
-    "GROK_TOTOKENS_PROTOCOL": "responses",
     "GEMINI_CODEYU_BASE_URL": "https://codeyu.shop",
     "GPT_CODEYU_BASE_URL": "https://codeyu.shop/v1",
     "GROK_CODEYU_BASE_URL": "https://codeyu.shop/v1",

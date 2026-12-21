@@ -25,18 +25,16 @@ _PROVIDERS = {
 }
 _ROUTES_BY_PROVIDER = {
     "claude": {
-        "totokens",
         "codeyu_base",
         "codeyu_prime",
         "codeyu_max",
-        "77",
         "dragon",
         "openrouter",
         "official",
     },
-    "gemini": {"totokens", "codeyu", "dragon", "openrouter", "official"},
-    "gpt": {"totokens", "codeyu", "77", "dragon", "openrouter", "official"},
-    "grok": {"codeyu", "totokens", "dragon", "openrouter", "official"},
+    "gemini": {"codeyu", "dragon", "openrouter", "official"},
+    "gpt": {"codeyu", "dragon", "openrouter", "official"},
+    "grok": {"codeyu", "dragon", "openrouter", "official"},
     "deepseek": {"official", "dragon", "fireworks_pro", "openrouter"},
     "glm": {"official", "dragon", "openrouter"},
     "kimi": {"dragon", "official"},
@@ -46,14 +44,12 @@ _ROUTES_BY_PROVIDER = {
 }
 _LEGACY_ROUTE_IDS = {
     "claude": {
-        "proxy3": "totokens",
         "proxy1_base": "codeyu_base",
         "proxy1_prime": "codeyu_prime",
         "proxy1_max": "codeyu_max",
     },
-    "gemini": {"proxy3": "totokens", "proxy1": "codeyu"},
-    "gpt": {"proxy3": "totokens", "proxy1": "codeyu"},
-    "grok": {"proxy2": "totokens"},
+    "gemini": {"proxy1": "codeyu"},
+    "gpt": {"proxy1": "codeyu"},
 }
 
 
@@ -76,36 +72,24 @@ def route_id(provider: str, path: dict) -> str:
         return "official"
     aliases = {
         "claude": {
-            "to-tokens": "totokens",
-            "totokens": "totokens",
             "codeyu base": "codeyu_base",
             "codeyu prime": "codeyu_prime",
             "codeyu max": "codeyu_max",
             "codeyu": "codeyu_base",
-            "proxy 3": "totokens",
             "proxy 1 base": "codeyu_base",
             "proxy 1 prime": "codeyu_prime",
             "proxy 1 max": "codeyu_max",
         },
         "gemini": {
-            "to-tokens": "totokens",
-            "totokens": "totokens",
             "codeyu": "codeyu",
-            "gemini proxy 3": "totokens",
             "gemini proxy": "codeyu",
         },
         "gpt": {
-            "to-tokens": "totokens",
-            "totokens": "totokens",
             "codeyu": "codeyu",
-            "gpt proxy 3": "totokens",
             "gpt proxy": "codeyu",
         },
         "grok": {
             "codeyu": "codeyu",
-            "to-tokens": "totokens",
-            "totokens": "totokens",
-            "grok proxy 2": "totokens",
         },
         "deepseek": {"fireworks deepseek pro": "fireworks_pro"},
     }

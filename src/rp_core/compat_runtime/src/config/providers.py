@@ -152,20 +152,6 @@ CLAUDE_CODEYU_PRIME_API_KEY = _env("CLAUDE_CODEYU_PRIME_API_KEY")
 CLAUDE_CODEYU_MAX_API_KEY = _env("CLAUDE_CODEYU_MAX_API_KEY")
 
 
-# To-Tokens is first in the fallback order; route labels use the upstream site.
-CLAUDE_TOTOKENS_BASE_URL = _env("CLAUDE_TOTOKENS_BASE_URL", default="https://drc.totokens.cc")
-CLAUDE_TOTOKENS_API_KEY = _env("CLAUDE_TOTOKENS_API_KEY")
-CLAUDE_TOTOKENS = (
-    {
-        "name": "To-Tokens",
-        "api_key": CLAUDE_TOTOKENS_API_KEY,
-        "route_id": "totokens",
-        "base_url": CLAUDE_TOTOKENS_BASE_URL,
-    }
-    if CLAUDE_TOTOKENS_API_KEY and CLAUDE_TOTOKENS_BASE_URL
-    else None
-)
-
 CLAUDE_CODEYU_TIERS: dict[str, dict] = {}
 if CLAUDE_CODEYU_BASE_URL:
     if CLAUDE_CODEYU_BASE_API_KEY:
@@ -191,17 +177,6 @@ if CLAUDE_CODEYU_BASE_URL:
         }
 
 
-CLAUDE_77_BASE_URL = _env("CLAUDE_77_BASE_URL", default="https://api.a77ai.cn")
-CLAUDE_77_API_KEY = _env("CLAUDE_77_API_KEY")
-CLAUDE_77: dict | None = None
-if CLAUDE_77_API_KEY and CLAUDE_77_BASE_URL:
-    CLAUDE_77 = {
-        "name": "77",
-        "route_id": "77",
-        "api_key": CLAUDE_77_API_KEY,
-        "base_url": CLAUDE_77_BASE_URL,
-    }
-
 CLAUDE_DRAGON_BASE_URL = _env("CLAUDE_DRAGON_BASE_URL", default="https://newapi.dragon3api.com")
 CLAUDE_DRAGON_API_KEY = _env("CLAUDE_DRAGON_API_KEY")
 CLAUDE_DRAGON: dict | None = None
@@ -224,8 +199,6 @@ if CLAUDE_CODEYU_BASE_URL and not any(
 
 
 CLAUDE_PROXIES: list[dict] = []
-if CLAUDE_TOTOKENS is not None:
-    CLAUDE_PROXIES.append(dict(CLAUDE_TOTOKENS))
 for _tier in ("base", "prime", "max"):
     if _tier in CLAUDE_CODEYU_TIERS:
         CLAUDE_PROXIES.append(
@@ -237,8 +210,6 @@ for _tier in ("base", "prime", "max"):
             }
         )
         break
-if CLAUDE_77 is not None:
-    CLAUDE_PROXIES.append(dict(CLAUDE_77))
 if CLAUDE_DRAGON is not None:
     CLAUDE_PROXIES.append(dict(CLAUDE_DRAGON))
 
@@ -255,18 +226,6 @@ if GEMINI_CODEYU_BASE_URL and GEMINI_CODEYU_API_KEY:
     }
 
 
-GEMINI_TOTOKENS_BASE_URL = _env("GEMINI_TOTOKENS_BASE_URL", default="https://drc.totokens.cc")
-GEMINI_TOTOKENS_API_KEY = _env("GEMINI_TOTOKENS_API_KEY")
-GEMINI_TOTOKENS = (
-    {
-        "name": "To-Tokens",
-        "api_key": GEMINI_TOTOKENS_API_KEY,
-        "route_id": "totokens",
-        "base_url": GEMINI_TOTOKENS_BASE_URL,
-    }
-    if GEMINI_TOTOKENS_API_KEY and GEMINI_TOTOKENS_BASE_URL
-    else None
-)
 GEMINI_DRAGON_BASE_URL = _ensure_openai_v1(
     _env("GEMINI_DRAGON_BASE_URL", default="https://newapi.dragon3api.com")
 )
@@ -298,8 +257,6 @@ if OPENROUTER_API_KEY and OPENROUTER_BASE_URL:
 
 
 GEMINI_PROXIES: list[dict] = []
-if GEMINI_TOTOKENS is not None:
-    GEMINI_PROXIES.append(dict(GEMINI_TOTOKENS))
 if GEMINI_CODEYU is not None:
     GEMINI_PROXIES.append(dict(GEMINI_CODEYU))
 if GEMINI_DRAGON is not None:
@@ -319,33 +276,6 @@ if GPT_CODEYU_API_KEY and GPT_CODEYU_BASE_URL:
     }
 
 
-GPT_TOTOKENS_BASE_URL = _ensure_openai_v1(
-    _env("GPT_TOTOKENS_BASE_URL", default="https://drc.totokens.cc/v1")
-)
-GPT_TOTOKENS_API_KEY = _env("GPT_TOTOKENS_API_KEY")
-GPT_TOTOKENS_PROTOCOL = _env("GPT_TOTOKENS_PROTOCOL", default="responses")
-GPT_TOTOKENS = (
-    {
-        "name": "To-Tokens",
-        "api_key": GPT_TOTOKENS_API_KEY,
-        "route_id": "totokens",
-        "base_url": GPT_TOTOKENS_BASE_URL,
-        "protocol": GPT_TOTOKENS_PROTOCOL,
-    }
-    if GPT_TOTOKENS_API_KEY and GPT_TOTOKENS_BASE_URL
-    else None
-)
-GPT_77_BASE_URL = _ensure_openai_v1(_env("GPT_77_BASE_URL", default="https://api.a77ai.cn"))
-GPT_77_API_KEY = _env("GPT_77_API_KEY")
-GPT_77: dict | None = None
-if GPT_77_API_KEY and GPT_77_BASE_URL:
-    GPT_77 = {
-        "name": "77",
-        "route_id": "77",
-        "api_key": GPT_77_API_KEY,
-        "base_url": GPT_77_BASE_URL,
-    }
-
 GPT_DRAGON_BASE_URL = _ensure_openai_v1(
     _env("GPT_DRAGON_BASE_URL", default="https://newapi.dragon3api.com")
 )
@@ -361,12 +291,8 @@ if GPT_DRAGON_API_KEY and GPT_DRAGON_BASE_URL:
 
 
 GPT_PROXIES: list[dict] = []
-if GPT_TOTOKENS is not None:
-    GPT_PROXIES.append(dict(GPT_TOTOKENS))
 if GPT_CODEYU is not None:
     GPT_PROXIES.append(dict(GPT_CODEYU))
-if GPT_77 is not None:
-    GPT_PROXIES.append(dict(GPT_77))
 if GPT_DRAGON is not None:
     GPT_PROXIES.append(dict(GPT_DRAGON))
 
@@ -396,24 +322,6 @@ if GROK_DRAGON_API_KEY and GROK_DRAGON_BASE_URL:
         "base_url": GROK_DRAGON_BASE_URL,
     }
 GROK_PROXIES: list[dict] = []
-GROK_TOTOKENS_BASE_URL = _ensure_openai_v1(
-    _env("GROK_TOTOKENS_BASE_URL", default="https://drc.totokens.cc/v1")
-)
-GROK_TOTOKENS_API_KEY = _env("GROK_TOTOKENS_API_KEY")
-GROK_TOTOKENS_PROTOCOL = _env("GROK_TOTOKENS_PROTOCOL", default="responses")
-GROK_TOTOKENS = (
-    {
-        "name": "To-Tokens",
-        "api_key": GROK_TOTOKENS_API_KEY,
-        "route_id": "totokens",
-        "base_url": GROK_TOTOKENS_BASE_URL,
-        "protocol": GROK_TOTOKENS_PROTOCOL,
-    }
-    if GROK_TOTOKENS_API_KEY and GROK_TOTOKENS_BASE_URL
-    else None
-)
-if GROK_TOTOKENS is not None:
-    GROK_PROXIES.append(dict(GROK_TOTOKENS))
 if GROK_CODEYU is not None:
     GROK_PROXIES.insert(0, dict(GROK_CODEYU))
 if GROK_DRAGON is not None:
@@ -498,17 +406,15 @@ def _sort_proxies_by_name(proxies: list[dict], names: tuple[str, ...]) -> None:
 _sort_proxies_by_name(
     CLAUDE_PROXIES,
     (
-        "77",
-        "To-Tokens",
         "Dragon",
         "Codeyu Base",
         "Codeyu Prime",
         "Codeyu Max",
     ),
 )
-_sort_proxies_by_name(GEMINI_PROXIES, ("Dragon", "To-Tokens", "Codeyu"))
-_sort_proxies_by_name(GPT_PROXIES, ("To-Tokens", "Codeyu", "77", "Dragon"))
-_sort_proxies_by_name(GROK_PROXIES, ("Dragon", "To-Tokens", "Codeyu"))
+_sort_proxies_by_name(GEMINI_PROXIES, ("Dragon", "Codeyu"))
+_sort_proxies_by_name(GPT_PROXIES, ("Codeyu", "Dragon"))
+_sort_proxies_by_name(GROK_PROXIES, ("Dragon", "Codeyu"))
 _sort_proxies_by_name(DEEPSEEK_PROXIES, ("Dragon", "Fireworks DeepSeek Pro"))
 _sort_proxies_by_name(GLM_PROXIES, ("Dragon",))
 _sort_proxies_by_name(KIMI_PROXIES, ("Dragon",))
@@ -548,7 +454,7 @@ PROVIDER_PATH_POLICIES: dict[str, ProviderPathPolicy] = {
         "Official",
         "anthropic/",
         True,
-        "77 → To-Tokens → Dragon → Codeyu 三档 → OpenRouter → 官方(官方仅 sonnet 系列)",
+        "Dragon → Codeyu 三档 → OpenRouter → 官方(官方仅 sonnet 系列)",
     ),
     "gemini": ProviderPathPolicy(
         "gemini",
@@ -556,7 +462,7 @@ PROVIDER_PATH_POLICIES: dict[str, ProviderPathPolicy] = {
         "Official",
         "google/",
         True,
-        "Dragon → Codeyu → To-Tokens → 官方 → OpenRouter",
+        "Dragon → Codeyu → 官方 → OpenRouter",
     ),
     "grok": ProviderPathPolicy(
         "grok",
@@ -564,7 +470,7 @@ PROVIDER_PATH_POLICIES: dict[str, ProviderPathPolicy] = {
         "Official",
         "x-ai/",
         True,
-        "Dragon → To-Tokens → Codeyu → OpenRouter → 官方",
+        "Dragon → Codeyu → OpenRouter → 官方",
     ),
     "gpt": ProviderPathPolicy(
         "gpt",
@@ -572,7 +478,7 @@ PROVIDER_PATH_POLICIES: dict[str, ProviderPathPolicy] = {
         "OpenAI",
         "openai/",
         True,
-        "Dragon → To-Tokens → Codeyu → 77 → OpenRouter → 官方",
+        "Dragon → Codeyu → OpenRouter → 官方",
     ),
     "deepseek": ProviderPathPolicy(
         "deepseek",
@@ -631,18 +537,16 @@ PROVIDER_PATH_ORDER: dict[str, tuple[str, ...]] = {
 
 PROVIDER_ROUTE_CATALOG = {
     "claude": (
-        "totokens",
         "codeyu_base",
         "codeyu_prime",
         "codeyu_max",
-        "77",
         "dragon",
         "openrouter",
         "official",
     ),
-    "gemini": ("totokens", "codeyu", "dragon", "openrouter", "official"),
-    "gpt": ("totokens", "codeyu", "77", "dragon", "openrouter", "official"),
-    "grok": ("codeyu", "totokens", "dragon", "openrouter", "official"),
+    "gemini": ("codeyu", "dragon", "openrouter", "official"),
+    "gpt": ("codeyu", "dragon", "openrouter", "official"),
+    "grok": ("codeyu", "dragon", "openrouter", "official"),
     "deepseek": ("official", "dragon", "fireworks_pro", "openrouter"),
     "glm": ("official", "dragon", "openrouter"),
     "kimi": ("dragon", "official"),
@@ -858,113 +762,9 @@ PROXY_ENV_SPECS: list[dict] = [
 ]
 
 __all__ += ["_PROXY_CONFIG_WARNINGS"]
-__all__ += [
-    "CLAUDE_TOTOKENS_BASE_URL",
-    "CLAUDE_TOTOKENS_API_KEY",
-    "CLAUDE_TOTOKENS",
-    "GEMINI_TOTOKENS_BASE_URL",
-    "GEMINI_TOTOKENS_API_KEY",
-    "GEMINI_TOTOKENS",
-    "GPT_TOTOKENS_BASE_URL",
-    "GPT_TOTOKENS_API_KEY",
-    "GPT_TOTOKENS_PROTOCOL",
-    "GPT_TOTOKENS",
-    "GROK_TOTOKENS_BASE_URL",
-    "GROK_TOTOKENS_API_KEY",
-    "GROK_TOTOKENS_PROTOCOL",
-    "GROK_TOTOKENS",
-]
-PROXY_ENV_SPECS += [
-    {
-        "provider": "claude",
-        "proxy": "To-Tokens",
-        "role": "url",
-        "env": "CLAUDE_TOTOKENS_BASE_URL",
-        "default": "https://drc.totokens.cc",
-    },
-    {
-        "provider": "claude",
-        "proxy": "To-Tokens",
-        "role": "key",
-        "env": "CLAUDE_TOTOKENS_API_KEY",
-        "default": "",
-    },
-    {
-        "provider": "gemini",
-        "proxy": "To-Tokens",
-        "role": "url",
-        "env": "GEMINI_TOTOKENS_BASE_URL",
-        "default": "https://drc.totokens.cc",
-    },
-    {
-        "provider": "gemini",
-        "proxy": "To-Tokens",
-        "role": "key",
-        "env": "GEMINI_TOTOKENS_API_KEY",
-        "default": "",
-    },
-    {
-        "provider": "gpt",
-        "proxy": "To-Tokens",
-        "role": "url",
-        "env": "GPT_TOTOKENS_BASE_URL",
-        "default": "https://drc.totokens.cc/v1",
-    },
-    {
-        "provider": "gpt",
-        "proxy": "To-Tokens",
-        "role": "key",
-        "env": "GPT_TOTOKENS_API_KEY",
-        "default": "",
-    },
-    {
-        "provider": "grok",
-        "proxy": "To-Tokens",
-        "role": "url",
-        "env": "GROK_TOTOKENS_BASE_URL",
-        "default": "https://drc.totokens.cc/v1",
-    },
-    {
-        "provider": "grok",
-        "proxy": "To-Tokens",
-        "role": "key",
-        "env": "GROK_TOTOKENS_API_KEY",
-        "default": "",
-    },
-]
-
-
-# 77 / Dragon 是后加的两家 OpenAI 兼容网关：Claude 走 anthropic 协议，
+# Dragon 是后加的 OpenAI 兼容网关：Claude 走 anthropic 协议，
 # 其余 provider 走 OpenAI 兼容协议（GPT/Grok 的 base_url 由 _ensure_openai_v1 补 /v1）。
 PROXY_ENV_SPECS += [
-    {
-        "provider": "claude",
-        "proxy": "77",
-        "role": "url",
-        "env": "CLAUDE_77_BASE_URL",
-        "default": "https://api.a77ai.cn",
-    },
-    {
-        "provider": "claude",
-        "proxy": "77",
-        "role": "key",
-        "env": "CLAUDE_77_API_KEY",
-        "default": "",
-    },
-    {
-        "provider": "gpt",
-        "proxy": "77",
-        "role": "url",
-        "env": "GPT_77_BASE_URL",
-        "default": "https://api.a77ai.cn/v1",
-    },
-    {
-        "provider": "gpt",
-        "proxy": "77",
-        "role": "key",
-        "env": "GPT_77_API_KEY",
-        "default": "",
-    },
     {
         "provider": "claude",
         "proxy": "Dragon",
@@ -1081,15 +881,9 @@ PROXY_ENV_SPECS += [
 
 
 __all__ += [
-    "CLAUDE_77_BASE_URL",
-    "CLAUDE_77_API_KEY",
-    "CLAUDE_77",
     "CLAUDE_DRAGON_BASE_URL",
     "CLAUDE_DRAGON_API_KEY",
     "CLAUDE_DRAGON",
-    "GPT_77_BASE_URL",
-    "GPT_77_API_KEY",
-    "GPT_77",
     "GPT_DRAGON_BASE_URL",
     "GPT_DRAGON_API_KEY",
     "GPT_DRAGON",

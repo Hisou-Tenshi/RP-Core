@@ -472,38 +472,6 @@
           "maxLength": 180,
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]*$"
         },
-        "CLAUDE_TOTOKENS_BASE_URL": {
-          "type": "string",
-          "maxLength": 300,
-          "pattern": "^https://[A-Za-z0-9.-]+(?::443)?(?:/[A-Za-z0-9_./-]*)?/?$"
-        },
-        "GEMINI_TOTOKENS_BASE_URL": {
-          "type": "string",
-          "maxLength": 300,
-          "pattern": "^https://[A-Za-z0-9.-]+(?::443)?(?:/[A-Za-z0-9_./-]*)?/?$"
-        },
-        "GPT_TOTOKENS_BASE_URL": {
-          "type": "string",
-          "maxLength": 300,
-          "pattern": "^https://[A-Za-z0-9.-]+(?::443)?(?:/[A-Za-z0-9_./-]*)?/?$"
-        },
-        "GROK_TOTOKENS_BASE_URL": {
-          "type": "string",
-          "maxLength": 300,
-          "pattern": "^https://[A-Za-z0-9.-]+(?::443)?(?:/[A-Za-z0-9_./-]*)?/?$"
-        },
-        "GPT_TOTOKENS_PROTOCOL": {
-          "enum": [
-            "responses",
-            "chat_completions"
-          ]
-        },
-        "GROK_TOTOKENS_PROTOCOL": {
-          "enum": [
-            "responses",
-            "chat_completions"
-          ]
-        },
         "GROK_CODEYU_BASE_URL": {
           "type": "string",
           "maxLength": 300,
