@@ -4,19 +4,18 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import subprocess
 import sys
 import time
-import urllib.request
 import uuid
 from datetime import datetime
 from pathlib import Path
 
-from rp_core import identity
+from rp_core import identity, summary_digest
 from rp_core.full_runtime import CODE, environment, run_full, sanitize_logs, validate_layout
 from rp_core.legacy import write_json
+from rp_core.mail import cf_mail_address, cf_mail_configured, send_cf_email
 from rp_core.protocol import EVENT, RPCError, validate
 from rp_core.settings import IDENTITY_SCHEMA, read_json
 
@@ -116,38 +115,47 @@ def overdue_tasks(root: Path, config: dict) -> list[str]:
 
 def _cf_mail_address(value: str, default_name: str) -> dict:
     """Cloudflare Email Sending REST API 的地址对象：``{"address": ..., "name": ...}``。"""
-    text = (value or "").strip()
-    if "<" in text and ">" in text:
-        name, rest = text.split("<", 1)
-        address = rest.split(">", 1)[0].strip()
-        name = name.strip().strip('"')
-        return {"address": address, "name": name or default_name}
-    return {"address": text, "name": default_name}
+    return cf_mail_address(value, default_name)
 
 
 def _alert_email(level: str, subject: str, body: str):
-    account = (os.environ.get("CF_ACCOUNT_ID") or "").strip()
-    token = (os.environ.get("CF_EMAIL_TOKEN") or "").strip()
-    sender = (os.environ.get("CF_EMAIL_FROM") or "").strip()
-    recipient = (os.environ.get("CF_EMAIL_TO") or "").strip()
-    if not (account and token and sender and recipient):
+    if not cf_mail_configured():
         return
     sender_name = (os.environ.get(f"CF_EMAIL_FROM_NAME_{level.upper()}") or "").strip() or (
         "天子·严重" if level == "critical" else "天子·警告"
     )
-    from_value = _cf_mail_address(sender, sender_name)
-    to_value = _cf_mail_address(recipient, "大小姐")
-    payload = json.dumps(
-        {"to": to_value, "from": from_value, "subject": subject, "text": body}, ensure_ascii=False
-    ).encode("utf-8")
-    request = urllib.request.Request(
-        f"https://api.cloudflare.com/client/v4/accounts/{account}/email/sending/send",
-        data=payload,
-        method="POST",
-        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
-    )
-    with urllib.request.urlopen(request, timeout=20) as response:  # noqa: S310 - fixed Cloudflare HTTPS URL
-        response.read()
+    send_cf_email(from_name=sender_name, subject=subject, body=body, to_name="大小姐")
+
+
+def _summary_before(root: Path, task: str) -> dict | None:
+    if task != "summary":
+        return None
+    try:
+        return summary_digest.snapshot(root)
+    except Exception as error:
+        print(f"::warning title=卷宗摘要快照失败::{type(error).__name__}: {error}", flush=True)
+        return None
+
+
+def _summary_prepare(root: Path, task: str, before: dict | None, result):
+    if task != "summary" or before is None or not isinstance(result, dict):
+        return None
+    try:
+        return summary_digest.prepare(root, before, result)
+    except Exception as error:
+        print(f"::warning title=卷宗摘要邮件生成失败::{type(error).__name__}: {error}", flush=True)
+        return None
+
+
+def _summary_send(root: Path, task: str, ticket) -> None:
+    if task != "summary" or not ticket:
+        return
+    try:
+        outcome = summary_digest.deliver(ticket)
+        if outcome.get("sent"):
+            print(f"[summary-digest] 已发送：{outcome.get('subject')}", flush=True)
+    except Exception as error:
+        print(f"::warning title=卷宗摘要邮件发送失败::{type(error).__name__}: {error}", flush=True)
 
 
 def alert(level: str, title: str, body: str):
@@ -416,6 +424,7 @@ def execute(root, task, payload, *, remote=False, branch="main", force=False):
         raise RPCError("invalid_params", "Unknown full-runtime task.")
     if task == "reply":
         authorize(root, payload)
+    before = _summary_before(root, task)
     try:
         result = run_full(
             root,
@@ -435,7 +444,9 @@ def execute(root, task, payload, *, remote=False, branch="main", force=False):
     if task == "reply" and result.get("status") == "delivery_unknown":
         quarantine_reply(root, payload)
     if remote:
+        ticket = _summary_prepare(root, task, before, result)
         persist(root, branch, task=task, force=force)
+        _summary_send(root, task, ticket)
     return result
 
 
@@ -496,6 +507,7 @@ def run_queue(root: Path, config: dict, *, event_id=None, require_remote=False):
             done_ledger = {}
         for task in overdue:
             forced_attempted.add(task)
+            before = _summary_before(root, task)
             try:
                 result = execute(root, task, {}, remote=False, branch=branch, force=True)
             except Exception as error:
@@ -516,7 +528,9 @@ def run_queue(root: Path, config: dict, *, event_id=None, require_remote=False):
                 write_json(root / ".rp/maintenance.json", done_ledger)
                 counts.setdefault("forced", []).append(task)
                 if remote:
+                    ticket = _summary_prepare(root, task, before, result)
                     persist(root, branch, task=task, force=True)
+                    _summary_send(root, task, ticket)
     items = []
     safe_tasks = {
         "probe",
@@ -617,6 +631,7 @@ def run_queue(root: Path, config: dict, *, event_id=None, require_remote=False):
         # Persist the guard before launching any process capable of Telegram delivery.
         save_receipt(receipt, identifier, task, "running", attempts)
         forced = task in overdue
+        before = _summary_before(root, task)
         try:
             result = run_full(
                 root,
@@ -646,9 +661,12 @@ def run_queue(root: Path, config: dict, *, event_id=None, require_remote=False):
             )
             counts["failed" if status == "retryable_failure" else "quarantined"] += 1
             continue
+        ticket = _summary_prepare(root, task, before, result) if remote else None
         save_receipt(receipt, identifier, task, "completed", attempts, outcome=outcome)
         record_task_health(root, task, ok=True)
         counts["processed"] += 1
+        if remote:
+            _summary_send(root, task, ticket)
     if event_id is not None and not matched:
         raise RPCError(
             "event_not_found", "The selected private event was not found.", retryable=True
@@ -665,6 +683,8 @@ def run_queue(root: Path, config: dict, *, event_id=None, require_remote=False):
                 continue
             if time.time() - done.get(task, 0) < interval:
                 continue
+            result = None
+            before = _summary_before(root, task)
             try:
                 result = execute(root, task, {}, remote=False, branch=branch)
             except Exception as error:
@@ -689,5 +709,7 @@ def run_queue(root: Path, config: dict, *, event_id=None, require_remote=False):
             # Commit task data and the maintenance ledger together, also on failure.
             # Persistence failures remain fatal: no further delivery is safe then.
             if remote:
+                ticket = _summary_prepare(root, task, before, result)
                 persist(root, branch, task=task)
+                _summary_send(root, task, ticket)
     return counts

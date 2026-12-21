@@ -149,6 +149,17 @@ Cloudflare Email Sending 发信（`CF_ACCOUNT_ID`、`CF_EMAIL_TOKEN`、`CF_EMAIL
 抢救落盘字数、子进程返回码、补充错误文本、`logs/debug.log` 最近一段 ERROR/CRITICAL 日志以及
 排查线索；邮件发送失败只记警告日志，不影响 Telegram 通知与回复主流程。
 
+总结归档核对邮件：`summary` 任务真正完成（`status == "completed"`，`deferred` / `skipped`
+不发）后，`rp_core.summary_digest` 会把私密仓归档与上一次完成的总结做逐字对比并直接发信，
+全程不调用模型、不做概括改写。对比范围：`knowledge_base.json`（身份事实、短期状态、喜好禁忌、
+特殊称呼等）、`knowledge_base_events/`、`knowledge_base_shared_experience/`、`bond_state.json`、
+`bond_ledger.json`、`context_compressions.json`、`tenshi_memory.db`（按类型计数）、
+`summary_cursor.json`、感知/世界历史/延迟意图；`Tenshi.json` 只报条目数、字数与改动篇数，
+不展示任何正文，并注明这是她的秘密。基线快照保存在私密仓
+`.rp/summary_digest_baseline.json.gz`，随本次总结一起提交，所以浅克隆的 Actions 环境也能
+稳定比较「自上次完成的总结以来」的全部变化。发件名取 `CF_EMAIL_FROM_NAME_SUMMARY`
+（默认 `天子·卷宗`），收件人显示名固定 `大小姐`，正文抬头也以「大小姐：」开头。
+
 ## 天气快照（和风天气）
 
 中国内地定位且 `QWEATHER_*` 凭据齐全时，定时任务使用和风天气 v1 接口（实时、24 小时、7 天、
