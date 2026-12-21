@@ -1,11 +1,12 @@
 # Provider site names and Actions secret migration
 
 Route IDs and labels use upstream site names: `dragon` (Dragon), `codeyu`
-(Codeyu), `fireworks_pro` (Fireworks DeepSeek Pro), and `official`. Claude's
-Codeyu routes retain separate `base`, `prime`, and `max` tiers. Current first
-routes are Dragon for Claude, Gemini, Grok and GPT, DeepSeek official for
-DeepSeek, and the official endpoints for GLM and Kimi (Gemini's second route is
-Codeyu). Renaming does not change request protocols.
+(Codeyu), `fireworks_pro` (Fireworks DeepSeek Pro), and `official`. Claude only
+uses the Dragon proxy plus OpenRouter and the official endpoint; Gemini, GPT and
+Grok keep a single Codeyu proxy route. Current first routes are Dragon for
+Claude, Gemini, Grok and GPT, DeepSeek official for DeepSeek, and the official
+endpoints for GLM and Kimi (Gemini's second route is Codeyu). Renaming does not
+change request protocols.
 
 The console uses **checked = enabled**. Unchecking disables a route; checking it
 again enables it. The persisted `path_policies.disabled` array keeps its existing
@@ -14,9 +15,9 @@ needs its credential and must pass the existing health gate to be attempted.
 
 ## New secret names
 
-Use `PROVIDER_SITE[_TIER]_API_KEY`. The same names are passed by the instance,
-health probe, and full-validation workflows. Keys remain separate per provider
-and tier; no official key is reused as a proxy credential.
+Use `PROVIDER_SITE_API_KEY`. The same names are passed by the instance,
+health probe, and full-validation workflows. Keys remain separate per provider;
+no official key is reused as a proxy credential.
 
 For the current installation, create these **repository secrets in
 `Hisou-Tenshi/RP-Core` → Settings → Secrets and variables → Actions → Secrets**.
@@ -26,9 +27,6 @@ uses the value you configured separately.
 
 | Previously used secret | New secret |
 |---|---|
-| `CLAUDE_PROXY_KEY_BASE` | `CLAUDE_CODEYU_BASE_API_KEY` |
-| `CLAUDE_PROXY_KEY_PRIME` | `CLAUDE_CODEYU_PRIME_API_KEY` |
-| `CLAUDE_PROXY_KEY_MAX` | `CLAUDE_CODEYU_MAX_API_KEY` |
 | `GEMINI_PROXY_KEY` | `GEMINI_CODEYU_API_KEY` |
 | `GPT_PROXY_KEY` | `GPT_CODEYU_API_KEY` |
 | Newly added | `GROK_CODEYU_API_KEY` |
@@ -50,9 +48,9 @@ Actions secrets, never in the public catalog):
 `CLAUDE_DRAGON_BASE_URL` and the matching provider base URLs have public
 defaults (`https://newapi.dragon3api.com`), so only the keys need to be stored.
 
-`CLAUDE_PROXY_KEY` was only a legacy fallback for an absent
-`CLAUDE_PROXY_KEY_BASE`. Prefer the effective Base credential previously used;
-the new code reads only `CLAUDE_CODEYU_BASE_API_KEY`.
+Claude's Codeyu proxy tiers were retired: the `CLAUDE_PROXY_KEY_*` secrets,
+the `CLAUDE_CODEYU_*` environment variables and the `codeyu_base` /
+`codeyu_prime` / `codeyu_max` routes are no longer read.
 
 The registered `tenshi` instance runs in the `tenshi` GitHub Environment. There
 are currently no secrets in that Environment, so repository secrets are used.
@@ -63,7 +61,7 @@ workflow uses repository secrets.
 ## Public endpoint settings
 
 Proxy URLs live in the public model catalog and remain editable through the
-console. Claude Codeyu uses `https://codeyu.shop`; GPT and Grok Codeyu use
+console. Gemini Codeyu uses `https://codeyu.shop`; GPT and Grok Codeyu use
 `https://codeyu.shop/v1`. No provider URL needs to be stored as an Actions
 secret or variable.
 

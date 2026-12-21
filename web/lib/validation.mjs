@@ -19,7 +19,7 @@ export function validateConfig(value) {
   if (ids.size !== value.models.length) errors.push('模型 ID 不能重复');
   if (new Set(value.providers.map(p => p.key)).size !== value.providers.length) errors.push('厂商不能重复');
   const routeCatalog = {
-    claude:['dragon','codeyu_base','codeyu_prime','codeyu_max','openrouter','official'],
+    claude:['dragon','openrouter','official'],
     gemini:['dragon','codeyu','official','openrouter'],
     gpt:['codeyu','dragon','openrouter','official'],
     grok:['dragon','codeyu','openrouter','official'],

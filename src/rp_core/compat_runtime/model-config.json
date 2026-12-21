@@ -473,8 +473,7 @@
   "environment": {
     "GEMINI_CODEYU_BASE_URL": "https://codeyu.shop",
     "GPT_CODEYU_BASE_URL": "https://codeyu.shop/v1",
-    "GROK_CODEYU_BASE_URL": "https://codeyu.shop/v1",
-    "CLAUDE_CODEYU_BASE_URL": "https://codeyu.shop"
+    "GROK_CODEYU_BASE_URL": "https://codeyu.shop/v1"
   },
   "summary_models": [],
   "task_models": {
@@ -485,18 +484,12 @@
     "claude": {
       "order": [
         "dragon",
-        "codeyu_base",
-        "codeyu_prime",
-        "codeyu_max",
         "openrouter",
         "official"
       ],
       "disabled": [
         "openrouter",
-        "official",
-        "codeyu_base",
-        "codeyu_prime",
-        "codeyu_max"
+        "official"
       ]
     },
     "gemini": {

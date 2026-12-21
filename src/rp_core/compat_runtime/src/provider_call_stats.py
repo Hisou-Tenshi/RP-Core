@@ -24,14 +24,7 @@ _PROVIDERS = {
     "openrouter",
 }
 _ROUTES_BY_PROVIDER = {
-    "claude": {
-        "codeyu_base",
-        "codeyu_prime",
-        "codeyu_max",
-        "dragon",
-        "openrouter",
-        "official",
-    },
+    "claude": {"dragon", "openrouter", "official"},
     "gemini": {"codeyu", "dragon", "openrouter", "official"},
     "gpt": {"codeyu", "dragon", "openrouter", "official"},
     "grok": {"codeyu", "dragon", "openrouter", "official"},
@@ -43,11 +36,6 @@ _ROUTES_BY_PROVIDER = {
     "openrouter": {"official"},
 }
 _LEGACY_ROUTE_IDS = {
-    "claude": {
-        "proxy1_base": "codeyu_base",
-        "proxy1_prime": "codeyu_prime",
-        "proxy1_max": "codeyu_max",
-    },
     "gemini": {"proxy1": "codeyu"},
     "gpt": {"proxy1": "codeyu"},
 }
@@ -71,15 +59,6 @@ def route_id(provider: str, path: dict) -> str:
     if path.get("is_official") or name in ("official", "openai"):
         return "official"
     aliases = {
-        "claude": {
-            "codeyu base": "codeyu_base",
-            "codeyu prime": "codeyu_prime",
-            "codeyu max": "codeyu_max",
-            "codeyu": "codeyu_base",
-            "proxy 1 base": "codeyu_base",
-            "proxy 1 prime": "codeyu_prime",
-            "proxy 1 max": "codeyu_max",
-        },
         "gemini": {
             "codeyu": "codeyu",
             "gemini proxy": "codeyu",

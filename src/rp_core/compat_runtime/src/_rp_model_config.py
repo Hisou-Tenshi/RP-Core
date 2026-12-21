@@ -84,14 +84,7 @@ def validate_config(value):
 
 CONFIG = validate_config(json.loads((BASE / "model-config.json").read_text()))
 ROUTE_CATALOG = {
-    "claude": {
-        "codeyu_base",
-        "codeyu_prime",
-        "codeyu_max",
-        "dragon",
-        "openrouter",
-        "official",
-    },
+    "claude": {"dragon", "openrouter", "official"},
     "gemini": {"codeyu", "dragon", "openrouter", "official"},
     "gpt": {"codeyu", "dragon", "openrouter", "official"},
     "grok": {"codeyu", "dragon", "openrouter", "official"},

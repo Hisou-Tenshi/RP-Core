@@ -109,11 +109,6 @@ def is_claude_thinking_model(model_id: str) -> bool:
     return "thinking" in (model_id or "").lower()
 
 
-def is_claude_fable_model(model_id: str) -> bool:
-    """Fable 系列：Codeyu 走 Prime → Max（不用 Base）。"""
-    return "fable" in (model_id or "").lower()
-
-
 def should_skip_claude_client(model_id: str, client_name: str) -> bool:
     if client_name == "Official" and is_claude_thinking_model(model_id):
         return True
@@ -121,32 +116,19 @@ def should_skip_claude_client(model_id: str, client_name: str) -> bool:
 
 
 def build_claude_proxy_configs_for_model(model_id: str) -> list[dict[str, Any]]:
-    """
-    通用网关（Dragon）优先，再按模型选择 Codeyu 档位顺序：
-    - Fable（5.1）：Prime → Max
-    - Opus / Sonnet 及其他：Base → Prime → Max
-    """
+    """Claude 代理配置：仅保留通用网关（Dragon），按控制台顺序接入。"""
     import tenshi_config
 
-    tiers = getattr(tenshi_config, "CLAUDE_CODEYU_TIERS", {}) or {}
-    order = ("prime", "max") if is_claude_fable_model(model_id) else ("base", "prime", "max")
-
     out: list[dict[str, Any]] = []
-    # 通用代理（Dragon）对所有档位一致，先按控制台顺序接入。
-    generic_names = {"Dragon"}
     seen: set[str] = set()
     for proxy in getattr(tenshi_config, "CLAUDE_PROXIES", []) or []:
         name = str(proxy.get("name") or "")
-        if name not in generic_names or not proxy.get("api_key") or not proxy.get("base_url"):
+        if name != "Dragon" or not proxy.get("api_key") or not proxy.get("base_url"):
             continue
         if name in seen:
             continue
         seen.add(name)
         out.append(proxy)
-    for tier in order:
-        conf = tiers.get(tier)
-        if conf and conf.get("api_key") and conf.get("base_url"):
-            out.append(conf)
     return out
 
 

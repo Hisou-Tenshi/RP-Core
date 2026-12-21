@@ -54,9 +54,6 @@ jobs:
       cancel-in-progress: false
     env:
       CLAUDE_API_KEY: ${{ secrets.CLAUDE_API_KEY }}
-      CLAUDE_CODEYU_BASE_API_KEY: ${{ secrets.CLAUDE_CODEYU_BASE_API_KEY }}
-      CLAUDE_CODEYU_MAX_API_KEY: ${{ secrets.CLAUDE_CODEYU_MAX_API_KEY }}
-      CLAUDE_CODEYU_PRIME_API_KEY: ${{ secrets.CLAUDE_CODEYU_PRIME_API_KEY }}
       DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GEMINI_CODEYU_API_KEY: ${{ secrets.GEMINI_CODEYU_API_KEY }}

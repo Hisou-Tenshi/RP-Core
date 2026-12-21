@@ -21,9 +21,6 @@ jobs:
       ADMIN_ID: ${{ secrets.ADMIN_ID }}
       AMAP_API_KEY: ${{ secrets.AMAP_API_KEY }}
       CLAUDE_API_KEY: ${{ secrets.CLAUDE_API_KEY }}
-      CLAUDE_CODEYU_BASE_API_KEY: ${{ secrets.CLAUDE_CODEYU_BASE_API_KEY }}
-      CLAUDE_CODEYU_MAX_API_KEY: ${{ secrets.CLAUDE_CODEYU_MAX_API_KEY }}
-      CLAUDE_CODEYU_PRIME_API_KEY: ${{ secrets.CLAUDE_CODEYU_PRIME_API_KEY }}
       DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
       GAODE_API_KEY: ${{ secrets.GAODE_API_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

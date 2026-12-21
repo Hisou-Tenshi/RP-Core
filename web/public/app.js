@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const labels = {health:'通路探活',models:'模型注册表',routing:'路由配置',settings:'辅助模型'};
 const pathCatalog = {
-  claude:[['dragon','Dragon'],['codeyu_base','Codeyu · Base'],['codeyu_prime','Codeyu · Prime'],['codeyu_max','Codeyu · Max'],['openrouter','OpenRouter'],['official','Official']],
+  claude:[['dragon','Dragon'],['openrouter','OpenRouter'],['official','Official']],
   gemini:[['dragon','Dragon'],['codeyu','Codeyu'],['official','Official'],['openrouter','OpenRouter']],
   gpt:[['codeyu','Codeyu'],['dragon','Dragon'],['openrouter','OpenRouter'],['official','OpenAI 官方']],
   grok:[['dragon','Dragon'],['codeyu','Codeyu'],['openrouter','OpenRouter'],['official','Grok 官方']],
@@ -14,7 +14,6 @@ const pathCatalog = {
   magmarouter:[['official','MagmaRouter']],openrouter:[['official','OpenRouter']],
 };
 const legacyRouteIds = {
-  claude:{proxy1_base:'codeyu_base',proxy1_prime:'codeyu_prime',proxy1_max:'codeyu_max'},
   gemini:{proxy1:'codeyu'},
   gpt:{proxy1:'codeyu'},
 };
@@ -22,7 +21,6 @@ const canonicalRouteId = (provider,route) => legacyRouteIds[provider]?.[route]||
 const routeLabel = (provider,route) => (pathCatalog[provider]||[])
   .find(([id])=>id===canonicalRouteId(provider,route))?.[1]||route;
 const legacyPathNames = {
-  claude:{'Proxy 1':'Codeyu','Proxy 1 Base':'Codeyu Base','Proxy 1 Prime':'Codeyu Prime','Proxy 1 Max':'Codeyu Max'},
   gemini:{'Gemini Proxy':'Codeyu'},
   gpt:{'GPT Proxy':'Codeyu'},
 };

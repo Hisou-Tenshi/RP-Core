@@ -375,7 +375,6 @@ from config.models import (
 )
 from config.providers import (
     CLAUDE_PROXIES,
-    CLAUDE_CODEYU_TIERS,
     GEMINI_PROXIES,
     GEMINI_CODEYU,
     GPT_PROXIES,

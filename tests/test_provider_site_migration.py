@@ -48,7 +48,7 @@ def test_instance_probe_and_validation_pass_the_same_site_credentials():
             spec["env"],
         )
     }
-    assert len(expected) == 6
+    assert len(expected) == 3
     for name, job in (
         ("instance.yml", "run"),
         ("provider-health.yml", "probe"),
@@ -65,20 +65,18 @@ def test_instance_probe_and_validation_pass_the_same_site_credentials():
         assert not any("PROXY" in key for key in env)
 
 
-def test_claude_codeyu_url_is_public_and_does_not_need_an_actions_variable():
+def test_claude_codeyu_tiers_are_fully_removed():
     catalog = json.loads((CODE / "model-config.json").read_text())
-    assert catalog["environment"]["CLAUDE_CODEYU_BASE_URL"] == "https://codeyu.shop"
+    assert "CLAUDE_CODEYU_BASE_URL" not in catalog["environment"]
+    assert catalog["path_policies"]["claude"]["order"] == ["dragon", "openrouter", "official"]
     for name in ("instance.yml", "provider-health.yml", "full-validation.yml"):
         source = (ROOT / ".github/workflows" / name).read_text()
-        assert "CLAUDE_CODEYU_BASE_URL" not in source
+        assert "CLAUDE_CODEYU" not in source
 
 
 @pytest.mark.parametrize(
     ("provider", "old", "new"),
     [
-        ("claude", "proxy1_base", "codeyu_base"),
-        ("claude", "proxy1_prime", "codeyu_prime"),
-        ("claude", "proxy1_max", "codeyu_max"),
         ("gemini", "proxy1", "codeyu"),
         ("gpt", "proxy1", "codeyu"),
         ("grok", "codeyu", "codeyu"),

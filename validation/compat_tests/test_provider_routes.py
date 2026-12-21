@@ -23,10 +23,6 @@ class FirstPriorityRoutesTest(unittest.TestCase):
         self.environment = mock.patch.dict(
             os.environ,
             {
-                "CLAUDE_CODEYU_BASE_URL": "https://old-one.example",
-                "CLAUDE_CODEYU_BASE_API_KEY": "fixture-base",
-                "CLAUDE_CODEYU_PRIME_API_KEY": "fixture-prime",
-                "CLAUDE_CODEYU_MAX_API_KEY": "fixture-max",
                 "CLAUDE_DRAGON_API_KEY": "fixture-claude-dragon",
                 "GEMINI_CODEYU_API_KEY": "fixture-gemini-one",
                 "GEMINI_DRAGON_API_KEY": "fixture-gemini-dragon",
@@ -52,18 +48,12 @@ class FirstPriorityRoutesTest(unittest.TestCase):
         self.environment.stop()
         importlib.reload(providers)
 
-    def test_claude_dragon_precedes_all_codeyu_tiers_including_fable(self):
-        self.assertEqual(
-            [
-                p["name"]
-                for p in llm_routing.build_claude_proxy_configs_for_model("claude-opus-5-5")
-            ],
-            ["Dragon", "Codeyu Base", "Codeyu Prime", "Codeyu Max"],
-        )
-        self.assertEqual(
-            [p["name"] for p in llm_routing.build_claude_proxy_configs_for_model("claude-fable-5")],
-            ["Dragon", "Codeyu Prime", "Codeyu Max"],
-        )
+    def test_claude_uses_dragon_only(self):
+        for model in ("claude-opus-5-5", "claude-fable-5"):
+            self.assertEqual(
+                [p["name"] for p in llm_routing.build_claude_proxy_configs_for_model(model)],
+                ["Dragon"],
+            )
 
     def test_gpt_gemini_grok_priorities_use_site_names(self):
         self.assertEqual(
@@ -106,7 +96,7 @@ class FirstPriorityRoutesTest(unittest.TestCase):
         ]:
             self.assertEqual(next(t["name"] for t in targets if t["provider"] == provider), name)
 
-    def test_missing_gateway_keys_keep_codeyu_routes(self):
+    def test_missing_gateway_keys_keep_remaining_routes(self):
         with mock.patch.dict(
             os.environ,
             {
@@ -120,8 +110,7 @@ class FirstPriorityRoutesTest(unittest.TestCase):
             self.assertEqual(mod.GPT_PROXIES[0]["name"], "Codeyu")
             self.assertEqual(mod.GEMINI_PROXIES[0]["name"], "Codeyu")
             self.assertEqual(mod.GROK_PROXIES[0]["name"], "Codeyu")
-            self.assertNotIn("Dragon", [p["name"] for p in mod.CLAUDE_PROXIES])
-            self.assertEqual(mod.CLAUDE_PROXIES[0]["name"], "Codeyu")
+            self.assertEqual(mod.CLAUDE_PROXIES, [])
 
 
 def response(**extra):

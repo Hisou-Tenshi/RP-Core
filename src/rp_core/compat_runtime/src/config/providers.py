@@ -32,11 +32,6 @@ __all__ = [
     "FIREWORKS_DEEPSEEK_V4_FLASH_MODEL",
     "CLAUDE_OFFICIAL_BASE_URL",
     "GEMINI_OFFICIAL_BASE_URL",
-    "CLAUDE_CODEYU_BASE_URL",
-    "CLAUDE_CODEYU_BASE_API_KEY",
-    "CLAUDE_CODEYU_PRIME_API_KEY",
-    "CLAUDE_CODEYU_MAX_API_KEY",
-    "CLAUDE_CODEYU_TIERS",
     "CLAUDE_PROXIES",
     "GEMINI_CODEYU_BASE_URL",
     "GEMINI_CODEYU_API_KEY",
@@ -146,37 +141,6 @@ OPENROUTER_API_KEY = _env("OPENROUTER_API_KEY")
 OPENROUTER_BASE_URL = _env("OPENROUTER_BASE_URL", default="https://openrouter.ai/api/v1")
 
 
-CLAUDE_CODEYU_BASE_URL = _env("CLAUDE_CODEYU_BASE_URL")
-CLAUDE_CODEYU_BASE_API_KEY = _env("CLAUDE_CODEYU_BASE_API_KEY")
-CLAUDE_CODEYU_PRIME_API_KEY = _env("CLAUDE_CODEYU_PRIME_API_KEY")
-CLAUDE_CODEYU_MAX_API_KEY = _env("CLAUDE_CODEYU_MAX_API_KEY")
-
-
-CLAUDE_CODEYU_TIERS: dict[str, dict] = {}
-if CLAUDE_CODEYU_BASE_URL:
-    if CLAUDE_CODEYU_BASE_API_KEY:
-        CLAUDE_CODEYU_TIERS["base"] = {
-            "name": "Codeyu Base",
-            "route_id": "codeyu_base",
-            "api_key": CLAUDE_CODEYU_BASE_API_KEY,
-            "base_url": CLAUDE_CODEYU_BASE_URL,
-        }
-    if CLAUDE_CODEYU_PRIME_API_KEY:
-        CLAUDE_CODEYU_TIERS["prime"] = {
-            "name": "Codeyu Prime",
-            "route_id": "codeyu_prime",
-            "api_key": CLAUDE_CODEYU_PRIME_API_KEY,
-            "base_url": CLAUDE_CODEYU_BASE_URL,
-        }
-    if CLAUDE_CODEYU_MAX_API_KEY:
-        CLAUDE_CODEYU_TIERS["max"] = {
-            "name": "Codeyu Max",
-            "route_id": "codeyu_max",
-            "api_key": CLAUDE_CODEYU_MAX_API_KEY,
-            "base_url": CLAUDE_CODEYU_BASE_URL,
-        }
-
-
 CLAUDE_DRAGON_BASE_URL = _env("CLAUDE_DRAGON_BASE_URL", default="https://newapi.dragon3api.com")
 CLAUDE_DRAGON_API_KEY = _env("CLAUDE_DRAGON_API_KEY")
 CLAUDE_DRAGON: dict | None = None
@@ -190,26 +154,8 @@ if CLAUDE_DRAGON_API_KEY and CLAUDE_DRAGON_BASE_URL:
 
 
 _PROXY_CONFIG_WARNINGS: list[str] = []
-if CLAUDE_CODEYU_BASE_URL and not any(
-    (CLAUDE_CODEYU_BASE_API_KEY, CLAUDE_CODEYU_PRIME_API_KEY, CLAUDE_CODEYU_MAX_API_KEY)
-):
-    _PROXY_CONFIG_WARNINGS.append(
-        "CLAUDE_CODEYU_BASE_URL 已设置但没有任何 Codeyu 档位 key：Codeyu 被静默禁用。"
-    )
-
 
 CLAUDE_PROXIES: list[dict] = []
-for _tier in ("base", "prime", "max"):
-    if _tier in CLAUDE_CODEYU_TIERS:
-        CLAUDE_PROXIES.append(
-            {
-                "name": "Codeyu",
-                "route_id": f"codeyu_{_tier}",
-                "api_key": CLAUDE_CODEYU_TIERS[_tier]["api_key"],
-                "base_url": CLAUDE_CODEYU_TIERS[_tier]["base_url"],
-            }
-        )
-        break
 if CLAUDE_DRAGON is not None:
     CLAUDE_PROXIES.append(dict(CLAUDE_DRAGON))
 
@@ -403,15 +349,7 @@ def _sort_proxies_by_name(proxies: list[dict], names: tuple[str, ...]) -> None:
     proxies.sort(key=lambda item: rank.get(str(item.get("name") or ""), len(rank)))
 
 
-_sort_proxies_by_name(
-    CLAUDE_PROXIES,
-    (
-        "Dragon",
-        "Codeyu Base",
-        "Codeyu Prime",
-        "Codeyu Max",
-    ),
-)
+_sort_proxies_by_name(CLAUDE_PROXIES, ("Dragon",))
 _sort_proxies_by_name(GEMINI_PROXIES, ("Dragon", "Codeyu"))
 _sort_proxies_by_name(GPT_PROXIES, ("Codeyu", "Dragon"))
 _sort_proxies_by_name(GROK_PROXIES, ("Dragon", "Codeyu"))
@@ -454,7 +392,7 @@ PROVIDER_PATH_POLICIES: dict[str, ProviderPathPolicy] = {
         "Official",
         "anthropic/",
         True,
-        "Dragon → Codeyu 三档 → OpenRouter → 官方(官方仅 sonnet 系列)",
+        "Dragon → OpenRouter → 官方(官方仅 sonnet 系列)",
     ),
     "gemini": ProviderPathPolicy(
         "gemini",
@@ -536,14 +474,7 @@ PROVIDER_PATH_ORDER: dict[str, tuple[str, ...]] = {
 }
 
 PROVIDER_ROUTE_CATALOG = {
-    "claude": (
-        "codeyu_base",
-        "codeyu_prime",
-        "codeyu_max",
-        "dragon",
-        "openrouter",
-        "official",
-    ),
+    "claude": ("dragon", "openrouter", "official"),
     "gemini": ("codeyu", "dragon", "openrouter", "official"),
     "gpt": ("codeyu", "dragon", "openrouter", "official"),
     "grok": ("codeyu", "dragon", "openrouter", "official"),
@@ -612,34 +543,6 @@ if _PROXY_CONFIG_WARNINGS:
 
 
 PROXY_ENV_SPECS: list[dict] = [
-    {
-        "provider": "claude",
-        "proxy": "Codeyu Base",
-        "role": "url",
-        "env": "CLAUDE_CODEYU_BASE_URL",
-        "default": "",
-    },
-    {
-        "provider": "claude",
-        "proxy": "Codeyu Base",
-        "role": "key",
-        "env": "CLAUDE_CODEYU_BASE_API_KEY",
-        "default": "",
-    },
-    {
-        "provider": "claude",
-        "proxy": "Codeyu Prime",
-        "role": "key",
-        "env": "CLAUDE_CODEYU_PRIME_API_KEY",
-        "default": "",
-    },
-    {
-        "provider": "claude",
-        "proxy": "Codeyu Max",
-        "role": "key",
-        "env": "CLAUDE_CODEYU_MAX_API_KEY",
-        "default": "",
-    },
     {
         "provider": "gemini",
         "proxy": "Codeyu",

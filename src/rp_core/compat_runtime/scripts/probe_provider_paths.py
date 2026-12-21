@@ -299,24 +299,6 @@ def collect_targets(providers: list[str]) -> list[dict]:
             )
             targets.append(_with_all_models(or_target, openrouter=True, vendor_prefix="anthropic/"))
 
-        configured_names = {str(c.get("name") or "") for c in proxy_confs}
-        _codeyu_url = getattr(tenshi_config, "CLAUDE_CODEYU_BASE_URL", None)
-        if _codeyu_url:
-            for _tier_name in ("Codeyu Base", "Codeyu Prime", "Codeyu Max"):
-                if _tier_name in configured_names:
-                    continue
-                targets.append(
-                    _with_all_models(
-                        _target(
-                            "claude",
-                            _tier_name,
-                            _codeyu_url,
-                            None,
-                            "anthropic",
-                            tenshi_config.claude_lite_primary(),
-                        )
-                    )
-                )
         target = _target(
             "claude",
             "Official",
@@ -1867,9 +1849,6 @@ def main(argv: list[str] | None = None) -> int:
 
     for value in (
         tenshi_config.CLAUDE_API_KEY,
-        tenshi_config.CLAUDE_CODEYU_BASE_API_KEY,
-        tenshi_config.CLAUDE_CODEYU_PRIME_API_KEY,
-        tenshi_config.CLAUDE_CODEYU_MAX_API_KEY,
         tenshi_config.GEMINI_API_KEY,
         tenshi_config.GEMINI_CODEYU_API_KEY,
         tenshi_config.GPT_CODEYU_API_KEY,

@@ -235,8 +235,7 @@ test('health labels and history bridge old numbered names and new site names',as
   const ok={ok:true,verdict:'ok',severity:'green',latency_ms:10,models:{}};
   const timestamp='2026-11-16T00:00:00Z';
   for(const [oldName,newName,provider] of [
-    ['Proxy 1 Base','Codeyu Base','claude'],['Gemini Proxy','Codeyu','gemini'],
-    ['GPT Proxy','Codeyu','gpt'],['Proxy 1','Codeyu','claude'],
+    ['Gemini Proxy','Codeyu','gemini'],['GPT Proxy','Codeyu','gpt'],
   ]){
     for(const [latestName,historyName] of [[oldName,newName],[newName,oldName]]){
       const latest={instance_id:'example',generated_at_utc:timestamp,run_id:'1',providers:{[provider]:{paths:{[latestName]:ok}}}};
@@ -292,8 +291,8 @@ test('health panel does not label an old per-provider snapshot as a shared windo
 });
 
 test('health marks partial availability in the badge and history without recoloring healthy checks',async()=>{
-  const latest={instance_id:'example',generated_at_utc:'2026-11-16T00:00:00Z',run_id:'1',providers:{claude:{models_ok:1,models_total:2,enabled:true,paths:{'Proxy 1':{ok:true,verdict:'ok',severity:'green',latency_ms:10,models:{'claude-opus-5-5':{ok:true,verdict:'ok'},'claude-haiku-5-5':{ok:false,verdict:'auth_denied'}}}}}}};
-  const sample=(timestamp,run_id,status)=>({generated_at_utc:timestamp,run_id,providers:{claude:{paths:{'Codeyu':{ok:true,verdict:'ok',...status}}}}});
+  const latest={instance_id:'example',generated_at_utc:'2026-11-16T00:00:00Z',run_id:'1',providers:{claude:{models_ok:1,models_total:2,enabled:true,paths:{'Dragon':{ok:true,verdict:'ok',severity:'green',latency_ms:10,models:{'claude-opus-5-5':{ok:true,verdict:'ok'},'claude-haiku-5-5':{ok:false,verdict:'auth_denied'}}}}}}};
+  const sample=(timestamp,run_id,status)=>({generated_at_utc:timestamp,run_id,providers:{claude:{paths:{'Dragon':{ok:true,verdict:'ok',...status}}}}});
   const history=[
     sample('2026-11-15T06:00:00Z','10',{models_ok:2,models_total:2}),
     sample('2026-11-15T12:00:00Z','11',{models_ok:1,models_total:2}),

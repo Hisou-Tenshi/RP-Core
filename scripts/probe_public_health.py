@@ -126,14 +126,7 @@ def sanitize(raw, instance, run_id, config_bytes):
 def sanitize_call_history(path: Path | None) -> dict:
     """Aggregate the latest 500 allowed attempts across all providers."""
     allowed = {
-        "claude": {
-            "dragon",
-            "codeyu_base",
-            "codeyu_prime",
-            "codeyu_max",
-            "openrouter",
-            "official",
-        },
+        "claude": {"dragon", "openrouter", "official"},
         "gemini": {"dragon", "codeyu", "official", "openrouter"},
         "gpt": {"codeyu", "dragon", "openrouter", "official"},
         "grok": {"dragon", "codeyu", "openrouter", "official"},
@@ -151,11 +144,6 @@ def sanitize_call_history(path: Path | None) -> dict:
     if not isinstance(rows, list):
         rows = []
     legacy = {
-        "claude": {
-            "proxy1_base": "codeyu_base",
-            "proxy1_prime": "codeyu_prime",
-            "proxy1_max": "codeyu_max",
-        },
         "gemini": {"proxy1": "codeyu"},
         "gpt": {"proxy1": "codeyu"},
     }

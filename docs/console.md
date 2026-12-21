@@ -105,8 +105,8 @@ disabled until all credentials and the administrator list are present.
 ## Site names and route switches
 
 Route checkboxes use **checked = enabled**, unchecked = disabled. With the current
-empty disabled lists all routes are checked. Proxy labels, IDs and credentials use
-Dragon and Codeyu instead of numbered proxies.
+empty disabled lists all routes are checked. Claude's proxy route uses Dragon;
+Gemini, GPT and Grok use Dragon and Codeyu instead of numbered proxies.
 
 Provider order on every page is Claude, Gemini, Grok, ChatGPT, DeepSeek, GLM, KIMI,
 Qwen, OpenRouter, MagmaRouter. Routing rows and provider cards can be reordered by
@@ -119,8 +119,8 @@ Call statistics aggregate one shared window of up to 500 recorded route attempts
 per instance, displayed in configured provider and route order. Previously
 discarded attempts cannot be recovered when upgrading from the per-provider window.
 
-See [the Actions secret migration guide](provider-secrets.md) for the 13 new secret
-names, the public Claude Codeyu URL variable, and the safe cutover order.
+See [the Actions secret migration guide](provider-secrets.md) for the current
+secret names and the safe cutover order.
 
 ## Probe architecture
 
@@ -140,9 +140,8 @@ saved `path_policies` order:
 | Kimi | Dragon | `KIMI_DRAGON_BASE_URL` | `KIMI_DRAGON_API_KEY` |
 
 OpenAI-compatible clients use the `/v1` base. Existing proxies retain their
-transport. Claude's model-specific proxy builder and Gemini's auxiliary dual client
-honor the same order. Missing gateway keys omit those routes and retain Codeyu
-fallbacks.
+transport. Claude's proxy builder and Gemini's auxiliary dual client honor the
+same order. Missing gateway keys omit those routes.
 
 These are ordinary public nonsecret model settings, editable through the console;
 provider credentials belong only in RP-Core Actions secrets.
