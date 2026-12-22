@@ -1,19 +1,60 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-22T15:01:02+00:00",
+  "generated_at_utc": "2026-12-22T18:01:04+00:00",
   "window": 500,
   "sample_size": 500,
   "providers": {
-    "gpt": {
+    "gemini": {
       "codeyu": {
-        "calls": 33,
-        "success": 33,
-        "failure": 0
+        "calls": 54,
+        "success": 37,
+        "failure": 17
       },
       "dragon": {
+        "calls": 120,
+        "success": 66,
+        "failure": 54
+      },
+      "mumu": {
+        "calls": 2,
+        "success": 0,
+        "failure": 2
+      },
+      "official": {
+        "calls": 17,
+        "success": 1,
+        "failure": 16
+      }
+    },
+    "gpt": {
+      "dragon": {
         "calls": 107,
-        "success": 74,
-        "failure": 33
+        "success": 73,
+        "failure": 34
+      },
+      "codeyu": {
+        "calls": 34,
+        "success": 34,
+        "failure": 0
+      }
+    },
+    "qwen": {
+      "official": {
+        "calls": 49,
+        "success": 49,
+        "failure": 0
+      }
+    },
+    "deepseek": {
+      "mumu": {
+        "calls": 6,
+        "success": 6,
+        "failure": 0
+      },
+      "official": {
+        "calls": 44,
+        "success": 44,
+        "failure": 0
       }
     },
     "magmarouter": {
@@ -23,51 +64,10 @@
         "failure": 2
       }
     },
-    "gemini": {
-      "dragon": {
-        "calls": 119,
-        "success": 66,
-        "failure": 53
-      },
-      "codeyu": {
-        "calls": 53,
-        "success": 33,
-        "failure": 20
-      },
-      "mumu": {
-        "calls": 2,
-        "success": 0,
-        "failure": 2
-      },
-      "official": {
-        "calls": 20,
-        "success": 1,
-        "failure": 19
-      }
-    },
-    "deepseek": {
-      "mumu": {
-        "calls": 2,
-        "success": 2,
-        "failure": 0
-      },
-      "official": {
-        "calls": 47,
-        "success": 47,
-        "failure": 0
-      }
-    },
-    "qwen": {
-      "official": {
-        "calls": 48,
-        "success": 48,
-        "failure": 0
-      }
-    },
     "claude": {
       "dragon": {
-        "calls": 18,
-        "success": 11,
+        "calls": 16,
+        "success": 9,
         "failure": 7
       }
     },
