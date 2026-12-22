@@ -137,11 +137,20 @@ def _summary_before(root: Path, task: str) -> dict | None:
         return None
 
 
-def _summary_prepare(root: Path, task: str, before: dict | None, result):
+def _summary_commit_title(task: str) -> str | None:
+    if task != "summary":
+        return None
+    _, category, event = identity.plan(task)
+    return identity.title(category, event)
+
+
+def _summary_prepare(
+    root: Path, task: str, before: dict | None, result, *, commit_title: str | None = None
+):
     if task != "summary" or before is None or not isinstance(result, dict):
         return None
     try:
-        return summary_digest.prepare(root, before, result)
+        return summary_digest.prepare(root, before, result, commit_title=commit_title)
     except Exception as error:
         print(f"::warning title=卷宗摘要邮件生成失败::{type(error).__name__}: {error}", flush=True)
         return None
@@ -476,8 +485,15 @@ def execute(root, task, payload, *, remote=False, branch="main", force=False):
     if task == "reply" and result.get("status") == "delivery_unknown":
         quarantine_reply(root, payload)
     if remote:
-        ticket = _summary_prepare(root, task, before, result)
-        persist(root, branch, task=task, force=force)
+        commit_title = _summary_commit_title(task)
+        ticket = _summary_prepare(root, task, before, result, commit_title=commit_title)
+        persist(
+            root,
+            branch,
+            task=task,
+            force=force,
+            **({"message": commit_title} if commit_title else {}),
+        )
         _summary_send(root, task, ticket)
     return result
 
@@ -560,8 +576,15 @@ def run_queue(root: Path, config: dict, *, event_id=None, require_remote=False):
                 write_json(root / ".rp/maintenance.json", done_ledger)
                 counts.setdefault("forced", []).append(task)
                 if remote:
-                    ticket = _summary_prepare(root, task, before, result)
-                    persist(root, branch, task=task, force=True)
+                    commit_title = _summary_commit_title(task)
+                    ticket = _summary_prepare(root, task, before, result, commit_title=commit_title)
+                    persist(
+                        root,
+                        branch,
+                        task=task,
+                        force=True,
+                        **({"message": commit_title} if commit_title else {}),
+                    )
                     _summary_send(root, task, ticket)
     items = []
     safe_tasks = {
@@ -693,7 +716,12 @@ def run_queue(root: Path, config: dict, *, event_id=None, require_remote=False):
             )
             counts["failed" if status == "retryable_failure" else "quarantined"] += 1
             continue
-        ticket = _summary_prepare(root, task, before, result) if remote else None
+        commit_title = _summary_commit_title(task) if remote else None
+        ticket = (
+            _summary_prepare(root, task, before, result, commit_title=commit_title)
+            if remote
+            else None
+        )
         save_receipt(receipt, identifier, task, "completed", attempts, outcome=outcome)
         record_task_health(root, task, ok=True)
         counts["processed"] += 1
@@ -741,7 +769,13 @@ def run_queue(root: Path, config: dict, *, event_id=None, require_remote=False):
             # Commit task data and the maintenance ledger together, also on failure.
             # Persistence failures remain fatal: no further delivery is safe then.
             if remote:
-                ticket = _summary_prepare(root, task, before, result)
-                persist(root, branch, task=task)
+                commit_title = _summary_commit_title(task)
+                ticket = _summary_prepare(root, task, before, result, commit_title=commit_title)
+                persist(
+                    root,
+                    branch,
+                    task=task,
+                    **({"message": commit_title} if commit_title else {}),
+                )
                 _summary_send(root, task, ticket)
     return counts

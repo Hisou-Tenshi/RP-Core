@@ -154,11 +154,49 @@ Cloudflare Email Sending 发信（`CF_ACCOUNT_ID`、`CF_EMAIL_TOKEN`、`CF_EMAIL
 全程不调用模型、不做概括改写。对比范围：`knowledge_base.json`（身份事实、短期状态、喜好禁忌、
 特殊称呼等）、`knowledge_base_events/`、`knowledge_base_shared_experience/`、`bond_state.json`、
 `bond_ledger.json`、`tenshi_memory.db`（按类型计数）、
-`summary_cursor.json`、感知/世界历史/延迟意图；`Tenshi.json` 只报条目数、字数与改动篇数，
-不展示任何正文，并注明这是她的秘密。基线快照保存在私密仓
+`summary_cursor.json`、世界历史/延迟意图；`Tenshi.json` 只报条目数、字数与改动篇数，
+不展示任何正文，并注明这是她的秘密。感知状态已整体移出核对范围，不再计算和发送。基线
+快照保存在私密仓
 `.rp/summary_digest_baseline.json.gz`，随本次总结一起提交，所以浅克隆的 Actions 环境也能
 稳定比较「自上次完成的总结以来」的全部变化。发件名取 `CF_EMAIL_FROM_NAME_SUMMARY`
 （默认 `天子·卷宗`），收件人显示名固定 `大小姐`，正文抬头也以「大小姐：」开头。
+
+归档文字核对 HTML 邮件：`rp_core.summary_digest_html` 不新增触发点，直接接入上面的
+`rp_core.summary_digest.prepare/deliver`：同样只在 `summary` 任务真正完成（`status ==
+"completed"`）时，与 `.rp/summary_digest_baseline.json.gz` 基线对比，并在持久化成功后
+发送；发件名仍取 `CF_EMAIL_FROM_NAME_SUMMARY`（默认 `天子·卷宗`），收件人显示名固定
+`大小姐`，复用现有 `CF_ACCOUNT_ID`、`CF_EMAIL_TOKEN`、`CF_EMAIL_FROM`、`CF_EMAIL_TO`
+凭据。邮件同时携带原纯文本正文与 HTML 替代版本，发送频率、主题和基线机制都不变；HTML
+生成异常时自动退回只发原纯文本正文。
+
+HTML 报告的核对对象与统计口径和原纯文本方法完全一致：长期记忆
+（`data/knowledge_base.json`）、重大事件（`data/knowledge_base_events/`）、共同经历
+（`data/knowledge_base_shared_experience/`）、关系状态（`data/bond_state.json`）、关系
+账本（`data/bond_ledger.json`）、记忆数据库（按类型计数与合计）、日记（只统计条目数、
+总字数、改动/新增/移除篇数，不展示正文）、总结游标（`data/summary_cursor.json`）、
+世界历史 / 延迟意图，以及本次新增的总结日志摘录（感知状态不参与核对）。主题与页首时间
+取自触发邮件的总结提交标题（如 `记忆｜卷宗摘要已更新 · 12-22 13:01:10 [skip ci]`），
+正文开头第一行明确写出该提交标题；提交与邮件共用同一个标题，不再使用本地时间或游标
+`updated_at`。统计口径保持原方法：列表
+长度变化、记忆按类型计数与合计、日记条目/字数与改动/新增/移除篇数，以及“是否存在归档
+文字变化”的结论。
+
+HTML 保留现有代码审阅风格：`table` 与内联样式、等宽字体、每个核对对象独立区块并按固定
+顺序全部列出，不再单列“未变化对象”汇总；未变化对象只保留区块标题，不渲染内容行。为便于
+快速检查，删除只显示标红旧内容，新增只显示标绿新内容，改写
+上下紧邻显示旧/新行；行内纯新增/纯删除同样分别记为 `+`/`-`，只有同时存在删除和新增字符
+才记为 `~`。纯 `+` 组只渲染含新增的行，纯 `-` 组只渲染含删除的行，不再输出无高亮的旧行
+或新行；同一最小字段下连续或间隔较少的修改（按 `merge_gap_lines` 判定）合并为一个变更组，
+组内逐条显示必要行。行间与组间不留空白，代码长行自动换行时统一以 4 个字符悬挂缩进区分。
+不写 BEFORE/AFTER 标签和空占位行，也不放页脚或多余说明。不包含
+外部图片、脚本、追踪像素或第三方跳转。默认 HTML 预算 `84000` 字节、HTML 与纯文本合计
+预算 `96000` 字节（低于 Gmail 约 102 KB 的截断线），超长时只按完整变更组截断并提示查看
+本邮件纯文本版本。相邻改动合并距离、上下文长度和预算可通过环境变量配置：
+`SUMMARY_DIGEST_EMAIL_MERGE_GAP`、`SUMMARY_DIGEST_EMAIL_CONTEXT_BEFORE`、
+`SUMMARY_DIGEST_EMAIL_CONTEXT_AFTER`、`SUMMARY_DIGEST_EMAIL_MERGE_GAP_LINES`、
+`SUMMARY_DIGEST_EMAIL_CONTEXT_BEFORE_LINES`、`SUMMARY_DIGEST_EMAIL_CONTEXT_AFTER_LINES`、
+`SUMMARY_DIGEST_EMAIL_MAX_GROUP_LINES`、`SUMMARY_DIGEST_EMAIL_MAX_HTML_BYTES`、
+`SUMMARY_DIGEST_EMAIL_MAX_TOTAL_BYTES`、`SUMMARY_DIGEST_EMAIL_MIN_LINE_SIMILARITY`。
 
 ## 天气快照（和风天气）
 

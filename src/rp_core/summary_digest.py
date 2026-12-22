@@ -14,6 +14,7 @@ import gzip
 import hashlib
 import json
 import os
+import re
 import sqlite3
 from collections import Counter
 from datetime import datetime, timedelta, timezone
@@ -111,7 +112,6 @@ def snapshot(root: Path) -> dict:
         "bond_state": _read_json(root / "data/bond_state.json", {}),
         "bond_ledger": _read_json(root / "data/bond_ledger.json", {}),
         "summary_cursor": _read_json(root / "data/summary_cursor.json", {}),
-        "perception_state": _read_json(root / "data/perception_state.json", {}),
         "world_history": _read_json(root / "data/world_history.json", {}),
         "deferred_intents": _read_json(root / "data/deferred_intents.json", {}),
         "memory_counts": _memory_counts(root / "data/tenshi_memory.db"),
@@ -683,6 +683,24 @@ def _section(title: str) -> str:
     return f"\n━━━━━━━━━━━━━━━━━━━━\n【{title}】"
 
 
+_COMMIT_STAMP_RE = re.compile(r"(\d{2}-\d{2} \d{2}:\d{2}:\d{2})")
+
+
+def resolve_commit_title(commit_title: str | None = None, stamp: str | None = None) -> str:
+    """Return the triggering commit title; never fall back to bare local time."""
+    if isinstance(commit_title, str) and commit_title.strip():
+        return commit_title.strip()
+    if isinstance(stamp, str) and stamp.strip():
+        return f"记忆｜卷宗摘要已更新 · {stamp.strip()} [skip ci]"
+    return identity.title("记忆", "卷宗摘要已更新")
+
+
+def commit_stamp(commit_title: str) -> str:
+    """Extract MM-DD HH:MM:SS from a commit title, falling back to local time."""
+    match = _COMMIT_STAMP_RE.search(str(commit_title or ""))
+    return match.group(1) if match else identity.stamp()
+
+
 def _render_cursor_stamp(cursor) -> str:
     if isinstance(cursor, dict):
         updated = cursor.get("updated_at")
@@ -719,10 +737,14 @@ def build_digest(
     after: dict | None = None,
     *,
     log_lines: list[str] | None = None,
+    commit_title: str | None = None,
+    stamp: str | None = None,
 ) -> tuple[str, str]:
     """Return ``(subject, body)`` from the baseline snapshot and the current files."""
     root = Path(root).resolve()
     after = after if after is not None else snapshot(root)
+    commit_title = resolve_commit_title(commit_title, stamp)
+    stamp = commit_stamp(commit_title)
     sections: list[str] = []
     changed = False
 
@@ -783,7 +805,6 @@ def build_digest(
         after.get("summary_cursor", {}),
     )
     for key, title in (
-        ("perception_state", "感知状态 · data/perception_state.json"),
         ("world_history", "世界历史 · data/world_history.json"),
         ("deferred_intents", "延迟意图 · data/deferred_intents.json"),
     ):
@@ -804,13 +825,12 @@ def build_digest(
             + "\n".join(f"  {line}" for line in log_lines)
         )
 
-    stamp = _render_cursor_stamp(after.get("summary_cursor"))
     suffix = "" if changed else "（无变化）"
     subject = f"[卷宗摘要] {stamp} · 归档文字核对{suffix}"
     header = [
         f"{DEFAULT_TO_NAME}：",
         "",
-        f"这是「记忆｜卷宗摘要已更新 · {stamp}」的归档文字核对邮件。",
+        f"触发提交：{commit_title}",
         "以下内容由脚本直接读取归档文件并逐字对比得出（基线为上一次完成的总结），没有调用模型，也没有做概括或改写。",
         "标记：+ 新增　- 删除　~ 改写/合并（改写只列改动附近，[-旧-] / {+新+} 标出实际增删，… 表示未改文字省略）",
         f"结论：{'自上次完成的总结以来，归档文字有变化' if changed else '自上次完成的总结以来，没有归档文字变化'}。",
@@ -819,7 +839,14 @@ def build_digest(
     return subject, body
 
 
-def prepare(root: Path, before: dict, result: dict | None = None) -> dict | None:
+def prepare(
+    root: Path,
+    before: dict,
+    result: dict | None = None,
+    *,
+    commit_title: str | None = None,
+    stamp: str | None = None,
+) -> dict | None:
     """Build the digest and advance the committed baseline before persistence.
 
     The baseline lives in ``.rp/summary_digest_baseline.json.gz`` so each run
@@ -834,12 +861,32 @@ def prepare(root: Path, before: dict, result: dict | None = None) -> dict | None
     if baseline is None:
         baseline = {key: value for key, value in before.items() if key != "log_offset"}
     log_lines = _read_log_since(root / "logs/summary_update.log", int(before.get("log_offset", 0)))
-    subject, body = build_digest(root, baseline, after, log_lines=log_lines)
+    commit_title = resolve_commit_title(commit_title, stamp)
+    subject, body = build_digest(
+        root, baseline, after, log_lines=log_lines, commit_title=commit_title
+    )
+    html = None
+    try:
+        from rp_core import summary_digest_html
+
+        html = summary_digest_html.render_digest_email(
+            baseline,
+            after,
+            log_lines=log_lines,
+            subject=subject,
+            text_body=body,
+            commit_title=commit_title,
+        ).html
+    except Exception as error:  # HTML is an enhancement; keep the original text mail working.
+        print(
+            f"::warning title=卷宗摘要 HTML 生成失败::{type(error).__name__}: {error}", flush=True
+        )
     _write_baseline(root, after)
     from_name = (os.environ.get(FROM_NAME_ENV) or "").strip() or DEFAULT_FROM_NAME
     return {
         "subject": subject,
         "body": body,
+        "html": html,
         "from_name": from_name,
         "to_name": DEFAULT_TO_NAME,
     }
@@ -850,12 +897,15 @@ def deliver(ticket: dict | None, *, send=None) -> dict:
     if not ticket:
         return {"sent": False, "reason": "summary_not_completed"}
     sender = send or send_cf_email
-    response = sender(
-        from_name=ticket["from_name"],
-        subject=ticket["subject"],
-        body=ticket["body"],
-        to_name=ticket["to_name"],
-    )
+    payload = {
+        "from_name": ticket["from_name"],
+        "subject": ticket["subject"],
+        "body": ticket["body"],
+        "to_name": ticket["to_name"],
+    }
+    if ticket.get("html"):
+        payload["html"] = ticket["html"]
+    response = sender(**payload)
     return {
         "sent": True,
         "subject": ticket["subject"],

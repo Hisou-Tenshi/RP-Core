@@ -32,10 +32,15 @@ def send_cf_email(
     from_name: str,
     subject: str,
     body: str,
+    html: str | None = None,
     to_name: str = "大小姐",
     timeout: int = 20,
 ) -> dict:
-    """Send one plain-text message through Cloudflare Email Sending.
+    """Send one message through Cloudflare Email Sending.
+
+    ``text`` is always sent. When ``html`` is provided, Cloudflare builds a
+    multipart/alternative message so clients that support HTML can render it and
+    everything else falls back to the complete plain-text body.
 
     Both ends are objects so the display name is carried in the envelope header:
     ``From: <from_name> <CF_EMAIL_FROM>`` and ``To: <to_name> <CF_EMAIL_TO>``.
@@ -46,15 +51,15 @@ def send_cf_email(
     recipient = (os.environ.get("CF_EMAIL_TO") or "").strip()
     if not (account and token and sender and recipient):
         raise RuntimeError("Cloudflare email settings are incomplete.")
-    payload = json.dumps(
-        {
-            "to": cf_mail_address(recipient, to_name),
-            "from": cf_mail_address(sender, from_name),
-            "subject": subject,
-            "text": body,
-        },
-        ensure_ascii=False,
-    ).encode("utf-8")
+    message = {
+        "to": cf_mail_address(recipient, to_name),
+        "from": cf_mail_address(sender, from_name),
+        "subject": subject,
+        "text": body,
+    }
+    if html:
+        message["html"] = html
+    payload = json.dumps(message, ensure_ascii=False).encode("utf-8")
     request = urllib.request.Request(
         f"https://api.cloudflare.com/client/v4/accounts/{account}/email/sending/send",
         data=payload,

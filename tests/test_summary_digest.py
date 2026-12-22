@@ -198,6 +198,7 @@ def test_prepare_quotes_verbatim_archive_changes_and_hides_diary(tmp_path, monke
     before = summary_digest.snapshot(tmp_path)
     _mutate(tmp_path)
     monkeypatch.delenv("CF_EMAIL_FROM_NAME_SUMMARY", raising=False)
+    monkeypatch.setattr(summary_digest.identity, "stamp", lambda *args, **kwargs: "12-21 07:07:06")
 
     ticket = summary_digest.prepare(tmp_path, before, {"status": "completed"})
     assert ticket is not None
@@ -206,6 +207,7 @@ def test_prepare_quotes_verbatim_archive_changes_and_hides_diary(tmp_path, monke
     assert ticket["to_name"] == "大小姐"
     body = ticket["body"]
     assert body.startswith("大小姐：\n")
+    assert body.splitlines()[2] == "触发提交：记忆｜卷宗摘要已更新 · 12-21 07:07:06 [skip ci]"
     assert "没有调用模型，也没有做概括或改写" in body
     assert "旧：本科毕业于中国科学技术大学\n" in body
     assert "新：本科毕业于中国科学技术大学{+（USTC，合肥）生物科学专业+}" in body
@@ -364,6 +366,7 @@ def test_queue_prepares_baseline_before_persist_and_sends_after(tmp_path, monkey
     _seed(tmp_path)
     write_json(tmp_path / ".rp/maintenance.json", {"summary": 1})
     monkeypatch.setenv("RP_ALLOW_LIVE", "1")
+    monkeypatch.setattr(summary_digest.identity, "stamp", lambda *args, **kwargs: "12-21 07:07:06")
     monkeypatch.setattr(service, "merge_staging", lambda root: None)
     monkeypatch.setattr(service, "overdue_tasks", lambda root, config: [])
     events = []
@@ -377,8 +380,10 @@ def test_queue_prepares_baseline_before_persist_and_sends_after(tmp_path, monkey
             return {"status": "completed"}
         return {"status": "completed"}
 
-    def fake_persist(root, branch, *, task):
-        events.append(("persist", task, (root / summary_digest.BASELINE_RELATIVE_PATH).exists()))
+    def fake_persist(root, branch, *, task, message=None):
+        events.append(
+            ("persist", task, (root / summary_digest.BASELINE_RELATIVE_PATH).exists(), message)
+        )
 
     def fake_deliver(ticket, **kwargs):
         events.append(("send", ticket["subject"]))
@@ -392,5 +397,10 @@ def test_queue_prepares_baseline_before_persist_and_sends_after(tmp_path, monkey
         {"persistence": {"driver": "git"}, "maintenance_seconds": {"summary": 10800}},
     )
     assert result["failed"] == 0
-    assert events[0] == ("persist", "summary", True)
+    assert events[0] == (
+        "persist",
+        "summary",
+        True,
+        "记忆｜卷宗摘要已更新 · 12-21 07:07:06 [skip ci]",
+    )
     assert events[1][0] == "send" and events[1][1].startswith("[卷宗摘要] 12-21 07:07:06")

@@ -257,7 +257,7 @@ def test_maintenance_saves_summary_progress_without_advancing_its_schedule(root,
             return {"status": status}
         return {"status": "completed"}
 
-    def persist(root, branch, *, task):
+    def persist(root, branch, *, task, message=None):
         saved.append((task, json.loads(ledger.read_text())["summary"]))
         if task == "summary":
             assert (root / "data/summary_cursor.json").is_file()
