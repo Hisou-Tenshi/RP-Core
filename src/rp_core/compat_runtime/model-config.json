@@ -240,10 +240,10 @@
       "order": null
     },
     {
-      "id": "inkling-2-mini-xploded",
+      "id": "glm-5.3-flash-xploded",
       "provider": "magmarouter",
-      "tier": "lite",
-      "generation": 2,
+      "tier": "flash",
+      "generation": 5.3,
       "note": "",
       "in_chain": true,
       "vision": false,
@@ -260,20 +260,20 @@
       "order": 1
     },
     {
-      "id": "ling-3.2-flash-xploded",
+      "id": "inkling-2-mini-xploded",
       "provider": "magmarouter",
-      "tier": "flash",
-      "generation": 3.2,
+      "tier": "lite",
+      "generation": 2,
       "note": "",
       "in_chain": true,
       "vision": false,
       "order": 2
     },
     {
-      "id": "glm-5.3-flash-xploded",
+      "id": "ling-3.2-flash-xploded",
       "provider": "magmarouter",
       "tier": "flash",
-      "generation": 5.3,
+      "generation": 3.2,
       "note": "",
       "in_chain": true,
       "vision": false,
