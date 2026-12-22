@@ -500,7 +500,8 @@ test('routing overview and settings explain the independent nsfw response group 
       ...config.models.filter(m=>m.provider==='grok').map(()=>'Grok'),
     ];
     assert.deepEqual([...routingGroup.querySelectorAll('.chain-item .provider-tag')].map(tag=>tag.textContent),expectedProviders);
-    assert.equal(routingGroup.querySelector('.chain-item code').textContent,'mimo-v2.6-flash-xploded');
+    const nsfwPrimary=config.models.filter(m=>m.provider==='magmarouter').sort((a,b)=>(a.order??Infinity)-(b.order??Infinity)||b.generation-a.generation)[0].id;
+    assert.equal(routingGroup.querySelector('.chain-item code').textContent,nsfwPrimary);
     assert.match(overview.textContent,/deepseek-v4-pro/);
     assert.match(overview.textContent,/deepseek-flash/);
     document.querySelector('[data-tab="settings"]').click();
@@ -510,7 +511,7 @@ test('routing overview and settings explain the independent nsfw response group 
     assert.match(group.textContent,/NSFW 改写辅助链/);
     assert.match(group.textContent,/与 Grok 无关/);
     const nsfwRow=document.querySelector('#settings [data-task-row="nsfw"]');
-    assert.match(nsfwRow.querySelector('td:nth-child(2)').textContent,/mimo-v2\.6-flash-xploded/);
+    assert.match(nsfwRow.querySelector('td:nth-child(2)').textContent,new RegExp(nsfwPrimary.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
   } finally {dom.window.close();}
 });
 
