@@ -59,6 +59,7 @@ from glm_modules import (
 )
 from dotenv import load_dotenv
 import tenshi_config
+import nsfw_topic_state
 import reply_two_stage
 import bond_state
 import stickers
@@ -603,16 +604,78 @@ def _absolute_ts_label(msg_dt: datetime) -> str:
     )
 
 
+def _decode_nsfw_original_payload(payload) -> dict:
+    """解密日志消息里的 ``nsfw_content``，返回原始 ``user_query`` / ``bot_answer``。
+
+    解密失败、空载荷或格式异常时返回空 dict，由调用方回退到日志字段；绝不抛异常。
+    """
+    if not payload:
+        return {}
+    try:
+        if isinstance(payload, dict):
+            decrypted = decrypt_content_wrapped(payload)
+        elif isinstance(payload, str):
+            decrypted = decrypt_content_wrapped({"data": payload, "key": "UNENCRYPTED"})
+        else:
+            return {}
+        if not isinstance(decrypted, str) or not decrypted.strip():
+            return {}
+        if decrypted.startswith("[Decryption Failed") or decrypted == "[Empty Data]":
+            logger.warning("解密 NSFW 原文失败，上下文回退到日志中的安全文本。")
+            return {}
+        try:
+            obj = json.loads(decrypted)
+        except json.JSONDecodeError:
+            # 兼容早期直接存明文字符串的 nsfw_content。
+            return {"bot_answer": decrypted}
+        if not isinstance(obj, dict):
+            return {}
+        out = {}
+        for key in ("user_query", "bot_answer"):
+            val = obj.get(key)
+            if isinstance(val, str) and val.strip():
+                out[key] = val
+        return out
+    except Exception as e:
+        logger.warning(f"解析 NSFW 原文载荷失败，上下文回退到日志中的安全文本：{format_exception_inline(e)}")
+        return {}
+
+
+def resolve_message_for_model_context(msg: dict, *, prefer_nsfw_original: bool = True) -> dict:
+    """返回用于模型上下文注入的消息副本。
+
+    当消息带有 ``nsfw_content`` 时，优先使用解密后的原文 ``user_query`` /
+    ``bot_answer``，禁止用落库的 SFW 清洗文本替代原文。原消息对象不被修改。
+    """
+    if not isinstance(msg, dict):
+        return {}
+    if not prefer_nsfw_original or not msg.get("nsfw_content"):
+        return msg
+    original = _decode_nsfw_original_payload(msg.get("nsfw_content"))
+    if not original:
+        return msg
+    resolved = dict(msg)
+    if original.get("user_query"):
+        resolved["user_query"] = original["user_query"]
+    if original.get("bot_answer"):
+        resolved["bot_answer"] = original["bot_answer"]
+    return resolved
+
+
 def build_messages_payload_from_chat_history(
     chat_history_newest_first,
     *,
     max_messages: int = 12,
     truncate_chars: int = 800,
     skip_perception_events: bool = True,
+    prefer_nsfw_original: bool = True,
 ):
     """
     将存储的 `chat_history`（最新在前）转换为按时间顺序排列的 messages payload，
     供本仓库内的 Claude/Gemini/Grok 调用封装使用。
+
+    ``prefer_nsfw_original`` 为真（默认）时，带 ``nsfw_content`` 的消息会解密出
+    NSFW 原文注入上下文，而不是使用落库的 SFW 清洗文本。
     """
     if not isinstance(chat_history_newest_first, list) or max_messages <= 0:
         return []
@@ -631,10 +694,13 @@ def build_messages_payload_from_chat_history(
 
         if msg.get("context_masked"):
             continue
-        uq = msg.get("user_query")
-        ba = msg.get("bot_answer")
+        ctx_msg = resolve_message_for_model_context(
+            msg, prefer_nsfw_original=prefer_nsfw_original
+        )
+        uq = ctx_msg.get("user_query")
+        ba = ctx_msg.get("bot_answer")
         if (isinstance(uq, str) and uq.strip()) or (isinstance(ba, str) and ba.strip()):
-            effective_turns_newest_first.append(msg)
+            effective_turns_newest_first.append(ctx_msg)
 
 
     effective_turns = list(reversed(effective_turns_newest_first))
@@ -5380,6 +5446,12 @@ def _build_reply_model_groups(nsfw_detected: bool, grade_tier: str) -> list[tupl
     return [(_provider_from_model_id(m), [m]) for m in _build_dialog_model_chain(grade_tier)]
 
 
+def build_nsfw_dialog_model_chain(grade_tier: str = "low") -> list[str]:
+    """NSFW 链路模型顺序：NSFW 响应组在前，再接同档位主对话链兜底。"""
+    groups = _build_reply_model_groups(True, grade_tier)
+    return dedupe_model_ids([m for _provider, ids in groups for m in ids])
+
+
 def _two_step_enabled(nsfw_detected: bool = False) -> bool:
     """两步回复开关（心里 → 打字）。
 
@@ -7362,6 +7434,9 @@ def _main_impl(*, force_gemini_flash: bool = False):
 
         if msg.get('context_masked'):
             continue
+        # NSFW 回合的原文在 nsfw_content 里；上下文注入必须用解密原文，
+        # 不能用落库的 SFW 清洗文本替代。
+        msg = resolve_message_for_model_context(msg)
         if msg.get('user_query'):
             if should_attach_message_image_files(
                 chronological_index=_pidx,
@@ -7453,7 +7528,46 @@ def _main_impl(*, force_gemini_flash: bool = False):
     pre_dialog_routing = _wave1.get("routing") or {}
     speculative_intent = _wave1.get("speculative_intent")
 
-    nsfw_detected = bool(pre_dialog_routing.get("nsfw"))
+    nsfw_routed = bool(pre_dialog_routing.get("nsfw"))
+    _nsfw_turn_id = str(unreplied_msgs[-1].get("msg_id") or "")
+    if not _nsfw_turn_id:
+        _nsfw_turn_id = (
+            f"{target_conv.get('conversation_id')}:"
+            f"{unreplied_msgs[-1].get('time')}:{full_query[:32]}"
+        )
+    nsfw_topic_phase = nsfw_topic_state.PHASE_SFW
+    if gemini_only:
+        # 音视频回合跳过前置路由，不构成一次 SFW/NSFW 判定，不推进淡出进度。
+        nsfw_detected = nsfw_routed
+        try:
+            nsfw_topic_phase = str(
+                nsfw_topic_state.load_state().get("phase") or nsfw_topic_state.PHASE_SFW
+            )
+        except Exception:
+            pass
+    else:
+        try:
+            _nsfw_turn = nsfw_topic_state.resolve_turn(
+                routed_nsfw=nsfw_routed,
+                turn_id=_nsfw_turn_id,
+                persist=True,
+            )
+            nsfw_detected = bool(_nsfw_turn.get("effective_nsfw"))
+            nsfw_topic_phase = str(
+                _nsfw_turn.get("phase") or nsfw_topic_state.PHASE_SFW
+            )
+            if nsfw_detected and not nsfw_routed:
+                logger.warning(
+                    "NSFW fade-out isolation active: routed SFW but still using full NSFW chain "
+                    f"(phase={nsfw_topic_phase}, consecutive_sfw={_nsfw_turn.get('consecutive_sfw', 0)})."
+                )
+            elif not nsfw_detected and nsfw_topic_phase == nsfw_topic_state.PHASE_SFW:
+                logger.info("NSFW topic ended after consecutive SFW routing judgments; back to SFW main chain.")
+        except Exception as e:
+            logger.warning(
+                f"NSFW 话题状态机结算失败，按本轮前置路由结果降级：{format_exception_inline(e)}"
+            )
+            nsfw_detected = nsfw_routed
     low_mood_intervention = bool(pre_dialog_routing.get("low_mood_intervention"))
     dialog_grade = pre_dialog_routing.get("dialog_grade") or {
         "score": 50,
@@ -7615,6 +7729,8 @@ def _main_impl(*, force_gemini_flash: bool = False):
             "wave2_ms": _wave2_ms,
             "speculative_waste": speculative_waste,
             "nsfw": nsfw_detected,
+            "nsfw_routed": nsfw_routed,
+            "nsfw_topic_phase": nsfw_topic_phase,
             "intent_sources": intent_sources,
         })
     except Exception:
@@ -8636,6 +8752,9 @@ def _main_impl(*, force_gemini_flash: bool = False):
         "inner": inner_text,
         "typing_model": typing_model,
         "no_send": bool(reply_no_send),
+        "nsfw_routing": bool(nsfw_routed),
+        "nsfw_chain": bool(nsfw_detected),
+        "nsfw_topic_phase": nsfw_topic_phase,
 
         "reaction": reaction_emoji_for_turn,
     }
@@ -8658,6 +8777,9 @@ def _main_impl(*, force_gemini_flash: bool = False):
         last_msg['bot_thinking'] = thinking_data
     if nsfw_content_data:
         last_msg['nsfw_content'] = nsfw_content_data
+    last_msg['nsfw_routing'] = bool(nsfw_routed)
+    last_msg['nsfw_chain'] = bool(nsfw_detected)
+    last_msg['nsfw_topic_phase'] = nsfw_topic_phase
 
 
     choice_extra: dict = {}
@@ -8726,6 +8848,9 @@ def _main_impl(*, force_gemini_flash: bool = False):
 
 
                             msg['user_query'] = last_msg['user_query']
+                        msg['nsfw_routing'] = bool(nsfw_routed)
+                        msg['nsfw_chain'] = bool(nsfw_detected)
+                        msg['nsfw_topic_phase'] = nsfw_topic_phase
                     cleaned = prune_empty_fields(msg)
                     msg.clear()
                     msg.update(cleaned)

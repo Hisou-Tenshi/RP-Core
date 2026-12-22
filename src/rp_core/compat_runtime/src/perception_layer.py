@@ -36,6 +36,7 @@ from tenshi_reply import (
     invoke_dialog_model_chain,
     run_typing_stage,
     _build_dialog_model_chain,
+    build_nsfw_dialog_model_chain,
     build_choice_violation_text,
     rewrite_choice_text,
     review_outgoing_reply,
@@ -88,6 +89,7 @@ from perception_schedule import (
     load_pending_schedule_entry,
 )
 from perception_state import get_last_silence_at, write_last_silence_at
+import nsfw_topic_state
 
 logger = setup_logger("TenshiPerception", tenshi_config.DEBUG_LOG_PATH, level=logging.DEBUG)
 
@@ -1223,6 +1225,28 @@ async def _run_perception_impl(
             raise reply_two_stage.UnsafeResponseError("gemini_flash_unavailable")
         retry_model_chain = [flash_pool[0]]
 
+    # NSFW 话题覆盖期（含淡出隔离带）：感知层只读话题状态，绝不推进/改写淡出进度；
+    # 模型调用另行改走 NSFW 模型链，正常完成本次感知处理。
+    nsfw_perception_active = False
+    try:
+        nsfw_perception_active = nsfw_topic_state.is_nsfw_chain_active()
+    except Exception as e:
+        logger.warning(f"读取 NSFW 话题状态失败，按普通感知链处理：{format_exception_inline(e)}")
+    perception_model_chain = retry_model_chain
+    if nsfw_perception_active:
+        try:
+            _nsfw_chain = list(build_nsfw_dialog_model_chain("low"))
+            if perception_override and perception_override not in _nsfw_chain:
+                _nsfw_chain.append(perception_override)
+            perception_model_chain = _nsfw_chain
+            logger.warning(
+                "NSFW 话题生效中（含淡出隔离带）：感知层改用 NSFW 模型链处理，且不改变淡出进度。"
+            )
+        except Exception as e:
+            logger.warning(
+                f"构建感知层 NSFW 模型链失败，回退普通链：{format_exception_inline(e)}"
+            )
+
 
     _mutation_snapshot = _snapshot_mutation_targets()
 
@@ -1242,7 +1266,7 @@ async def _run_perception_impl(
             grade_tier="low",
             system_prompt=system_prompt,
             messages_payload=messages_payload,
-            model_chain=retry_model_chain,
+            model_chain=perception_model_chain,
             filtered_claude_tools=CLAUDE_TOOLS,
             tools_enabled=not force_gemini_flash_retry,
         )
@@ -1306,12 +1330,14 @@ async def _run_perception_impl(
         typed_text, typed_no_send, typing_model = "", True, ""
     else:
       typed_text, typed_no_send, typing_model = run_typing_stage(
-        model_chain=retry_model_chain or _build_dialog_model_chain("low"),
+        model_chain=perception_model_chain or _build_dialog_model_chain("low"),
+        nsfw=nsfw_perception_active,
         typing_system=reply_two_stage.build_typing_system(
             tenshi_config.PERSONA_CARD,
             bond_block=typing_bond,
             background=typing_background,
             reaction_block=(reactions.typing_prompt_block() if reaction_target_id else ""),
+            nsfw=nsfw_perception_active,
         ),
         typing_user=reply_two_stage.build_typing_user(
             history_messages=messages_payload[:-1],
@@ -1371,7 +1397,7 @@ async def _run_perception_impl(
             grade_tier="low",
             system_prompt=system_prompt,
             messages_payload=payload,
-            model_chain=retry_model_chain,
+            model_chain=perception_model_chain,
             filtered_claude_tools=[],
             tools_enabled=not force_gemini_flash_retry,
         )

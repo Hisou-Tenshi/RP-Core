@@ -337,7 +337,7 @@
         "get_recent_commits",
         "_maybe_reply_if_unreplied_before_probability"
       ],
-      "reviewed_sha256": "6ffa2c042335092fe63af61efe723bfd54876073f5f9ede78420872e1a0be5f9"
+      "reviewed_sha256": "122be10101680ecbffd83b084fbe6f8b6016a3b68b3108ca294e73486acd05b6"
     },
     {
       "path": "src/perception_policy.py",
@@ -483,7 +483,7 @@
         "read_config_file",
         "_main_impl"
       ],
-      "reviewed_sha256": "9540326361e6b3fb66d7a90be064327305e4e91295f36eeed07b559b87d73838"
+      "reviewed_sha256": "b57a3bffa219e3bf57340ffcdf5040ce75afd01f6911dfeab8dd49a1e814c24f"
     },
     {
       "path": "src/tenshi_skills.py",
