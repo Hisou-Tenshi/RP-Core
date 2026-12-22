@@ -438,7 +438,7 @@
       "generation": 5.6,
       "slug": "anthropic/claude-sonnet-5.6",
       "note": "",
-      "in_chain": true,
+      "in_chain": false,
       "vision": false,
       "order": null
     }
