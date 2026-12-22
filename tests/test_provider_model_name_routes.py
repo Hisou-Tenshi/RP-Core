@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 CODE = ROOT / "src/rp_core/compat_runtime"
 
@@ -64,11 +66,8 @@ def run_script(env, script):
     return result.stdout
 
 
-REWRITE_SCRIPT = r"""
+CONFIG_ROUTE_SCRIPT = r"""
 import tenshi_config
-import tenshi_reply
-import deepseek_modules
-from gemini_dual import DualGeminiClient
 import llm_routing
 
 assert set(tenshi_config.PROVIDER_MODEL_ROUTES) >= {"openrouter", "mumu"}
@@ -85,37 +84,6 @@ assert tenshi_config.openrouter_fallback_slug("deepseek-flash") == "deepseek/dee
 assert tenshi_config.openrouter_fallback_slug("gemini-4-argon") == "google/gemini-4-argon"
 assert tenshi_config.provider_model_name("openrouter", "gemini-4-argon") == "google/gemini-4-argon"
 assert tenshi_config.provider_model_name("mumu", "claude-opus-5-5") is None
-
-mumu_path = {"name": "MUMU", "model_route": "mumu", "protocol": "openai"}
-openrouter_path = {"name": "OpenRouter", "openrouter": True, "vendor_prefix": "google/"}
-native_path = {"name": "Dragon", "native_model_ids": True, "vendor_prefix": "models/"}
-
-assert tenshi_reply._openrouter_model_id("deepseek-flash", mumu_path) == "deepseek-v4.1-flash"
-assert tenshi_reply._openrouter_model_id("gemini-4-carbon", mumu_path) == "gemini-4-carbon-agy"
-assert tenshi_reply._openrouter_model_id("gemini-4-argon", openrouter_path) == "google/gemini-4-argon"
-assert tenshi_reply._openrouter_model_id("deepseek-flash", openrouter_path) == "deepseek/deepseek-v4.1-flash-1017"
-assert tenshi_reply._openrouter_model_id("gemini-4-argon", native_path) == "models/gemini-4-argon"
-assert tenshi_reply._openrouter_model_id("unmapped-model", openrouter_path) == "google/unmapped-model"
-
-assert deepseek_modules._normalize_model_name_for_path("deepseek-flash", path=mumu_path) == "deepseek-v4.1-flash"
-assert deepseek_modules._normalize_model_name_for_path("deepseek-flash#tail", path=mumu_path) == "deepseek-v4.1-flash"
-assert deepseek_modules._normalize_model_name_for_path("deepseek-v4-pro", path=mumu_path) == "deepseek-v4-pro"
-assert deepseek_modules._normalize_model_name_for_path("deepseek-flash", path=openrouter_path) == "deepseek/deepseek-v4.1-flash-1017"
-assert deepseek_modules._normalize_model_name_for_path("deepseek-flash", base_url="https://api.deepseek.com") == "deepseek-flash"
-
-seen = []
-class _Models:
-    def generate_content(self, **kwargs):
-        seen.append(kwargs["model"])
-        return "ok"
-class _Client:
-    models = _Models()
-dual = DualGeminiClient([("MUMU", _Client())], {"MUMU": "mumu"})
-assert dual.models.generate_content(model="gemini-helium", contents=[]) == "ok"
-assert seen == ["gemini-4-helium-agy"]
-dual_openrouter = DualGeminiClient([("OpenRouter", _Client())], {"OpenRouter": "openrouter"})
-assert dual_openrouter.models.generate_content(model="gemini-4-argon", contents=[]) == "ok"
-assert seen[-1] == "google/gemini-4-argon"
 
 names = [p["name"] for p in tenshi_config.GEMINI_PROXIES]
 assert names[0] == "MUMU", names
@@ -176,7 +144,46 @@ print("routes-ok")
 """
 
 
-def test_openrouter_and_mumu_model_names_are_rewritten_on_their_paths(tmp_path):
+CALL_SITE_SCRIPT = r"""
+import tenshi_reply
+import deepseek_modules
+from gemini_dual import DualGeminiClient
+
+mumu_path = {"name": "MUMU", "model_route": "mumu", "protocol": "openai"}
+openrouter_path = {"name": "OpenRouter", "openrouter": True, "vendor_prefix": "google/"}
+native_path = {"name": "Dragon", "native_model_ids": True, "vendor_prefix": "models/"}
+
+assert tenshi_reply._openrouter_model_id("deepseek-flash", mumu_path) == "deepseek-v4.1-flash"
+assert tenshi_reply._openrouter_model_id("gemini-4-carbon", mumu_path) == "gemini-4-carbon-agy"
+assert tenshi_reply._openrouter_model_id("gemini-4-argon", openrouter_path) == "google/gemini-4-argon"
+assert tenshi_reply._openrouter_model_id("deepseek-flash", openrouter_path) == "deepseek/deepseek-v4.1-flash-1017"
+assert tenshi_reply._openrouter_model_id("gemini-4-argon", native_path) == "models/gemini-4-argon"
+assert tenshi_reply._openrouter_model_id("unmapped-model", openrouter_path) == "google/unmapped-model"
+
+assert deepseek_modules._normalize_model_name_for_path("deepseek-flash", path=mumu_path) == "deepseek-v4.1-flash"
+assert deepseek_modules._normalize_model_name_for_path("deepseek-flash#tail", path=mumu_path) == "deepseek-v4.1-flash"
+assert deepseek_modules._normalize_model_name_for_path("deepseek-v4-pro", path=mumu_path) == "deepseek-v4-pro"
+assert deepseek_modules._normalize_model_name_for_path("deepseek-flash", path=openrouter_path) == "deepseek/deepseek-v4.1-flash-1017"
+assert deepseek_modules._normalize_model_name_for_path("deepseek-flash", base_url="https://api.deepseek.com") == "deepseek-flash"
+
+seen = []
+class _Models:
+    def generate_content(self, **kwargs):
+        seen.append(kwargs["model"])
+        return "ok"
+class _Client:
+    models = _Models()
+dual = DualGeminiClient([("MUMU", _Client())], {"MUMU": "mumu"})
+assert dual.models.generate_content(model="gemini-helium", contents=[]) == "ok"
+assert seen == ["gemini-4-helium-agy"]
+dual_openrouter = DualGeminiClient([("OpenRouter", _Client())], {"OpenRouter": "openrouter"})
+assert dual_openrouter.models.generate_content(model="gemini-4-argon", contents=[]) == "ok"
+assert seen[-1] == "google/gemini-4-argon"
+print("call-sites-ok")
+"""
+
+
+def _route_env(tmp_path):
     env = sandbox(tmp_path)
     env.update(
         {
@@ -187,7 +194,19 @@ def test_openrouter_and_mumu_model_names_are_rewritten_on_their_paths(tmp_path):
             "OPENROUTER_API_KEY": "dummy-openrouter-key",
         }
     )
-    assert run_script(env, REWRITE_SCRIPT).strip() == "routes-ok"
+    return env
+
+
+def test_openrouter_and_mumu_model_names_are_rewritten_on_their_paths(tmp_path):
+    env = _route_env(tmp_path)
+    assert run_script(env, CONFIG_ROUTE_SCRIPT).strip() == "routes-ok"
+
+
+def test_call_sites_rewrite_openrouter_and_mumu_model_names(tmp_path):
+    pytest.importorskip("httpx")
+    pytest.importorskip("google.genai")
+    env = _route_env(tmp_path)
+    assert run_script(env, CALL_SITE_SCRIPT).strip() == "call-sites-ok"
 
 
 def test_mumu_paths_are_absent_without_their_credentials(tmp_path):

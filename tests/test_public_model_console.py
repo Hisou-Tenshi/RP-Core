@@ -11,6 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import jsonschema
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -56,7 +57,7 @@ def test_provider_model_name_routes_require_registered_models_and_required_suppl
         validator.validate_config(invalid)
     invalid = copy.deepcopy(current)
     invalid["provider_model_routes"].pop("mumu")
-    with pytest.raises(Exception):
+    with pytest.raises(jsonschema.ValidationError):
         validator.validate_config(invalid)
 
 

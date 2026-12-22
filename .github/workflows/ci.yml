@@ -56,6 +56,6 @@ jobs:
           version: '0.13.6'
           python-version: '3.12'
       - run: uv sync --locked --extra dev --extra full
-      - run: uv run --no-sync pytest tests/test_full_runtime.py tests/test_weather_snapshot.py -q
+      - run: uv run --no-sync pytest tests/test_full_runtime.py tests/test_weather_snapshot.py tests/test_provider_model_name_routes.py -q
       - run: uv run --no-sync python scripts/run_compat_tests.py
       - run: uv run --no-sync rp-core full --task shadow

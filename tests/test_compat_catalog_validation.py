@@ -51,7 +51,7 @@ def test_renamed_model_and_explicit_tier_are_not_tied_to_historical_names(tmp_pa
         id="gemini-configurable-max-fixture",
         generation=99.1,
     )
-    for route_provider, mapping in customized["provider_model_routes"].items():
+    for mapping in customized["provider_model_routes"].values():
         if previous in mapping:
             mapping["gemini-configurable-max-fixture"] = mapping.pop(previous)
     customized["provider_model_routes"]["openrouter"]["gemini-configurable-max-fixture"] = (
