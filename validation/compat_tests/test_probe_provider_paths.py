@@ -195,6 +195,21 @@ class ProviderModelRegistryTest(unittest.TestCase):
             "anthropic/claude-haiku-4-5-20251001",
         )
 
+    def test_path_model_id_provider_model_route_alias(self):
+        tenant = _load_tenshi_config()
+        self.assertEqual(
+            mod._path_model_id("deepseek-flash", route="mumu"),
+            tenant.provider_model_name("mumu", "deepseek-flash"),
+        )
+        self.assertEqual(mod._path_model_id("deepseek-flash", route="mumu"), "deepseek-v4.1-flash")
+        self.assertEqual(mod._path_model_id("deepseek-v4-pro", route="mumu"), "deepseek-v4-pro")
+        target = mod._target(
+            "deepseek", "MUMU", "https://api.mutoken.vip/v1", "k", "openai", "deepseek-v4.1-flash"
+        )
+        mod._with_all_models(target, route="mumu")
+        self.assertEqual(target["path_models"]["deepseek-flash"], "deepseek-v4.1-flash")
+        self.assertEqual(target["path_models"]["deepseek-v4-pro"], "deepseek-v4-pro")
+
     def test_path_model_id_fireworks_namespace(self):
         tenant = _load_tenshi_config()
         self.assertEqual(

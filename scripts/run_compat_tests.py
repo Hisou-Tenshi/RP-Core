@@ -35,8 +35,15 @@ for tier, expected in configured['dialog_tiers'].items():
     assert chain, 'Empty dialog chain: ' + tier
     assert all(item.split('#', 1)[0] in ids for item in chain), 'Unknown model in computed dialog chain: ' + tier
 assert models.low_tier_flash_models() == configured['low_tier_pool'], 'Low-tier pool differs'
+routes = configured['provider_model_routes']
+assert models.PROVIDER_MODEL_ROUTES == routes, 'Provider model name route table differs from the configured catalog'
+assert set(routes) >= {'openrouter', 'mumu'}, 'Provider model name route table is missing a required supplier'
 for spec in configured['models']:
-    assert models.openrouter_fallback_slug(spec['id']) == (spec['slug'] or None), 'OpenRouter mapping differs for: ' + spec['id']
+    expected = routes.get('openrouter', {}).get(spec['id'])
+    assert models.openrouter_fallback_slug(spec['id']) == expected, 'OpenRouter mapping differs for: ' + spec['id']
+    assert models.provider_model_name('openrouter', spec['id']) == expected, 'OpenRouter model route differs for: ' + spec['id']
+for native, expected in routes.get('mumu', {}).items():
+    assert models.provider_model_name('mumu', native) == expected, 'MUMU model route differs for: ' + native
 assert models.EMBEDDING_MODEL == configured['embedding']['model'], 'Embedding model differs'
 assert models.EMBEDDING_DIM == configured['embedding']['dimensions'], 'Embedding dimension differs'
 print('Current editable catalog: schema, runtime registry, routes and model mappings passed.')

@@ -219,7 +219,6 @@ tbody tr:hover{background:var(--row-hover)}
 .model-table td{padding:9px 8px}
 .model-table th{padding:10px 8px}
 .model-table td:first-child,.model-table th:first-child{padding-left:16px}
-.model-table .model-slug{min-width:220px}
 .task-table{min-width:760px}
 .task-table td{padding:9px 8px}
 .task-table small{display:block;color:var(--faint);font-size:9px;margin-top:2px}

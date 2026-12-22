@@ -283,6 +283,7 @@ uv run --no-sync rp-core full --task preflight --data-root ../tenshi-data
 | Environment Secret | `RP_INSTANCE_TOKEN` | 所选私密数据仓的 Contents 读写权限，包括私密 Release 备份 |
 | Environment Secret | `RP_TELEGRAM_TOKEN` | 该角色 Bot 的 token；兼容旧 `TG_TOKEN` |
 | Environment Secret | `OPENROUTER_API_KEY` / `RP_MODEL_API_KEY` | OpenRouter 通路；后者作为兼容别名 |
+| Environment Secret | `GEMINI_MUMU_API_KEY` / `DEEPSEEK_MUMU_API_KEY` | MUMU 代理通路（Gemini / DeepSeek 首位，分别使用各自 key；base URL 默认 `https://api.mutoken.vip` 与 `https://api.mutoken.vip/v1`） |
 | Environment Secret | `QWEN_API_KEY` | 使用 Qwen embedding 的记忆检索/写入 |
 | Environment Secret / Variable | `QWEATHER_API_HOST`、`QWEATHER_KID`、`QWEATHER_PROJECT_ID`、`QWEATHER_DEVELOPER_ID`、`QWEATHER_PRIVATE_KEY` | 和风天气 JWT 凭据；中国内地定位时替代 OpenWeather，见 [天气快照](docs/weather.md) |
 | Environment Secrets | 对应供应商和代理 key | 按实际启用的公开通路配置；不需要填写所有厂商 |
@@ -334,7 +335,7 @@ Worker 先存私密事件，再派发公开事件。定时日程用独立 KV 消
 src/rp_core/compat_runtime/model-config.json
 ```
 
-它维护模型 ID、厂商、档位、顺序、OpenRouter 映射、对话与摘要链、embedding 设置，以及允许公开编辑的连接/推理参数。它与原生引擎的 `config/runtime/default.json` 是不同配置。
+它维护模型 ID、厂商、档位、顺序、供应商模型名路由表（OpenRouter 映射与 MUMU 别名）、对话与摘要链、embedding 设置，以及允许公开编辑的连接/推理参数。它与原生引擎的 `config/runtime/default.json` 是不同配置。
 
 控制台位于 `web/`，支持查看各实例的脱敏探活结果，以及通过 GitHub OAuth 保存公开模型配置。模型改名会维护路由引用；添加栏默认置空，选择候选后需明确点击添加。
 

@@ -25,10 +25,10 @@ _PROVIDERS = {
 }
 _ROUTES_BY_PROVIDER = {
     "claude": {"dragon", "openrouter", "official"},
-    "gemini": {"codeyu", "dragon", "openrouter", "official"},
+    "gemini": {"codeyu", "dragon", "mumu", "openrouter", "official"},
     "gpt": {"codeyu", "dragon", "openrouter", "official"},
     "grok": {"codeyu", "dragon", "openrouter", "official"},
-    "deepseek": {"official", "dragon", "fireworks_pro", "openrouter"},
+    "deepseek": {"official", "dragon", "fireworks_pro", "mumu", "openrouter"},
     "glm": {"official", "dragon", "openrouter"},
     "kimi": {"dragon", "official"},
     "qwen": {"official"},
@@ -62,6 +62,7 @@ def route_id(provider: str, path: dict) -> str:
         "gemini": {
             "codeyu": "codeyu",
             "gemini proxy": "codeyu",
+            "mumu": "mumu",
         },
         "gpt": {
             "codeyu": "codeyu",
@@ -70,7 +71,10 @@ def route_id(provider: str, path: dict) -> str:
         "grok": {
             "codeyu": "codeyu",
         },
-        "deepseek": {"fireworks deepseek pro": "fireworks_pro"},
+        "deepseek": {
+            "fireworks deepseek pro": "fireworks_pro",
+            "mumu": "mumu",
+        },
     }
     alias = aliases.get(provider, {}).get(name, "")
     return alias if alias in allowed_routes else ""

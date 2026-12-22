@@ -139,13 +139,19 @@ test('renaming a model preserves route references through intermediate edits and
     for(const id of ['gemini-workflow-intermediate-fixture','gemini-workflow-renamed-fixture']){
       field.value=id;field.dispatchEvent(new Event('input',{bubbles:true}));
     }
-    const slug=document.querySelector(`[aria-label="OpenRouter slug ${index+1}"]`);
-    slug.value='google/gemini-workflow-renamed-fixture';slug.dispatchEvent(new Event('input',{bubbles:true}));
+    document.querySelector('[data-tab="model_routes"]').click();
+    const routeRows=[...document.querySelectorAll('[data-model-route-card="openrouter"] [data-route-row]')];
+    const renamedRow=routeRows.find(row=>row.querySelector('[data-route-field="source"]').value==='gemini-workflow-renamed-fixture');
+    assert.ok(renamedRow,'renaming a model must carry its provider model name route entry along');
+    const target=renamedRow.querySelector('[data-route-field="target"]');
+    target.value='google/gemini-workflow-renamed-fixture';target.dispatchEvent(new Event('input',{bubbles:true}));
     await document.querySelector('#save').onclick();
     const saved=writes[0].config;
     assert.equal(saved.models[index].id,'gemini-workflow-renamed-fixture');
     assert.deepEqual(saved.dialog_tiers.high,['gemini-workflow-renamed-fixture']);
     assert.ok(![...Object.values(saved.dialog_tiers).flat(),...saved.low_tier_pool].includes(oldId));
+    assert.equal(saved.provider_model_routes.openrouter['gemini-workflow-renamed-fixture'],'google/gemini-workflow-renamed-fixture');
+    assert.ok(!(oldId in saved.provider_model_routes.openrouter));
     assert.deepEqual(validateConfig(saved),[]);
   } finally {dom.window.close();}
 });
@@ -188,7 +194,7 @@ test('per-vendor routes save named priorities and preserve existing disabled rou
     await document.querySelector('#save').onclick();
     assert.equal(writes.length,1);
     assert.deepEqual(writes[0].config.path_policies.gemini,{
-      order:['codeyu','dragon','official','openrouter'],
+      order:['codeyu','dragon','official','openrouter','mumu'],
       disabled:['openrouter','official'],
     });
     assert.deepEqual(validateConfig(writes[0].config),[]);
@@ -388,7 +394,7 @@ test('the model registry sorts all models without changing edit or save indices'
   ];
   const start=catalog.models.length;
   catalog.models.push(...fixtures.map(([id,generation,tier,order,in_chain])=>({
-    id:`registry-fixture-${id}`, provider:'claude', generation, tier, order, in_chain, vision:false, note:'', slug:'',
+    id:`registry-fixture-${id}`, provider:'claude', generation, tier, order, in_chain, vision:false, note:'',
   })));
   const {dom,writes}=await page({catalog});
   try {

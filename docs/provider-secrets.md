@@ -1,12 +1,19 @@
 # Provider site names and Actions secret migration
 
 Route IDs and labels use upstream site names: `dragon` (Dragon), `codeyu`
-(Codeyu), `fireworks_pro` (Fireworks DeepSeek Pro), and `official`. Claude only
-uses the Dragon proxy plus OpenRouter and the official endpoint; Gemini, GPT and
-Grok keep a single Codeyu proxy route. Current first routes are Dragon for
-Claude, Gemini, Grok and GPT, DeepSeek official for DeepSeek, and the official
-endpoints for GLM and Kimi (Gemini's second route is Codeyu). Renaming does not
-change request protocols.
+(Codeyu), `fireworks_pro` (Fireworks DeepSeek Pro), `mumu` (MUMU) and `official`.
+Claude only uses the Dragon proxy plus OpenRouter and the official endpoint; GPT
+and Grok keep a single Codeyu proxy route. Gemini and DeepSeek try MUMU first when
+their own MUMU key is configured, then their remaining proxies and the official
+endpoint (OpenRouter stays last). MUMU uses separate credentials per protocol:
+`GEMINI_MUMU_API_KEY` serves Gemini over the native Google protocol at
+`https://api.mutoken.vip` (`GEMINI_MUMU_BASE_URL`), while `DEEPSEEK_MUMU_API_KEY`
+serves DeepSeek over the OpenAI protocol at `https://api.mutoken.vip/v1`
+(`DEEPSEEK_MUMU_BASE_URL`). Both rewrite registered model IDs through
+`provider_model_routes.mumu`, including non-generating health probes (the probe sends
+the supplier-side alias and records results under the registry model ID) (for example `deepseek-flash` → `deepseek-v4.1-flash`
+and `gemini-4-carbon` → `gemini-4-carbon-agy`). Renaming does not change request
+protocols.
 
 The console uses **checked = enabled**. Unchecking disables a route; checking it
 again enables it. The persisted `path_policies.disabled` array keeps its existing
@@ -44,6 +51,8 @@ Actions secrets, never in the public catalog):
 | GLM | Dragon | `GLM_DRAGON_API_KEY` |
 | Kimi | Dragon | `KIMI_DRAGON_API_KEY` |
 | Kimi | Official | `KIMI_API_KEY` (reserved; Kimi models are registered but not scheduled yet) |
+| DeepSeek | MUMU | `DEEPSEEK_MUMU_API_KEY` (enables the MUMU OpenAI-protocol route; `DEEPSEEK_MUMU_BASE_URL` defaults to `https://api.mutoken.vip/v1`) |
+| Gemini | MUMU | `GEMINI_MUMU_API_KEY` (enables the MUMU Google-protocol route; `GEMINI_MUMU_BASE_URL` defaults to `https://api.mutoken.vip`) |
 
 `CLAUDE_DRAGON_BASE_URL` and the matching provider base URLs have public
 defaults (`https://newapi.dragon3api.com`), so only the keys need to be stored.

@@ -49,8 +49,13 @@ def test_renamed_model_and_explicit_tier_are_not_tied_to_historical_names(tmp_pa
     previous = target["id"]
     target.update(
         id="gemini-configurable-max-fixture",
-        slug="google/gemini-configurable-max-fixture",
         generation=99.1,
+    )
+    for route_provider, mapping in customized["provider_model_routes"].items():
+        if previous in mapping:
+            mapping["gemini-configurable-max-fixture"] = mapping.pop(previous)
+    customized["provider_model_routes"]["openrouter"]["gemini-configurable-max-fixture"] = (
+        "google/gemini-configurable-max-fixture"
     )
     for chain in [
         *customized["dialog_tiers"].values(),

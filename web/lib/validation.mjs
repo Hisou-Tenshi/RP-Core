@@ -20,10 +20,10 @@ export function validateConfig(value) {
   if (new Set(value.providers.map(p => p.key)).size !== value.providers.length) errors.push('厂商不能重复');
   const routeCatalog = {
     claude:['dragon','openrouter','official'],
-    gemini:['dragon','codeyu','official','openrouter'],
+    gemini:['mumu','dragon','codeyu','official','openrouter'],
     gpt:['codeyu','dragon','openrouter','official'],
     grok:['dragon','codeyu','openrouter','official'],
-    deepseek:['official','dragon','fireworks_pro','openrouter'],
+    deepseek:['mumu','official','dragon','fireworks_pro','openrouter'],
     glm:['official','dragon','openrouter'],
     kimi:['dragon','official'],
     qwen:['official'],magmarouter:['official'],openrouter:['official'],
@@ -35,6 +35,12 @@ export function validateConfig(value) {
       if (new Set(items).size !== items.length || items.some(route => !valid.has(route))) {
         errors.push(`通路配置无效：${provider}/${key}`);
       }
+    }
+  }
+  for (const [routeProvider, mapping] of Object.entries(value.provider_model_routes || {})) {
+    for (const [modelId, target] of Object.entries(mapping || {})) {
+      if (!ids.has(modelId)) errors.push(`模型名路由表引用了未注册模型：${routeProvider}/${modelId}`);
+      if (!target) errors.push(`模型名路由表目标为空：${routeProvider}/${modelId}`);
     }
   }
   const taskModels = value.task_models || {};

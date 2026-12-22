@@ -48,9 +48,13 @@ def _client_for_path(llm_path=None) -> tuple[OpenAI, dict]:
     return client, path
 
 
-def _normalize_model_name_for_path(model_name: str, *, base_url: str | None) -> str:
+def _normalize_model_name_for_path(
+    model_name: str, *, base_url: str | None = None, path: dict | None = None
+) -> str:
     """
     DeepSeek provider 支持多通路（官方 / 代理）：
+    - 供应商模型名路由层：当通路标记了 ``model_route``(如 MUMU)时，按路由表把注册表
+      模型名改写为该供应商要求的别名（deepseek-flash → deepseek-v4.1-flash）。
     - Fireworks 使用其自有的模型命名空间（accounts/fireworks/models/...）。
       （Fireworks 代理 2026-11 已停用：这层归一化作为壳保留，通路未配置时不会被触发。）
     - 业务侧仍然用简短别名（deepseek-v4-pro），这里做按通路映射，避免全局改模型链。
@@ -64,6 +68,14 @@ def _normalize_model_name_for_path(model_name: str, *, base_url: str | None) -> 
         return m
     if "#" in m:
         m = m.split("#", 1)[0].strip()
+    if isinstance(path, dict) and not path.get("native_model_ids"):
+        route = str(path.get("model_route") or "").strip().lower()
+        if not route and (path.get("openrouter") or path.get("name") == "OpenRouter"):
+            route = "openrouter"
+        if route:
+            mapped = tenshi_config.provider_model_name(route, m)
+            if mapped:
+                return mapped
     b = (base_url or "").lower()
     if "api.fireworks.ai" in b:
         if m == "deepseek-v4-pro":
@@ -159,7 +171,9 @@ def call_deepseek(
         ensure_active()
         completion = chat_completion(
             client.chat.completions.create,
-            model=_normalize_model_name_for_path(model_name, base_url=base_url),
+            model=_normalize_model_name_for_path(
+                model_name, base_url=base_url, path=llm_path if isinstance(llm_path, dict) else None
+            ),
             messages=_to_openai_messages(system_prompt, messages),
             **_thinking_kwargs(agent_complex=agent_complex),
         )
@@ -187,7 +201,9 @@ def call_deepseek_with_tools(
         if isinstance(llm_path, dict):
             base_url = llm_path.get("base_url")
         kwargs = {
-            "model": _normalize_model_name_for_path(model_name, base_url=base_url),
+            "model": _normalize_model_name_for_path(
+                model_name, base_url=base_url, path=llm_path if isinstance(llm_path, dict) else None
+            ),
             "messages": _to_openai_messages(system_prompt, messages),
             **_thinking_kwargs(tools=tools or [], agent_complex=agent_complex),
         }
@@ -226,7 +242,9 @@ def deepseek_generate_json(
     ensure_active()
     completion = chat_completion(
         client.chat.completions.create,
-        model=_normalize_model_name_for_path(model_name, base_url=base_url),
+        model=_normalize_model_name_for_path(
+            model_name, base_url=base_url, path=llm_path if isinstance(llm_path, dict) else None
+        ),
         messages=messages,
         **_thinking_kwargs(json_mode=True, agent_complex=agent_complex),
     )

@@ -46,6 +46,20 @@ def test_model_validation_rejects_invalid_references_and_pools():
         validator.validate_config(invalid)
 
 
+def test_provider_model_name_routes_require_registered_models_and_required_suppliers():
+    validator = module(CODE / "src/_rp_model_config.py", "model_config_routes_test")
+    current = json.loads((CODE / "model-config.json").read_text())
+    assert set(current["provider_model_routes"]) >= {"openrouter", "mumu"}
+    invalid = copy.deepcopy(current)
+    invalid["provider_model_routes"]["mumu"]["missing-model"] = "whatever"
+    with pytest.raises(ValueError, match="registered"):
+        validator.validate_config(invalid)
+    invalid = copy.deepcopy(current)
+    invalid["provider_model_routes"].pop("mumu")
+    with pytest.raises(Exception):
+        validator.validate_config(invalid)
+
+
 def test_nsfw_task_model_accepts_only_its_three_ordinary_providers():
     validator = module(CODE / "src/_rp_model_config.py", "model_config_nsfw_test")
     current = json.loads((CODE / "model-config.json").read_text())
@@ -114,6 +128,9 @@ def test_shared_json_edits_reach_real_full_engine_without_private_code(tmp_path)
             config["low_tier_pool"],
         ]:
             chain[:] = [new_id if model == previous else model for model in chain]
+        for mapping in config["provider_model_routes"].values():
+            if previous in mapping:
+                mapping[new_id] = mapping.pop(previous)
     config["dialog_tiers"]["medium"] = ["claude-fixture-flash"]
     config["low_tier_pool"] = ["gemini-fixture-flash"]
     config["environment"]["GPT_REASONING_EFFORT"] = "high"

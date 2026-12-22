@@ -13,7 +13,7 @@ Before those historical cases run, `scripts/run_compat_tests.py` loads the actua
 current production catalog through the real runtime modules in the same isolated
 sandbox. It checks schema/semantic validation, the complete model/provider registry,
 dialog tiers, computed fallback chains, low-tier pool, embedding selection and
-OpenRouter mappings. A failure there still fails CI. Additional tests exercise
+provider model name routes (OpenRouter mappings and MUMU aliases). A failure there still fails CI. Additional tests exercise
 arbitrary renamed models and detect mismatches between valid data and runtime code.
 
 Production, live health probes and the Vercel editor continue to use only

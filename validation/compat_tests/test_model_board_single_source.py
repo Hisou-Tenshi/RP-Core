@@ -125,15 +125,21 @@ class DerivedViewsTest(unittest.TestCase):
         for provider in m.FALLBACK_PROVIDER_ORDER:
             self.assertIn(provider, m.PROVIDER_LABELS)
 
-    def test_openrouter_map_is_derived_from_slug_field(self):
+    def test_openrouter_map_is_derived_from_provider_model_route_table(self):
         self.assertEqual(
             m.OPENROUTER_FALLBACK_MAP,
-            {spec.id: spec.slug for spec in m.MODELS if spec.slug},
+            dict(m.PROVIDER_MODEL_ROUTES.get("openrouter", {})),
         )
-
-        snapshot = m.MODEL_REGISTRY["claude-haiku-4-5-20251001"]
-        self.assertEqual(snapshot.slug, "")
-        self.assertIsNone(m.openrouter_fallback_slug(snapshot.id))
+        self.assertEqual(
+            m.openrouter_fallback_slug("claude-opus-5-5"),
+            m.provider_model_name("openrouter", "claude-opus-5-5"),
+        )
+        self.assertEqual(
+            m.provider_model_name("mumu", "deepseek-flash"),
+            "deepseek-v4.1-flash",
+        )
+        self.assertIsNone(m.openrouter_fallback_slug("claude-haiku-4-5-20251001"))
+        self.assertIsNone(m.provider_model_name("mumu", "claude-haiku-4-5-20251001"))
 
     def test_dialog_tiers_and_fallback_are_derived(self):
         self.assertEqual(m.DIALOG_TIER_ORDER, ("max", "high", "medium", "low", "minimal"))
@@ -171,7 +177,6 @@ class AddOneRowPropagationTest(unittest.TestCase):
             "claude",
             "pro",
             9.0,
-            slug="anthropic/claude-opus-9.test",
             note="仅测试用，不写入文件",
         )
         m.MODELS = (self.new,) + self._orig_models

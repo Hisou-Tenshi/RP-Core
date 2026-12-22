@@ -20,6 +20,12 @@ __all__ = [
     "QWEN_API_KEY",
     "OPENROUTER_API_KEY",
     "MAGMAROUTER_API_KEY",
+    "GEMINI_MUMU_BASE_URL",
+    "GEMINI_MUMU_API_KEY",
+    "GEMINI_MUMU",
+    "DEEPSEEK_MUMU_BASE_URL",
+    "DEEPSEEK_MUMU_API_KEY",
+    "DEEPSEEK_MUMU",
     "GROK_BASE_URL",
     "MAGMAROUTER_BASE_URL",
     "OPENROUTER_BASE_URL",
@@ -141,6 +147,38 @@ OPENROUTER_API_KEY = _env("OPENROUTER_API_KEY")
 OPENROUTER_BASE_URL = _env("OPENROUTER_BASE_URL", default="https://openrouter.ai/api/v1")
 
 
+GEMINI_MUMU_BASE_URL = _env("GEMINI_MUMU_BASE_URL", default="https://api.mutoken.vip")
+GEMINI_MUMU_API_KEY = _env("GEMINI_MUMU_API_KEY")
+GEMINI_MUMU: dict | None = None
+if GEMINI_MUMU_API_KEY and GEMINI_MUMU_BASE_URL:
+    GEMINI_MUMU = {
+        "name": "MUMU",
+        "route_id": "mumu",
+        "api_key": GEMINI_MUMU_API_KEY,
+        "base_url": GEMINI_MUMU_BASE_URL,
+        # Gemini 走 Google 原生协议；模型名由供应商模型名路由表改写
+        # (gemini-4-carbon → gemini-4-carbon-agy 等)。
+        "model_route": "mumu",
+    }
+
+DEEPSEEK_MUMU_BASE_URL = _ensure_openai_v1(
+    _env("DEEPSEEK_MUMU_BASE_URL", default="https://api.mutoken.vip")
+)
+DEEPSEEK_MUMU_API_KEY = _env("DEEPSEEK_MUMU_API_KEY")
+DEEPSEEK_MUMU: dict | None = None
+if DEEPSEEK_MUMU_API_KEY and DEEPSEEK_MUMU_BASE_URL:
+    DEEPSEEK_MUMU = {
+        "name": "MUMU",
+        "route_id": "mumu",
+        "api_key": DEEPSEEK_MUMU_API_KEY,
+        "base_url": DEEPSEEK_MUMU_BASE_URL,
+        # DeepSeek 走 OpenAI 兼容协议；模型名由供应商模型名路由表改写
+        # (deepseek-flash → deepseek-v4.1-flash)。
+        "protocol": "openai",
+        "model_route": "mumu",
+    }
+
+
 CLAUDE_DRAGON_BASE_URL = _env("CLAUDE_DRAGON_BASE_URL", default="https://newapi.dragon3api.com")
 CLAUDE_DRAGON_API_KEY = _env("CLAUDE_DRAGON_API_KEY")
 CLAUDE_DRAGON: dict | None = None
@@ -203,6 +241,8 @@ if OPENROUTER_API_KEY and OPENROUTER_BASE_URL:
 
 
 GEMINI_PROXIES: list[dict] = []
+if GEMINI_MUMU is not None:
+    GEMINI_PROXIES.append(dict(GEMINI_MUMU))
 if GEMINI_CODEYU is not None:
     GEMINI_PROXIES.append(dict(GEMINI_CODEYU))
 if GEMINI_DRAGON is not None:
@@ -275,6 +315,8 @@ if GROK_DRAGON is not None:
 
 
 DEEPSEEK_PROXIES: list[dict] = []
+if DEEPSEEK_MUMU is not None:
+    DEEPSEEK_PROXIES.append(dict(DEEPSEEK_MUMU))
 if FIREWORKS_API_KEY and FIREWORKS_BASE_URL:
     DEEPSEEK_PROXIES.append(
         {
@@ -350,10 +392,10 @@ def _sort_proxies_by_name(proxies: list[dict], names: tuple[str, ...]) -> None:
 
 
 _sort_proxies_by_name(CLAUDE_PROXIES, ("Dragon",))
-_sort_proxies_by_name(GEMINI_PROXIES, ("Dragon", "Codeyu"))
+_sort_proxies_by_name(GEMINI_PROXIES, ("MUMU", "Dragon", "Codeyu"))
 _sort_proxies_by_name(GPT_PROXIES, ("Codeyu", "Dragon"))
 _sort_proxies_by_name(GROK_PROXIES, ("Dragon", "Codeyu"))
-_sort_proxies_by_name(DEEPSEEK_PROXIES, ("Dragon", "Fireworks DeepSeek Pro"))
+_sort_proxies_by_name(DEEPSEEK_PROXIES, ("MUMU", "Dragon", "Fireworks DeepSeek Pro"))
 _sort_proxies_by_name(GLM_PROXIES, ("Dragon",))
 _sort_proxies_by_name(KIMI_PROXIES, ("Dragon",))
 
@@ -400,7 +442,7 @@ PROVIDER_PATH_POLICIES: dict[str, ProviderPathPolicy] = {
         "Official",
         "google/",
         True,
-        "Dragon → Codeyu → 官方 → OpenRouter",
+        "MUMU → Dragon → Codeyu → 官方 → OpenRouter",
     ),
     "grok": ProviderPathPolicy(
         "grok",
@@ -424,7 +466,7 @@ PROVIDER_PATH_POLICIES: dict[str, ProviderPathPolicy] = {
         "Official",
         "deepseek/",
         True,
-        "官方 → Dragon → Fireworks 代理 → OpenRouter",
+        "MUMU → Dragon → 官方 → Fireworks 代理 → OpenRouter",
     ),
     "glm": ProviderPathPolicy(
         "glm",
@@ -475,10 +517,10 @@ PROVIDER_PATH_ORDER: dict[str, tuple[str, ...]] = {
 
 PROVIDER_ROUTE_CATALOG = {
     "claude": ("dragon", "openrouter", "official"),
-    "gemini": ("codeyu", "dragon", "openrouter", "official"),
+    "gemini": ("mumu", "codeyu", "dragon", "openrouter", "official"),
     "gpt": ("codeyu", "dragon", "openrouter", "official"),
     "grok": ("codeyu", "dragon", "openrouter", "official"),
-    "deepseek": ("official", "dragon", "fireworks_pro", "openrouter"),
+    "deepseek": ("mumu", "official", "dragon", "fireworks_pro", "openrouter"),
     "glm": ("official", "dragon", "openrouter"),
     "kimi": ("dragon", "official"),
     "qwen": ("official",),
@@ -780,6 +822,34 @@ PROXY_ENV_SPECS += [
         "env": "KIMI_API_KEY",
         "default": "",
     },
+    {
+        "provider": "gemini",
+        "proxy": "MUMU",
+        "role": "url",
+        "env": "GEMINI_MUMU_BASE_URL",
+        "default": "https://api.mutoken.vip",
+    },
+    {
+        "provider": "gemini",
+        "proxy": "MUMU",
+        "role": "key",
+        "env": "GEMINI_MUMU_API_KEY",
+        "default": "",
+    },
+    {
+        "provider": "deepseek",
+        "proxy": "MUMU",
+        "role": "url",
+        "env": "DEEPSEEK_MUMU_BASE_URL",
+        "default": "https://api.mutoken.vip/v1",
+    },
+    {
+        "provider": "deepseek",
+        "proxy": "MUMU",
+        "role": "key",
+        "env": "DEEPSEEK_MUMU_API_KEY",
+        "default": "",
+    },
 ]
 
 
@@ -809,4 +879,10 @@ __all__ += [
     "KIMI_DRAGON_BASE_URL",
     "KIMI_DRAGON_API_KEY",
     "KIMI_DRAGON",
+    "GEMINI_MUMU_BASE_URL",
+    "GEMINI_MUMU_API_KEY",
+    "GEMINI_MUMU",
+    "DEEPSEEK_MUMU_BASE_URL",
+    "DEEPSEEK_MUMU_API_KEY",
+    "DEEPSEEK_MUMU",
 ]

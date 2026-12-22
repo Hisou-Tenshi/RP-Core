@@ -52,6 +52,13 @@ def validate_config(value):
                 raise ValueError(f"Required runtime pool is empty: {provider}/{tier}.")
     if not any(m["provider"] == "gemini" and m["vision"] for m in value["models"]):
         raise ValueError("A Gemini vision model is required by the full engine.")
+    for route_provider, mapping in (value.get("provider_model_routes") or {}).items():
+        unknown = [model_id for model_id in mapping if model_id not in ids]
+        if unknown:
+            raise ValueError(
+                "Provider model name routes must reference registered models: "
+                + route_provider
+            )
     task_models = value.get("task_models") or {}
     by_id = {m["id"]: m for m in value["models"]}
     task_providers = {
@@ -84,10 +91,10 @@ def validate_config(value):
 CONFIG = validate_config(json.loads((BASE / "model-config.json").read_text()))
 ROUTE_CATALOG = {
     "claude": {"dragon", "openrouter", "official"},
-    "gemini": {"codeyu", "dragon", "openrouter", "official"},
+    "gemini": {"codeyu", "dragon", "mumu", "openrouter", "official"},
     "gpt": {"codeyu", "dragon", "openrouter", "official"},
     "grok": {"codeyu", "dragon", "openrouter", "official"},
-    "deepseek": {"official", "dragon", "fireworks_pro", "openrouter"},
+    "deepseek": {"official", "dragon", "fireworks_pro", "mumu", "openrouter"},
     "glm": {"official", "dragon", "openrouter"},
     "kimi": {"dragon", "official"},
     "qwen": {"official"},

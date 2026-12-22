@@ -416,6 +416,7 @@ def _openrouter_path(
         "is_official": False,
         "protocol": "openai",
         "vendor_prefix": policy.openrouter_vendor_prefix or "",
+        "model_route": "openrouter",
         "openrouter": True,
     }
 

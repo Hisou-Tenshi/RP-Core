@@ -48,9 +48,16 @@ class _DualNamespace:
         dual = self._dual
 
         def _call(*args: Any, **kwargs: Any) -> Any:
-            return dual.run(
-                lambda client: getattr(getattr(client, attr), method)(*args, **kwargs)
-            )
+            def _invoke(name: str, client: Any) -> Any:
+                route = dual._model_routes.get(name)
+                call_kwargs = kwargs
+                if route and isinstance(kwargs.get("model"), str):
+                    mapped = tenshi_config.provider_model_name(route, kwargs["model"])
+                    if mapped:
+                        call_kwargs = {**kwargs, "model": mapped}
+                return getattr(getattr(client, attr), method)(*args, **call_kwargs)
+
+            return dual.run_named(_invoke)
 
         return _call
 
@@ -62,20 +69,23 @@ class DualGeminiClient:
     任一路抛异常即切下一路，全灭时重抛最后一次的异常（调用方既有降级逻辑原样接住）。
     """
 
-    def __init__(self, clients: list[tuple[str, Any]]) -> None:
+    def __init__(
+        self, clients: list[tuple[str, Any]], model_routes: dict[str, str] | None = None
+    ) -> None:
 
         object.__setattr__(self, "_clients", clients)
+        object.__setattr__(self, "_model_routes", dict(model_routes or {}))
 
     @property
     def path_names(self) -> list[str]:
         return [name for name, _ in self._clients]
 
-    def run(self, invoke: Callable[[Any], T]) -> T:
+    def run_named(self, invoke: Callable[[str, Any], T]) -> T:
         last_err: BaseException | None = None
         for name, client in self._clients:
             try:
                 ensure_active()
-                return invoke(client)
+                return invoke(name, client)
             except Exception as e:
                 last_err = e
                 logger.warning(
@@ -83,6 +93,9 @@ class DualGeminiClient:
                     f"{type(e).__name__}: {str(e)[:200]}"
                 )
         raise last_err or RuntimeError("[gemini-dual] 没有任何可用的 Gemini 通路")
+
+    def run(self, invoke: Callable[[Any], T]) -> T:
+        return self.run_named(lambda _name, client: invoke(client))
 
     def __getattr__(self, name: str) -> _DualNamespace:
         return _DualNamespace(self, name)
@@ -102,21 +115,19 @@ def build_gemini_dual_client() -> DualGeminiClient:
         retryOptions=types.HttpRetryOptions(attempts=tenshi_config.LLM_CLIENT_MAX_RETRIES),
     )
     clients: list[tuple[str, Any]] = []
+    model_routes: dict[str, str] = {}
 
 
-
-
-    proxies: list[dict] = []
-    _codeyu_key = getattr(tenshi_config, "GEMINI_CODEYU_API_KEY", None)
-    _codeyu_url = getattr(tenshi_config, "GEMINI_CODEYU_BASE_URL", None)
-    if _codeyu_key and _codeyu_url:
-        proxies.append({"name": "Codeyu", "api_key": _codeyu_key, "base_url": _codeyu_url})
+    proxies = [
+        dict(p)
+        for p in (getattr(tenshi_config, "GEMINI_PROXIES", []) or [])
+        if p.get("api_key") and p.get("base_url")
+    ]
     if not proxies:
-        proxies = [
-            dict(p)
-            for p in (getattr(tenshi_config, "GEMINI_PROXIES", []) or [])
-            if p.get("api_key") and p.get("base_url")
-        ]
+        _codeyu_key = getattr(tenshi_config, "GEMINI_CODEYU_API_KEY", None)
+        _codeyu_url = getattr(tenshi_config, "GEMINI_CODEYU_BASE_URL", None)
+        if _codeyu_key and _codeyu_url:
+            proxies.append({"name": "Codeyu", "api_key": _codeyu_key, "base_url": _codeyu_url})
 
     for proxy in proxies:
         proxy_key = proxy.get("api_key")
@@ -127,9 +138,13 @@ def build_gemini_dual_client() -> DualGeminiClient:
 
         if proxy.get("protocol") == "openai" or proxy.get("openrouter"):
             continue
+        name = str(proxy.get("name") or "Codeyu")
+        route = str(proxy.get("model_route") or "").strip().lower()
+        if route:
+            model_routes[name] = route
         clients.append(
             (
-                str(proxy.get("name") or "Codeyu"),
+                name,
                 genai.Client(
                     api_key=proxy_key,
                     http_options=types.HttpOptions(base_url=proxy_base, **http_kwargs),
@@ -153,4 +168,4 @@ def build_gemini_dual_client() -> DualGeminiClient:
         )
 
     logger.info(f"[gemini-dual] 双路客户端就绪：{' → '.join(n for n, _ in clients) or '（无通路）'}")
-    return DualGeminiClient(clients)
+    return DualGeminiClient(clients, model_routes=model_routes)

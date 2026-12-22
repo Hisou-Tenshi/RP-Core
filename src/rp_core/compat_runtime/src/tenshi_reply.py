@@ -2115,7 +2115,7 @@ def _gemini_aux_text(system_prompt: str, user_content: str, timeout_sec: float, 
                 if path.get("protocol") == "openai":
 
                     text = call_openrouter(
-                        f"{path.get('vendor_prefix', '')}{model_id}",
+                        _openrouter_model_id(model_id, path),
                         system_prompt,
                         aux_messages,
                         llm_path=path,
@@ -4515,6 +4515,7 @@ def call_gemini(
     llm_path=None,
 ):
     path = llm_path or _default_gemini_path()
+    model_name = _openrouter_model_id(model_name, path)
     logger.info(f"Attempting Gemini with model: {model_name} via {path.get('name', 'Unknown')}")
 
     _http_options_kwargs = {
@@ -5253,16 +5254,32 @@ def _gemini_native_media_paths(paths: list[dict]) -> list[dict]:
     ]
 
 
-def _openrouter_model_id(model_id: str, path: dict) -> str:
-    """OpenAI 兼容通路上实际要发的模型名：优先集中映射的 slug，其次 vendor_prefix+原生 id。
+def _path_model_route(path: dict) -> str:
+    """通路对应的供应商模型名路由表键(OpenRouter / MUMU / ...)。"""
+    route = str(path.get("model_route") or "").strip().lower()
+    if route:
+        return route
+    if _is_openrouter_path(path):
+        return "openrouter"
+    return ""
 
-    ``native_model_ids`` 的通路（如 Dragon 的 Gemini）不做 slug 映射，直接用原生 id。
+
+def _openrouter_model_id(model_id: str, path: dict) -> str:
+    """通路上实际要发的模型名：由供应商模型名路由层按供应商改写。
+
+    注册表名称仍是正常调用名；仅当请求进入对应供应商(OpenRouter / MUMU / ...)时，
+    通过 ``tenshi_config.provider_model_name(route, model_id)`` 改写为该供应商要求的
+    别名或 slug；没有映射时退回 ``vendor_prefix + 原生 id``。
+    ``native_model_ids`` 的通路（如 Dragon 的 Gemini）跳过映射，直接用原生 id。
+    函数名保留以兼容既有调用点。
     """
     if path.get("native_model_ids"):
         return f"{path.get('vendor_prefix', '')}{model_id}"
-    slug = tenshi_config.openrouter_fallback_slug(model_id)
-    if slug:
-        return slug
+    route = _path_model_route(path)
+    if route:
+        mapped = tenshi_config.provider_model_name(route, model_id)
+        if mapped:
+            return mapped
     return f"{path.get('vendor_prefix', '')}{model_id}"
 
 

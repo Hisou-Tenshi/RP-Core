@@ -90,6 +90,8 @@ __all__ = [
     "EMBEDDING_DIM",
     "EMBEDDING_MAX_INPUT_CHARS",
 
+    "PROVIDER_MODEL_ROUTES",
+    "provider_model_name",
     "OPENROUTER_FALLBACK_MAP",
     "openrouter_fallback_slug",
 
@@ -192,7 +194,6 @@ class ModelSpec:
     DeepSeek v4 = 4.0、MagmaRouter 里的 qwen3.8 = 3.8。
     非数字命名(如 magma-1)按厂商发布序给一个可解释的值即可,不影响同厂比较。
 
-    slug:OpenRouter 上同款模型的 slug;空字符串 = 无 OpenRouter 兜底。
     order:同厂商列表内的手动序号(越小越前);None = 按代际/等级自动排序。
            只有「顺序不能靠代际表达」的组才需要填(见 Claude Lite / MagmaRouter)。
     vision:是否能做图片识别 → 自动进入 GEMINI_IMAGE_MODELS 一类的视觉列表。
@@ -203,7 +204,6 @@ class ModelSpec:
     provider: str
     tier: str
     generation: float
-    slug: str = ""
     note: str = ""
     in_chain: bool = True
     vision: bool = False
@@ -236,6 +236,17 @@ PROVIDERS: tuple[ProviderSpec, ...] = tuple(ProviderSpec(**{**item, "model_prefi
 MODELS: tuple[ModelSpec, ...] = tuple(ModelSpec(**item) for item in MODEL_CONFIG["models"])
 
 MODEL_REGISTRY: dict[str, ModelSpec] = {spec.id: spec for spec in MODELS}
+
+
+PROVIDER_MODEL_ROUTES: dict[str, dict[str, str]] = {
+    str(provider): {
+        str(model_id): str(target)
+        for model_id, target in (mapping or {}).items()
+        if isinstance(model_id, str) and isinstance(target, str) and target.strip()
+    }
+    for provider, mapping in (MODEL_CONFIG.get("provider_model_routes") or {}).items()
+    if isinstance(mapping, dict)
+}
 
 
 def model_spec(model_id: str) -> ModelSpec | None:
@@ -489,9 +500,7 @@ def disaster_recovery_models(
 
 
 
-OPENROUTER_FALLBACK_MAP: dict[str, str] = {
-    spec.id: spec.slug for spec in MODELS if spec.slug
-}
+OPENROUTER_FALLBACK_MAP: dict[str, str] = dict(PROVIDER_MODEL_ROUTES.get("openrouter", {}))
 
 
 def _resolve_openrouter_fallback_map() -> dict[str, str]:
@@ -517,19 +526,39 @@ def _resolve_openrouter_fallback_map() -> dict[str, str]:
 _OPENROUTER_FALLBACK_MAP_RESOLVED: dict[str, str] = _resolve_openrouter_fallback_map()
 
 
+def _strip_model_tail(native_model_id: str) -> str:
+    """剥掉降级链尾部别名后缀(``<id>#tail``)与首尾空白。"""
+    m = (native_model_id or "").strip()
+    if "#" in m:
+        m = m.split("#", 1)[0].strip()
+    return m
+
+
+def provider_model_name(provider: str, native_model_id: str) -> str | None:
+    """供应商模型名路由层:注册表原生 id → 该供应商要求的模型名。
+
+    注册表名称仍作为正常调用名对外使用;仅当请求进入对应供应商(如 OpenRouter /
+    MUMU)时,由调用侧按 path 的 ``model_route`` 查本表改写为供应商侧别名或 slug。
+    无对应映射时返回 None(调用侧保留原模型名)。
+    """
+    m = _strip_model_tail(native_model_id)
+    if not m:
+        return None
+    route_provider = str(provider or "").strip().lower()
+    if route_provider == "openrouter":
+        return _OPENROUTER_FALLBACK_MAP_RESOLVED.get(m)
+    mapping = PROVIDER_MODEL_ROUTES.get(route_provider)
+    if not mapping:
+        return None
+    return mapping.get(m)
+
+
 def openrouter_fallback_slug(native_model_id: str) -> str | None:
     """原生模型 id → OpenRouter slug;无对应同款时返回 None。
 
-    会先剥掉降级链尾部别名后缀(`<id>#tail`)。
+    兼容入口:实际读取供应商模型名路由表中的 ``openrouter`` 映射。
     """
-    m = (native_model_id or "").strip()
-    if not m:
-        return None
-    if "#" in m:
-        m = m.split("#", 1)[0].strip()
-    if not m:
-        return None
-    return _OPENROUTER_FALLBACK_MAP_RESOLVED.get(m)
+    return provider_model_name("openrouter", native_model_id)
 
 
 

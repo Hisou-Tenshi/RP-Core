@@ -10,7 +10,11 @@ Telegram messages, private repositories or provider credentials.
 `src/rp_core/compat_runtime/model-config.json` is the single public source for:
 
 - Provider metadata and disaster recovery order.
-- Model IDs, provider/tier/generation, explicit order, vision/chain flags, OpenRouter slugs.
+- Model IDs, provider/tier/generation, explicit order, vision/chain flags.
+- Provider model name routes (`provider_model_routes`): per-supplier overrides that
+  rewrite a registered model ID only when a request enters that supplier (for example
+  OpenRouter slugs and MUMU aliases). Registry IDs stay the public call names; the
+  registry no longer stores per-model supplier slugs.
 - Five dialog tiers (Max / High / Medium / Low / Minimal), each with a static head; the
   legacy low-tier pool field is retained for compatibility but no longer drives routing.
 - Optional per-task auxiliary model overrides (`task_models`), including `summary`
@@ -38,7 +42,10 @@ the canonical schema, then commit both copies. New protocol/client families stil
 require a reviewed public-code change; adding a model ID cannot invent a client.
 
 The model registry page renders one table per provider in provider order instead of
-one combined table, so each vendor's tier ladder is visible at a glance. Within the
+one combined table, so each vendor's tier ladder is visible at a glance. The separate
+模型名路由表 page (nav 03) edits `provider_model_routes`, one card per supplier; keys
+must reference registered models and renaming/deleting a model migrates or removes
+its route entries automatically. Within the
 same generation the tier order is Max → Pro → Flash → Lite; an explicit `order` still
 wins over both. Search applies across every table, and each vendor table carries its
 own add button so a new model is created under that provider directly.

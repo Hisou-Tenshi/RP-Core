@@ -196,17 +196,18 @@ def _path_model_id(
     fireworks: bool = False,
     vendor_prefix: str = "",
     native_model_ids: bool = False,
+    route: str = "",
 ) -> str:
-    """原生模型 id → 该通路上真正发送的模型名（Fireworks 命名空间 / OpenRouter slug）。"""
+    """原生模型 id → 该通路上真正发送的模型名（Fireworks 命名空间 / 供应商模型名路由）。"""
     if fireworks:
         return _fireworks_model_id(native_model)
-    if openrouter:
+    route_key = str(route or "").strip().lower() or ("openrouter" if openrouter else "")
+    if route_key:
         if native_model_ids:
             return f"{vendor_prefix}{native_model}" if vendor_prefix else native_model
-        slug = tenshi_config.openrouter_fallback_slug(native_model)
-        if slug:
-            return slug
-
+        mapped = tenshi_config.provider_model_name(route_key, native_model)
+        if mapped:
+            return mapped
         return f"{vendor_prefix}{native_model}" if vendor_prefix else native_model
     return native_model
 
@@ -218,6 +219,7 @@ def _with_all_models(
     fireworks: bool = False,
     vendor_prefix: str = "",
     native_model_ids: bool = False,
+    route: str = "",
 ) -> dict:
     """给一条通路挂上「该 provider 的全部模型」以及它们在本通路的实际模型 id。
 
@@ -233,6 +235,7 @@ def _with_all_models(
             fireworks=fireworks,
             vendor_prefix=vendor_prefix,
             native_model_ids=native_model_ids,
+            route=route,
         )
         for native in native_models
     }
@@ -322,21 +325,22 @@ def collect_targets(providers: list[str]) -> list[dict]:
             is_openai = path.get("protocol") == "openai"
             vendor_prefix = str(path.get("vendor_prefix") or "")
             native_ids = bool(path.get("native_model_ids"))
+            route = str(path.get("model_route") or "").strip().lower() or (
+                "openrouter" if path.get("openrouter") else ""
+            )
             target = _target(
                 "gemini",
                 path.get("name") or "Proxy",
                 path.get("base_url") or GEMINI_DEFAULT_BASE,
                 path.get("api_key"),
                 "openai" if is_openai else "gemini",
-                (
-                    f"{vendor_prefix}{model}"
-                    if native_ids
-                    else (
-                        tenshi_config.openrouter_fallback_slug(model) or f"{vendor_prefix}{model}"
-                    )
-                )
-                if is_openai
-                else model,
+                _path_model_id(
+                    model,
+                    openrouter=is_openai,
+                    vendor_prefix=vendor_prefix,
+                    native_model_ids=native_ids,
+                    route=route,
+                ),
             )
             targets.append(
                 _with_all_models(
@@ -344,6 +348,7 @@ def collect_targets(providers: list[str]) -> list[dict]:
                     openrouter=is_openai,
                     vendor_prefix=vendor_prefix,
                     native_model_ids=native_ids,
+                    route=route,
                 )
             )
 
@@ -357,12 +362,20 @@ def collect_targets(providers: list[str]) -> list[dict]:
             base_url = (path.get("base_url") or "").rstrip("/")
             is_fireworks = "fireworks" in base_url
             is_openrouter = bool(path.get("openrouter")) or path.get("name") == "OpenRouter"
+            route = str(path.get("model_route") or "").strip().lower() or (
+                "openrouter" if is_openrouter else ""
+            )
 
             model = base_model
             if is_fireworks:
                 model = tenshi_config.FIREWORKS_DEEPSEEK_V4_FLASH_MODEL
-            elif is_openrouter:
-                model = tenshi_config.openrouter_fallback_slug(base_model) or base_model
+            elif route:
+                model = _path_model_id(
+                    base_model,
+                    openrouter=is_openrouter,
+                    route=route,
+                    native_model_ids=bool(path.get("native_model_ids")),
+                )
             target = _target(
                 "deepseek",
                 path.get("name") or "Proxy",
@@ -377,6 +390,7 @@ def collect_targets(providers: list[str]) -> list[dict]:
                     openrouter=is_openrouter,
                     fireworks=is_fireworks,
                     native_model_ids=bool(path.get("native_model_ids")),
+                    route=route,
                 )
             )
 

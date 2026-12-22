@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 const $ = id => document.getElementById(id);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const labels = {health:'通路探活',models:'模型注册表',routing:'路由配置',settings:'辅助模型'};
+const labels = {health:'通路探活',models:'模型注册表',model_routes:'模型名路由表',routing:'路由配置',settings:'辅助模型'};
 const pathCatalog = {
   claude:[['dragon','Dragon'],['openrouter','OpenRouter'],['official','Official']],
-  gemini:[['dragon','Dragon'],['codeyu','Codeyu'],['official','Official'],['openrouter','OpenRouter']],
+  gemini:[['mumu','MUMU'],['dragon','Dragon'],['codeyu','Codeyu'],['official','Official'],['openrouter','OpenRouter']],
   gpt:[['codeyu','Codeyu'],['dragon','Dragon'],['openrouter','OpenRouter'],['official','OpenAI 官方']],
   grok:[['dragon','Dragon'],['codeyu','Codeyu'],['openrouter','OpenRouter'],['official','Grok 官方']],
-  deepseek:[['official','DeepSeek 官方'],['dragon','Dragon'],['fireworks_pro','Fireworks DeepSeek Pro'],['openrouter','OpenRouter']],
+  deepseek:[['mumu','MUMU'],['official','DeepSeek 官方'],['dragon','Dragon'],['fireworks_pro','Fireworks DeepSeek Pro'],['openrouter','OpenRouter']],
   glm:[['official','GLM 官方'],['dragon','Dragon'],['openrouter','OpenRouter']],
   kimi:[['dragon','Dragon'],['official','Kimi 官方']],
   qwen:[['official','Qwen 官方']],
@@ -57,6 +57,7 @@ const orderedRouteIds = provider => {
 const descriptions = {
   health:'从真实运行环境检查连接、鉴权和模型可用性。',
   models:'统一登记模型能力与代际，所有角色共享同一份模型目录。',
+  model_routes:'按供应商配置模型名改写：进入该供应商前把注册表模型 ID 映射为供应商侧别名或 slug。',
   routing:'调整对话分档、厂商容灾顺序与各厂商代理/官方通路优先级。',
   settings:'辅助模型与向量：任务模型、NSFW 响应组、嵌入与公开连接参数。',
 };
@@ -99,6 +100,7 @@ function tab(name) {
   $('savebar').hidden = state.tab === 'health';
   location.hash = state.tab;
   if (state.tab === 'models') renderModels();
+  if (state.tab === 'model_routes') renderModelRoutes();
   updateDirty();
 }
 const verdicts = {
@@ -309,17 +311,17 @@ function renderModels() {
     if (!groups.has(key)) groups.set(key,[]);
     groups.get(key).push(row);
   }
-  const rowHtml=([m,i])=>`<tr data-model="${i}"><td><input class="model-id" aria-label="模型 ID ${i+1}" data-field="id" value="${escape(m.id)}"${disabled}></td><td><select data-field="provider" aria-label="模型厂商 ${i+1}"${disabled}>${options(config.providers.map(p=>p.key),m.provider)}</select></td><td><select data-field="tier" aria-label="模型档位 ${i+1}"${disabled}>${options(modelTiers,m.tier)}</select></td><td><input type="number" step="0.1" min="0" data-field="generation" aria-label="模型代际 ${i+1}" value="${m.generation}"${disabled}></td><td><input type="number" min="0" data-field="order" aria-label="模型顺序 ${i+1}" value="${m.order ?? ''}" placeholder="自动"${disabled}></td><td><input type="checkbox" data-field="in_chain" aria-label="进入主链 ${i+1}"${m.in_chain?' checked':''}${disabled}></td><td><input type="checkbox" data-field="vision" aria-label="支持视觉 ${i+1}"${m.vision?' checked':''}${disabled}></td><td><input class="model-slug" data-field="slug" aria-label="OpenRouter slug ${i+1}" value="${escape(m.slug)}"${disabled}></td><td><input class="model-note" data-field="note" aria-label="模型备注 ${i+1}" value="${escape(m.note)}"${disabled}></td><td><button class="button secondary danger" data-delete-model="${i}"${disabled}>移除</button></td></tr>`;
+  const rowHtml=([m,i])=>`<tr data-model="${i}"><td><input class="model-id" aria-label="模型 ID ${i+1}" data-field="id" value="${escape(m.id)}"${disabled}></td><td><select data-field="provider" aria-label="模型厂商 ${i+1}"${disabled}>${options(config.providers.map(p=>p.key),m.provider)}</select></td><td><select data-field="tier" aria-label="模型档位 ${i+1}"${disabled}>${options(modelTiers,m.tier)}</select></td><td><input type="number" step="0.1" min="0" data-field="generation" aria-label="模型代际 ${i+1}" value="${m.generation}"${disabled}></td><td><input type="number" min="0" data-field="order" aria-label="模型顺序 ${i+1}" value="${m.order ?? ''}" placeholder="自动"${disabled}></td><td><input type="checkbox" data-field="in_chain" aria-label="进入主链 ${i+1}"${m.in_chain?' checked':''}${disabled}></td><td><input type="checkbox" data-field="vision" aria-label="支持视觉 ${i+1}"${m.vision?' checked':''}${disabled}></td><td><input class="model-note" data-field="note" aria-label="模型备注 ${i+1}" value="${escape(m.note)}"${disabled}></td><td><button class="button secondary danger" data-delete-model="${i}"${disabled}>移除</button></td></tr>`;
   const sections=config.providers.map(p=>{
     const list=groups.get(p.key)||[];
     if (query && !list.length) return '';
-    return `<div class="provider-card"><div class="model-group-head"><h3 class="model-group-title">${escape(p.label)}<span class="count">${list.length}</span></h3><button class="button secondary" data-add-model-provider="${escape(p.key)}"${disabled}>＋ 新增模型</button></div><div class="table-scroll"><table class="model-table"><thead><tr><th>原生模型 ID</th><th>厂商</th><th>档位</th><th>代际</th><th>顺序</th><th>主链</th><th>视觉</th><th>OpenRouter 同款 slug</th><th>备注</th><th></th></tr></thead><tbody>${list.length?list.map(rowHtml).join(''):`<tr><td colspan="10" class="empty">该厂商没有登记模型</td></tr>`}</tbody></table></div></div>`;
+    return `<div class="provider-card"><div class="model-group-head"><h3 class="model-group-title">${escape(p.label)}<span class="count">${list.length}</span></h3><button class="button secondary" data-add-model-provider="${escape(p.key)}"${disabled}>＋ 新增模型</button></div><div class="table-scroll"><table class="model-table"><thead><tr><th>原生模型 ID</th><th>厂商</th><th>档位</th><th>代际</th><th>顺序</th><th>主链</th><th>视觉</th><th>备注</th><th></th></tr></thead><tbody>${list.length?list.map(rowHtml).join(''):`<tr><td colspan="9" class="empty">该厂商没有登记模型</td></tr>`}</tbody></table></div></div>`;
   }).filter(Boolean).join('');
   $('models').innerHTML=`<div class="hint">这份注册表直接供完整运行时与探活脚本读取。代际越高越优先；同代际按 Max → Pro → Flash → Lite。显式顺序优先于代际。<br>新增模型需使用现有客户端支持的厂商协议；模型名是否实际可用以探活与服务商为准。</div><div class="toolbar"><input id="model-search" type="search" placeholder="搜索模型名称或备注" value="${escape(state.search)}" aria-label="搜索模型"></div>${sections||'<div class="hint">没有匹配的模型。</div>'}`;
   $('model-search').oninput=e=>{state.search=e.target.value;const position=e.target.selectionStart;renderModels();$('model-search').focus();$('model-search').setSelectionRange(position,position);};
   $('models').querySelectorAll('[data-add-model-provider]').forEach(button=>button.onclick=()=>{
     const provider=button.dataset.addModelProvider;
-    config.models.push({id:`new-model-${config.models.length+1}`,provider,tier:'flash',generation:0,slug:'',note:'',in_chain:true,vision:false,order:null});
+    config.models.push({id:`new-model-${config.models.length+1}`,provider,tier:'flash',generation:0,note:'',in_chain:true,vision:false,order:null});
     state.search='';renderModels();updateDirty();
   });
   $('models').querySelectorAll('[data-field]').forEach(input=>input.oninput=input.onchange=()=>{
@@ -327,12 +329,70 @@ function renderModels() {
     m[key]=input.type==='checkbox'?input.checked:input.type==='number'?(input.value===''&&key==='order'?null:Number(input.value)):input.value;
     if (key==='id') {
       for (const chain of [...Object.values(config.dialog_tiers),config.low_tier_pool]) chain.forEach((id,i)=>{if(id===previous)chain[i]=m.id;});
+      for (const mapping of Object.values(config.provider_model_routes||{})) {
+        if (Object.prototype.hasOwnProperty.call(mapping,previous)) {
+          const rebuilt={};
+          for (const [source,target] of Object.entries(mapping)) rebuilt[source===previous?m.id:source]=target;
+          for (const source of Object.keys(mapping)) delete mapping[source];
+          Object.assign(mapping,rebuilt);
+        }
+      }
+      renderModelRoutes();
     }
     renderRouting();renderSettings();updateDirty();
   });
   $('models').querySelectorAll('[data-delete-model]').forEach(button=>button.onclick=()=>{const i=Number(button.dataset.deleteModel);const id=config.models[i].id;
     if ([...Object.values(config.dialog_tiers),config.low_tier_pool].some(c=>c.includes(id))) {message('该模型仍被路由引用，请先在路由配置中移除引用。','error');return;}
-    config.models.splice(i,1);renderModels();renderRouting();renderSettings();updateDirty();});
+    config.models.splice(i,1);
+    for (const mapping of Object.values(config.provider_model_routes||{})) delete mapping[id];
+    renderModels();renderModelRoutes();renderRouting();renderSettings();updateDirty();});
+}
+const modelRouteLabels = {openrouter:'OpenRouter',mumu:'MUMU'};
+const modelRouteNotes = {
+  openrouter:'进入 OpenRouter 通路时，把注册表模型 ID 改写为 OpenRouter 同款 slug。',
+  mumu:'进入 MUMU 通路时，把注册表模型 ID 改写为 MUMU 供应商模型名（如 deepseek-flash → deepseek-v4.1-flash、gemini-4-carbon → gemini-4-carbon-agy）。',
+};
+function renderModelRoutes() {
+  if (!state.config) return;
+  const disabled=editable()?'':' disabled';
+  const routes=state.config.provider_model_routes || (state.config.provider_model_routes={});
+  const ids=state.config.models.map(m=>m.id);
+  const sections=Object.entries(routes).map(([provider,mapping])=>{
+    const entries=Object.entries(mapping||{});
+    const title=modelRouteLabels[provider]||provider;
+    const rows=entries.map(([source,target],i)=>`<tr data-model-route="${escape(provider)}" data-route-row="${i}"><td><select data-route-field="source" data-route-provider="${escape(provider)}" data-route-index="${i}" aria-label="模型名路由 ${escape(provider)} 模型 ${i+1}"${disabled}>${options([...new Set([source,...ids])],source)}</select></td><td><input class="route-target" data-route-field="target" data-route-provider="${escape(provider)}" data-route-index="${i}" aria-label="模型名路由 ${escape(provider)} 目标 ${i+1}" value="${escape(target)}"${disabled}></td><td><button class="button secondary danger" data-delete-route="${escape(provider)}" data-route-index="${i}"${disabled}>移除</button></td></tr>`).join('');
+    return `<div class="provider-card" data-model-route-card="${escape(provider)}"><div class="model-group-head"><h3 class="model-group-title">${escape(title)}<span class="count">${entries.length}</span></h3><button class="button secondary" data-add-route="${escape(provider)}"${disabled}>＋ 新增映射</button></div><p class="hint">${escape(modelRouteNotes[provider]||'进入该供应商通路时改写模型名。')}</p><div class="table-scroll"><table class="model-table"><thead><tr><th>注册表模型 ID</th><th>供应商侧模型名</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="3" class="empty">该供应商暂无模型名映射</td></tr>'}</tbody></table></div></div>`;
+  }).join('');
+  $('model_routes').innerHTML=`<div class="hint">供应商模型名路由表只决定请求进入对应供应商前如何改写模型名；注册表模型 ID 仍是正常对外调用名。该表与「路由配置」中的通路顺序/开关相互独立，保存后所有实例共享。</div>${sections||'<div class="hint">当前没有配置供应商模型名路由。</div>'}`;
+  $('model_routes').querySelectorAll('[data-add-route]').forEach(button=>button.onclick=()=>{
+    const provider=button.dataset.addRoute;
+    const mapping=routes[provider]||(routes[provider]={});
+    const candidate=ids.find(id=>!Object.prototype.hasOwnProperty.call(mapping,id));
+    if(!candidate){message('没有可新增映射的未配置模型。','error');return;}
+    mapping[candidate]=candidate;
+    renderModelRoutes();updateDirty();
+  });
+  $('model_routes').querySelectorAll('[data-delete-route]').forEach(button=>button.onclick=()=>{
+    const provider=button.dataset.deleteRoute;
+    const entries=Object.entries(routes[provider]||{});
+    entries.splice(Number(button.dataset.routeIndex),1);
+    routes[provider]=Object.fromEntries(entries);
+    renderModelRoutes();updateDirty();
+  });
+  $('model_routes').querySelectorAll('[data-route-field]').forEach(el=>{
+    const handler=()=>{
+      const provider=el.dataset.routeProvider;
+      const entries=Object.entries(routes[provider]||{});
+      const index=Number(el.dataset.routeIndex);
+      if(!entries[index])return;
+      const [source,target]=entries[index];
+      entries[index]=el.dataset.routeField==='source'?[el.value,target]:[source,el.value];
+      routes[provider]=Object.fromEntries(entries);
+      if(el.dataset.routeField==='source')renderModelRoutes();
+      updateDirty();
+    };
+    if(el.tagName==='SELECT')el.onchange=handler;else el.oninput=el.onchange=handler;
+  });
 }
 const chainFor = name => name.startsWith('tier:') ? state.config.dialog_tiers[name.slice(5)] : state.config[name];
 function chainCard(name,title,description) {
@@ -424,7 +484,7 @@ async function loadConfig({restore=false}={}) {
   if (restore) {try {const draft=JSON.parse(sessionStorage.getItem('rp-core-public-draft'));if(draft?.sha===state.sha){state.config=draft.config;message('已恢复本次会话中尚未保存的公共配置草稿。');}}catch{}}
   $('repository').textContent=`${data.repository} / ${data.branch} · ${data.sha.slice(0,7)}`;
   $('source-link').href=`https://github.com/${data.repository}`;
-  renderModels();renderRouting();renderSettings();renderHealth();updateDirty();
+  renderModels();renderModelRoutes();renderRouting();renderSettings();renderHealth();updateDirty();
 }
 async function loadHealth() {if(!$('instance').value)return;state.health=await api('/api/health?instance='+encodeURIComponent($('instance').value));renderHealth();}
 async function authAction(action) {
@@ -440,12 +500,12 @@ document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.t
 $('reload').onclick=async()=>{if(dirty()&&!confirm('重新载入将放弃当前页面中未保存的修改，是否继续？'))return;try{await loadConfig();message('已读取公开仓最新配置。','success');}catch(e){message(e.message,'error');}};
 $('review').onclick=()=>{const changes={};for(const key of Object.keys(state.config))if(JSON.stringify(state.config[key])!==JSON.stringify(state.original[key]))changes[key]={before:state.original[key],after:state.config[key]};$('review-content').textContent=JSON.stringify(changes,null,2);$('review-dialog').showModal();};
 $('close-review').onclick=()=>$('review-dialog').close();
-$('save').onclick=async()=>{if(!editable()||!dirty())return;const snapshot=structuredClone(state.config);state.busy=true;renderModels();renderRouting();renderSettings();updateDirty();try {
+$('save').onclick=async()=>{if(!editable()||!dirty())return;const snapshot=structuredClone(state.config);state.busy=true;renderModels();renderModelRoutes();renderRouting();renderSettings();updateDirty();try {
   const result=await api('/api/config',{method:'PUT',body:JSON.stringify({sha:state.sha,config:snapshot})});
   state.sha=result.sha;state.configHash=result.config_hash;state.original=snapshot;sessionStorage.removeItem('rp-core-public-draft');
   message(`已保存配置，提交 ${result.commit.slice(0,7)}。后续任务读取新版本；新探活将自动运行。`,'success',result.url);
   $('repository').textContent=`${state.session.repository} / ${state.session.branch} · ${result.sha.slice(0,7)}`;
-} catch(e) {message(e.message,'error');} finally {state.busy=false;renderModels();renderRouting();renderSettings();renderHealth();updateDirty();}};
+} catch(e) {message(e.message,'error');} finally {state.busy=false;renderModels();renderModelRoutes();renderRouting();renderSettings();renderHealth();updateDirty();}};
 $('probe').onclick=async()=>{const b=$('probe');b.disabled=true;try {
   const result=await api('/api/probe',{method:'POST',body:JSON.stringify({instance_id:$('instance').value})});
   message('已提交 RP-Core 探活任务。完整通路检查可能需要数分钟，结果会自动刷新。','success',result.url);

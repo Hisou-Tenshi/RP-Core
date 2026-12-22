@@ -10,7 +10,8 @@
     "low_tier_pool",
     "embedding",
     "environment",
-    "path_policies"
+    "path_policies",
+    "provider_model_routes"
   ],
   "properties": {
     "schema_version": {
@@ -78,7 +79,6 @@
           "provider",
           "tier",
           "generation",
-          "slug",
           "note",
           "in_chain",
           "vision",
@@ -117,11 +117,6 @@
             "type": "number",
             "minimum": 0,
             "maximum": 1000
-          },
-          "slug": {
-            "type": "string",
-            "maxLength": 180,
-            "pattern": "^[A-Za-z0-9._:/-]*$"
           },
           "note": {
             "type": "string",
@@ -464,6 +459,16 @@
           "type": "string",
           "maxLength": 300,
           "pattern": "^https://[A-Za-z0-9.-]+(?::443)?(?:/[A-Za-z0-9_./-]*)?/?$"
+        },
+        "GEMINI_MUMU_BASE_URL": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^https://[A-Za-z0-9.-]+(?::443)?(?:/[A-Za-z0-9_./-]*)?/?$"
+        },
+        "DEEPSEEK_MUMU_BASE_URL": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^https://[A-Za-z0-9.-]+(?::443)?(?:/[A-Za-z0-9_./-]*)?/?$"
         }
       }
     },
@@ -514,6 +519,24 @@
           "$ref": "#/definitions/provider_route_policy"
         }
       }
+    },
+    "provider_model_routes": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/provider_model_map"
+      },
+      "required": [
+        "openrouter",
+        "mumu"
+      ],
+      "properties": {
+        "openrouter": {
+          "$ref": "#/definitions/provider_model_map"
+        },
+        "mumu": {
+          "$ref": "#/definitions/provider_model_map"
+        }
+      }
     }
   },
   "definitions": {
@@ -545,6 +568,21 @@
             "maxLength": 32
           }
         }
+      }
+    },
+    "provider_model_map": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 180,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]*$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 180,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]*$"
       }
     }
   }
