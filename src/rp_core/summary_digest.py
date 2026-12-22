@@ -27,6 +27,11 @@ DEFAULT_TO_NAME = "大小姐"
 FROM_NAME_ENV = "CF_EMAIL_FROM_NAME_SUMMARY"
 BASELINE_RELATIVE_PATH = ".rp/summary_digest_baseline.json.gz"
 DIARY_NOTE = "她说这是她的秘密，不给人看。"
+# 改写只展示改动附近；相近的改动合并为一组，避免整段未改文字淹没差异。
+DIFF_CONTEXT = 12
+DIFF_MERGE_GAP = 12
+LINE_CONTEXT = 1
+LINE_MERGE_GAP = 2
 LOG_MARKERS = (
     "[PrefMerge]",
     "[IdentityFold]",
@@ -160,6 +165,119 @@ def _pair_texts(old_texts: list[str], new_texts: list[str], threshold: float = 0
     return pairs, added, removed
 
 
+def _change_indexes(codes: list[tuple], gap: int) -> list[list[int]]:
+    """Group non-equal opcodes separated by at most ``gap`` unchanged units."""
+    groups: list[list[int]] = []
+    for index, opcode in enumerate(codes):
+        if opcode[0] == "equal":
+            continue
+        if groups and opcode[1] - codes[groups[-1][-1]][2] <= gap:
+            groups[-1].append(index)
+        else:
+            groups.append([index])
+    return groups
+
+
+def _inline_diff_lines(
+    old: str, new: str, *, context: int = DIFF_CONTEXT, gap: int = DIFF_MERGE_GAP
+) -> list[str]:
+    """Character-level diff: only changed spans plus a little surrounding text."""
+    old = str(old)
+    new = str(new)
+    if old == new:
+        return []
+    codes = list(difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes())
+    groups = _change_indexes(codes, gap)
+    if not groups:
+        return []
+    lines = [f"~ 改写（共 {len(groups)} 组；[-旧-] / {{+新+}} 标出实际改动，… 表示未改文字省略）"]
+    for number, group in enumerate(groups, 1):
+        first, last = group[0], group[-1]
+        old_parts: list[str] = []
+        new_parts: list[str] = []
+        before = codes[first - 1] if first > 0 and codes[first - 1][0] == "equal" else None
+        if before is not None:
+            text = old[before[1] : before[2]]
+            if len(text) > context + 3:
+                old_parts.append("…" + text[-context:])
+                new_parts.append("…" + text[-context:])
+            else:
+                old_parts.append(text)
+                new_parts.append(text)
+        for index in range(first, last + 1):
+            tag, i1, i2, j1, j2 = codes[index]
+            if tag == "equal":
+                old_parts.append(old[i1:i2])
+                new_parts.append(new[j1:j2])
+            elif tag == "replace":
+                old_parts.append(f"[-{old[i1:i2]}-]")
+                new_parts.append(f"{{+{new[j1:j2]}+}}")
+            elif tag == "delete":
+                old_parts.append(f"[-{old[i1:i2]}-]")
+            elif tag == "insert":
+                new_parts.append(f"{{+{new[j1:j2]}+}}")
+        after = codes[last + 1] if last + 1 < len(codes) and codes[last + 1][0] == "equal" else None
+        if after is not None:
+            text = old[after[1] : after[2]]
+            if len(text) > context + 3:
+                old_parts.append(text[:context] + "…")
+                new_parts.append(text[:context] + "…")
+            else:
+                old_parts.append(text)
+                new_parts.append(text)
+        lines.append(f"  {number} 旧：{''.join(old_parts)}")
+        lines.append(f"     新：{''.join(new_parts)}")
+    return lines
+
+
+def _line_diff_lines(
+    old_text: str, new_text: str, *, context: int = LINE_CONTEXT, gap: int = LINE_MERGE_GAP
+) -> list[str]:
+    """Line-level diff for long prose: only changed lines and nearby context."""
+    old_lines = str(old_text).splitlines()
+    new_lines = str(new_text).splitlines()
+    if old_lines == new_lines:
+        return []
+    codes = list(difflib.SequenceMatcher(None, old_lines, new_lines, autojunk=False).get_opcodes())
+    groups = _change_indexes(codes, gap)
+    if not groups:
+        return []
+    lines = [f"~ 改写（逐行，共 {len(groups)} 组；- 旧行 / + 新行，未改行只保留附近 {context} 行）"]
+    for number, group in enumerate(groups, 1):
+        first, last = group[0], group[-1]
+        pieces: list[str] = []
+        before = codes[first - 1] if first > 0 and codes[first - 1][0] == "equal" else None
+        if before is not None:
+            segment = old_lines[before[1] : before[2]]
+            omitted = len(segment) - context
+            if omitted > 0:
+                pieces.append(f"    …（前略 {omitted} 行）…")
+                segment = segment[-context:]
+            pieces.extend(f"      {line}" for line in segment)
+        for index in range(first, last + 1):
+            tag, i1, i2, j1, j2 = codes[index]
+            if tag == "equal":
+                pieces.extend(f"      {line}" for line in old_lines[i1:i2])
+            elif tag == "delete":
+                pieces.extend(f"    -{line}" for line in old_lines[i1:i2])
+            elif tag == "insert":
+                pieces.extend(f"    +{line}" for line in new_lines[j1:j2])
+            elif tag == "replace":
+                pieces.extend(f"    -{line}" for line in old_lines[i1:i2])
+                pieces.extend(f"    +{line}" for line in new_lines[j1:j2])
+        after = codes[last + 1] if last + 1 < len(codes) and codes[last + 1][0] == "equal" else None
+        if after is not None:
+            segment = old_lines[after[1] : after[2]]
+            omitted = len(segment) - context
+            if omitted > 0:
+                pieces.append(f"    …（后略 {omitted} 行）…")
+                segment = segment[:context]
+            pieces.extend(f"      {line}" for line in segment)
+        lines.append(f"  {number} 第 {codes[first][1] + 1} 行附近：")
+        lines.extend(pieces)
+    return lines
+
+
 def _emit_string_list(old: list, new: list, label: str, out: list[str], indent: str = "  "):
     old_items = [item for item in old if isinstance(item, str)] if isinstance(old, list) else []
     new_items = [item for item in new if isinstance(item, str)] if isinstance(new, list) else []
@@ -175,9 +293,7 @@ def _emit_string_list(old: list, new: list, label: str, out: list[str], indent: 
             out.append(f"{indent}+ 新增：「{new_item}」")
     for ni in sorted(pairs):
         oi = pairs[ni]
-        out.append(f"{indent}~ 改写：")
-        out.append(f"{indent}    旧：「{old_items[oi]}」")
-        out.append(f"{indent}    新：「{new_items[ni]}」")
+        out.extend(f"{indent}{line}" for line in _inline_diff_lines(old_items[oi], new_items[ni]))
     for oi in removed:
         out.append(f"{indent}- 删除：「{old_items[oi]}」")
 
@@ -208,9 +324,10 @@ def _emit_state_list(old, new, label: str, out: list[str]):
             out.append(f"  + 新增：{_state_line(new_item)}")
     for ni in sorted(pairs):
         oi = pairs[ni]
-        out.append("  ~ 改写：")
-        out.append(f"      旧：{_state_line(old_items[oi])}")
-        out.append(f"      新：{_state_line(new_items[ni])}")
+        out.extend(
+            f"  {line}"
+            for line in _inline_diff_lines(_state_line(old_items[oi]), _state_line(new_items[ni]))
+        )
     for oi in removed:
         out.append(f"  - 删除：{_state_line(old_items[oi])}")
 
@@ -231,6 +348,15 @@ def _emit_removed(label: str, value, out: list[str]):
 
 def _emit_changed(label: str, old, new, out: list[str]):
     out.append(f"~ 修改 {label}：")
+    if isinstance(old, str) and isinstance(new, str):
+        lines = (
+            _line_diff_lines(old, new)
+            if "\n" in old or "\n" in new
+            else _inline_diff_lines(old, new)
+        )
+        if lines:
+            out.extend(f"    {line}" for line in lines[1:])
+            return
     out.append(f"    旧：{_json_text(old)}")
     out.append(f"    新：{_json_text(new)}")
 
@@ -521,12 +647,19 @@ def _render_context_compressions(old, new, out: list[str]):
                     out.append(
                         f"    {key}：{_json_text(old_summary.get(key))} → {_json_text(summary.get(key))}"
                     )
-            out.append("    旧摘要原文：")
-            for line in str(old_summary.get("summary", "")).splitlines() or [""]:
-                out.append(f"      {line}")
-            out.append("    新摘要原文：")
-            for line in str(summary.get("summary", "")).splitlines() or [""]:
-                out.append(f"      {line}")
+            old_text = str(old_summary.get("summary", ""))
+            new_text = str(summary.get("summary", ""))
+            lines = _line_diff_lines(old_text, new_text)
+            if lines:
+                out.append("    摘要原文逐行差异：")
+                out.extend(f"    {line}" for line in lines)
+            else:
+                out.append("    旧摘要原文：")
+                for line in old_text.splitlines() or [""]:
+                    out.append(f"      {line}")
+                out.append("    新摘要原文：")
+                for line in new_text.splitlines() or [""]:
+                    out.append(f"      {line}")
     for identifier, (_, summary) in old_map.items():
         if identifier not in new_map:
             out.append(f"- 移除上下文摘要 [{identifier}]")
@@ -748,7 +881,7 @@ def build_digest(
         "",
         f"这是「记忆｜卷宗摘要已更新 · {stamp}」的归档文字核对邮件。",
         "以下内容由脚本直接读取归档文件并逐字对比得出（基线为上一次完成的总结），没有调用模型，也没有做概括或改写。",
-        "标记：+ 新增　- 删除　~ 改写/合并",
+        "标记：+ 新增　- 删除　~ 改写/合并（改写只列改动附近，[-旧-] / {+新+} 标出实际增删，… 表示未改文字省略）",
         f"结论：{'自上次完成的总结以来，归档文字有变化' if changed else '自上次完成的总结以来，没有归档文字变化'}。",
     ]
     body = "\n".join(header) + "\n" + "\n".join(sections) + "\n"

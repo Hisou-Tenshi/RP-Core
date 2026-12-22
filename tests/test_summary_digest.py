@@ -241,14 +241,16 @@ def test_prepare_quotes_verbatim_archive_changes_and_hides_diary(tmp_path, monke
     body = ticket["body"]
     assert body.startswith("大小姐：\n")
     assert "没有调用模型，也没有做概括或改写" in body
-    assert "旧：「本科毕业于中国科学技术大学」" in body
-    assert "新：「本科毕业于中国科学技术大学（USTC，合肥）生物科学专业」" in body
+    assert "旧：本科毕业于中国科学技术大学\n" in body
+    assert "新：本科毕业于中国科学技术大学{+（USTC，合肥）生物科学专业+}" in body
+    assert "旧：「本科毕业于中国科学技术大学」" not in body
     assert "+ 新增：「新增事实原文」" in body
     assert "- 删除：「待删除事实」" in body
-    assert "旧：since_yymmdd=261219；duration=2日；text=旧状态原文" in body
-    assert "新：since_yymmdd=261220；duration=7日；text=新状态原文" in body
+    assert "2612[-19-]" in body and "2612{+20+}" in body
+    assert "duration=[-2-]日；text=[-旧-]状态原文" in body
+    assert "duration={+7+}日；text={+新+}状态原文" in body
     assert "+ 新增：「新增喜欢原文」" in body
-    assert "旧：「旧讨厌一」" in body and "新：「旧讨厌一（改写后）」" in body
+    assert "旧讨厌一{+（改写后）+}" in body
     assert "- 删除：「旧习惯一」" in body
     assert 'relationship_dynamics.special_nicknames["天子称用户"]' in body
     assert "旧：「老公」" not in body  # list values are quoted verbatim per item
@@ -257,7 +259,7 @@ def test_prepare_quotes_verbatim_archive_changes_and_hides_diary(tmp_path, monke
     assert "event.description：新增事件原文" in body
     assert "event.mood_context.tenshi.valence：0.7" in body
     assert "experience.description：新增共同经历原文" in body
-    assert "bond_state.standing" in body and "新关系原文" in body
+    assert "bond_state.standing" in body and "{+新+}关系原文" in body
     assert "bond_ledger.evidence[ev-2]" in body and "新引文原文" in body
     assert "+ 新增上下文摘要 [conv:new]" in body and "新增压缩摘要原文" in body
     assert "- 移除上下文摘要 [conv:old]" in body and "旧压缩摘要原文" in body
@@ -277,6 +279,33 @@ def test_prepare_quotes_verbatim_archive_changes_and_hides_diary(tmp_path, monke
     assert again is not None
     assert again["subject"] == "[卷宗摘要] 12-21 07:07:06 · 归档文字核对（无变化）"
     assert "没有归档文字变化" in again["body"]
+
+
+def test_inline_diff_groups_nearby_edits_and_omits_unchanged_text():
+    old = "一" * 40 + "abcdefg" + "二" * 40
+    new = "一" * 40 + "a1cd2fg" + "二" * 40
+
+    lines = summary_digest._inline_diff_lines(old, new)
+
+    assert len(lines) == 3
+    assert "共 1 组" in lines[0]
+    assert "…" in lines[1] and "…" in lines[2]
+    assert "a[-b-]cd[-e-]fg" in lines[1]
+    assert "a{+1+}cd{+2+}fg" in lines[2]
+    assert "一" * 30 not in "\n".join(lines)
+
+
+def test_line_diff_keeps_only_changed_lines_and_short_context():
+    old = "第一段\n第二段\n第三段\n第四段\n第五段\n第六段"
+    new = "第一段\n第二段改\n第三段\n第四段\n第五段\n第六段新"
+
+    lines = summary_digest._line_diff_lines(old, new)
+
+    text = "\n".join(lines)
+    assert "共 2 组" in lines[0]
+    assert "-第二段" in text and "+第二段改" in text
+    assert "-第六段" in text and "+第六段新" in text
+    assert "后略 2 行" in text
 
 
 def test_prepare_skips_non_completed_summary_without_touching_baseline(tmp_path):
