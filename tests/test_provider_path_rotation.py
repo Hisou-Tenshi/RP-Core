@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 CODE = ROOT / "src/rp_core/compat_runtime"
 
@@ -178,5 +180,6 @@ print("rotation-ok")
 
 
 def test_low_level_calls_rotate_by_console_path_order_and_record_real_route(tmp_path):
+    pytest.importorskip("httpx")
     env = _sandbox(tmp_path)
     assert "rotation-ok" in _run(env, ROTATION_SCRIPT)
