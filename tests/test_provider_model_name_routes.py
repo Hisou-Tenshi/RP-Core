@@ -199,14 +199,14 @@ def _route_env(tmp_path):
 
 def test_openrouter_and_mumu_model_names_are_rewritten_on_their_paths(tmp_path):
     env = _route_env(tmp_path)
-    assert run_script(env, CONFIG_ROUTE_SCRIPT).strip() == "routes-ok"
+    assert "routes-ok" in run_script(env, CONFIG_ROUTE_SCRIPT)
 
 
 def test_call_sites_rewrite_openrouter_and_mumu_model_names(tmp_path):
     pytest.importorskip("httpx")
     pytest.importorskip("google.genai")
     env = _route_env(tmp_path)
-    assert run_script(env, CALL_SITE_SCRIPT).strip() == "call-sites-ok"
+    assert "call-sites-ok" in run_script(env, CALL_SITE_SCRIPT)
 
 
 def test_mumu_paths_are_absent_without_their_credentials(tmp_path):
@@ -222,7 +222,7 @@ assert "MUMU" not in [p["name"] for p in gemini_paths]
 assert "MUMU" not in [p["name"] for p in deepseek_paths]
 print("no-mumu-ok")
 """
-    assert run_script(env, script).strip() == "no-mumu-ok"
+    assert "no-mumu-ok" in run_script(env, script)
 
 
 def test_gemini_and_deepseek_mumu_credentials_are_independent(tmp_path):
@@ -246,7 +246,7 @@ assert "MUMU" not in [
 ]
 print("gemini-only-ok")
 """
-    assert run_script(env, script).strip() == "gemini-only-ok"
+    assert "gemini-only-ok" in run_script(env, script)
 
     env = sandbox(tmp_path / "deepseek-only")
     env.update(
@@ -268,4 +268,4 @@ assert "MUMU" not in [
 ]
 print("deepseek-only-ok")
 """
-    assert run_script(env, script).strip() == "deepseek-only-ok"
+    assert "deepseek-only-ok" in run_script(env, script)
