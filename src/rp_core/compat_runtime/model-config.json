@@ -84,7 +84,7 @@
       "provider": "claude",
       "tier": "pro",
       "generation": 5.5,
-      "note": "Opus 5.5,当前旗舰",
+      "note": "Opus5.6拉完了不用",
       "in_chain": true,
       "vision": false,
       "order": null
@@ -104,7 +104,7 @@
       "provider": "claude",
       "tier": "max",
       "generation": 5.2,
-      "note": "5.2 代旗舰；进主链",
+      "note": "",
       "in_chain": true,
       "vision": false,
       "order": null
@@ -114,7 +114,7 @@
       "provider": "claude",
       "tier": "flash",
       "generation": 5.5,
-      "note": "Sonnet 5.5",
+      "note": "",
       "in_chain": true,
       "vision": false,
       "order": null
@@ -134,7 +134,7 @@
       "provider": "claude",
       "tier": "lite",
       "generation": 5.5,
-      "note": "Haiku 5.5",
+      "note": "",
       "in_chain": true,
       "vision": false,
       "order": null
@@ -154,7 +154,7 @@
       "provider": "gemini",
       "tier": "pro",
       "generation": 3.9,
-      "note": "Gemini 4 Argon",
+      "note": "",
       "in_chain": true,
       "vision": false,
       "order": null
@@ -184,7 +184,7 @@
       "provider": "gemini",
       "tier": "flash",
       "generation": 4,
-      "note": "仅注册，暂不安排在链内调用",
+      "note": "",
       "in_chain": true,
       "vision": false,
       "order": null
@@ -240,6 +240,16 @@
       "order": null
     },
     {
+      "id": "inkling-2-mini-xploded",
+      "provider": "magmarouter",
+      "tier": "lite",
+      "generation": 2,
+      "note": "",
+      "in_chain": true,
+      "vision": false,
+      "order": 0
+    },
+    {
       "id": "mimo-v2.6-flash-xploded",
       "provider": "magmarouter",
       "tier": "flash",
@@ -247,17 +257,17 @@
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": 0
+      "order": 1
     },
     {
-      "id": "deepseek-v4.1-flash-1017-xploded",
+      "id": "ling-3.2-flash-xploded",
       "provider": "magmarouter",
       "tier": "flash",
-      "generation": 4.1,
+      "generation": 3.2,
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": 1
+      "order": 2
     },
     {
       "id": "glm-5.3-flash-xploded",
@@ -267,23 +277,13 @@
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": 2
-    },
-    {
-      "id": "glm-5.3-xploded",
-      "provider": "magmarouter",
-      "tier": "pro",
-      "generation": 5.3,
-      "note": "",
-      "in_chain": true,
-      "vision": false,
       "order": 3
     },
     {
-      "id": "qwen3.8-27b-xploded",
+      "id": "glm-5.3-lite-xploded",
       "provider": "magmarouter",
-      "tier": "lite",
-      "generation": 3.8,
+      "tier": "pro",
+      "generation": 5.3,
       "note": "",
       "in_chain": true,
       "vision": false,
@@ -294,7 +294,7 @@
       "provider": "gpt",
       "tier": "lite",
       "generation": 6,
-      "note": "GPT-6 Luna(取代 gpt-5.4)",
+      "note": "基本上就是被路由给6.2sol",
       "in_chain": true,
       "vision": false,
       "order": null
@@ -354,7 +354,7 @@
       "provider": "kimi",
       "tier": "pro",
       "generation": 3.1,
-      "note": "仅注册，暂不安排调用",
+      "note": "超级贵",
       "in_chain": true,
       "vision": false,
       "order": null
@@ -364,7 +364,7 @@
       "provider": "openrouter",
       "tier": "pro",
       "generation": 0,
-      "note": "dolphin(NSFW 专用,不进主链)",
+      "note": "dolphin(NSFW专用)",
       "in_chain": true,
       "vision": false,
       "order": null
@@ -380,7 +380,7 @@
       "order": null
     },
     {
-      "id": "kimi-k3.1-pro-xploded",
+      "id": "kimi-k3.1-pro-lite-xploded",
       "provider": "magmarouter",
       "tier": "max",
       "generation": 3.1,
@@ -405,7 +405,7 @@
       "tier": "flash",
       "generation": 5.6,
       "note": "",
-      "in_chain": false,
+      "in_chain": true,
       "vision": false,
       "order": null
     }
