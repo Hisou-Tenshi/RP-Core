@@ -121,16 +121,25 @@ def _client_for_path(llm_path=None):
     return build_glm_client(GLM_API_KEY, tenshi_config.GLM_BASE_URL), path
 
 
-def _normalize_model_name_for_path(model_name: str, *, base_url: str | None = None) -> str:
-    """剥掉链路别名后缀（例如 `glm-5.3#tail`）——`#` 之后只是链路标签，不能发给 API。
+def _normalize_model_name_for_path(
+    model_name: str, *, base_url: str | None = None, path: dict | None = None
+) -> str:
+    """剥掉链路别名后缀（例如 `glm-5.3#tail`），并按通路的供应商模型名路由表改写。
 
-    与 `deepseek_modules._normalize_model_name_for_path` 同口径（见 config/tunable
-    的 `_append_deepseek_tail` 说明）。`base_url` 目前不改变模型名（GLM 只有官方
-    一条通路），保留该参数是为了与其它 provider 的调用形状一致。
+    与 `deepseek_modules._normalize_model_name_for_path` 同口径；``base_url`` 保留以
+    与其它 provider 的调用形状一致。
     """
     m = (model_name or "").strip()
     if "#" in m:
         m = m.split("#", 1)[0].strip()
+    if isinstance(path, dict) and not path.get("native_model_ids"):
+        route = str(path.get("model_route") or "").strip().lower()
+        if not route and (path.get("openrouter") or path.get("name") == "OpenRouter"):
+            route = "openrouter"
+        if route:
+            mapped = tenshi_config.provider_model_name(route, m)
+            if mapped:
+                return mapped
     return m
 
 
@@ -212,24 +221,20 @@ def _thinking_kwargs(*, tools=None, agent_complex: bool = False) -> dict:
     return kw
 
 
-def call_glm(
-    model_name,
-    system_prompt,
-    messages,
-    llm_path=None,
-    *,
-    agent_complex: bool = False,
-):
-    """纯文本调用（不带 tools）。
+def _glm_text_usable(result) -> bool:
+    text = result[0] if isinstance(result, (tuple, list)) and result else result
+    return bool((text or "").strip())
 
-    返回 `(content_text, reasoning_text)`；异常照原样抛出，由上层降级链切换下一个候选。
-    """
+
+def _call_glm_once(
+    model_name, system_prompt, messages, llm_path, *, agent_complex: bool = False
+):
     client, _ = _client_for_path(llm_path)
     try:
         ensure_active()
         completion = chat_completion(
             client.chat.completions.create,
-            model=_normalize_model_name_for_path(model_name),
+            model=_normalize_model_name_for_path(model_name, path=llm_path),
             messages=_to_glm_messages(system_prompt, messages),
             **_thinking_kwargs(agent_complex=agent_complex),
         )
@@ -240,29 +245,64 @@ def call_glm(
         raise
 
 
-def call_glm_with_tools(
+def call_glm(
+    model_name,
+    system_prompt,
+    messages,
+    llm_path=None,
+    *,
+    agent_complex: bool = False,
+):
+    """纯文本调用（不带 tools）。
+
+    返回 `(content_text, reasoning_text)`；未显式传 llm_path 时按控制台通路顺序轮换。
+    """
+    if llm_path is not None:
+        return _call_glm_once(
+            model_name, system_prompt, messages, llm_path, agent_complex=agent_complex
+        )
+    from llm_routing import call_with_path_rotation
+
+    return call_with_path_rotation(
+        "glm",
+        model_name,
+        lambda path: _call_glm_once(
+            model_name, system_prompt, messages, path, agent_complex=agent_complex
+        ),
+        usable=_glm_text_usable,
+        log=logger,
+        fallback_path={
+            "name": "Official",
+            "api_key": GLM_API_KEY,
+            "base_url": tenshi_config.GLM_BASE_URL,
+            "is_official": True,
+        },
+    )
+
+
+def _glm_tools_usable(result) -> bool:
+    if not isinstance(result, (tuple, list)) or not result:
+        return False
+    text = result[0] if len(result) > 0 else ""
+    tool_calls = result[1] if len(result) > 1 else None
+    return bool((text or "").strip() or tool_calls)
+
+
+def _call_glm_with_tools_once(
     model_name,
     system_prompt,
     messages,
     tools,
-    llm_path=None,
+    llm_path,
     stream_callback=None,
     on_stream_token=None,
     *,
     agent_complex: bool = False,
 ):
-    """带 tools 的调用（主对话工具循环用）。
-
-    返回 `(content_text, tool_calls, assistant_msg_dict)`：
-      * `assistant_msg_dict` 是**规范化后的普通 dict**，可直接 append 回 messages 再回灌；
-      * 优先走流式，传入的回调会收到增量文本。
-        zai 的 chunk 形状为 `choices[0].delta.content` / `.reasoning_content` /
-        `.tool_calls`，且收尾可能发空 `choices`（usage-only），必须容忍。
-    """
     client, _ = _client_for_path(llm_path)
     try:
         kwargs = {
-            "model": _normalize_model_name_for_path(model_name),
+            "model": _normalize_model_name_for_path(model_name, path=llm_path),
             "messages": _to_glm_messages(system_prompt, messages),
             **_thinking_kwargs(tools=tools or [], agent_complex=agent_complex),
         }
@@ -282,7 +322,59 @@ def call_glm_with_tools(
         raise
 
 
-def glm_generate_json(
+def call_glm_with_tools(
+    model_name,
+    system_prompt,
+    messages,
+    tools,
+    llm_path=None,
+    stream_callback=None,
+    on_stream_token=None,
+    *,
+    agent_complex: bool = False,
+):
+    """带 tools 的调用（主对话工具循环用）。
+
+    返回 `(content_text, tool_calls, assistant_msg_dict)`；未显式传 llm_path 时按控制台通路顺序轮换。
+    """
+    if llm_path is not None:
+        return _call_glm_with_tools_once(
+            model_name,
+            system_prompt,
+            messages,
+            tools,
+            llm_path,
+            stream_callback=stream_callback,
+            on_stream_token=on_stream_token,
+            agent_complex=agent_complex,
+        )
+    from llm_routing import call_with_path_rotation
+
+    return call_with_path_rotation(
+        "glm",
+        model_name,
+        lambda path: _call_glm_with_tools_once(
+            model_name,
+            system_prompt,
+            messages,
+            tools,
+            path,
+            stream_callback=stream_callback,
+            on_stream_token=on_stream_token,
+            agent_complex=agent_complex,
+        ),
+        usable=_glm_tools_usable,
+        log=logger,
+        fallback_path={
+            "name": "Official",
+            "api_key": GLM_API_KEY,
+            "base_url": tenshi_config.GLM_BASE_URL,
+            "is_official": True,
+        },
+    )
+
+
+def _call_glm_generate_json_once(
     model_name,
     prompt,
     *,
@@ -290,7 +382,6 @@ def glm_generate_json(
     llm_path=None,
     agent_complex: bool = False,
 ) -> str:
-    """结构化输出（`response_format={"type": "json_object"}`）单轮调用。"""
     client, _ = _client_for_path(llm_path)
     messages = []
     if system_prompt:
@@ -299,12 +390,52 @@ def glm_generate_json(
     ensure_active()
     completion = chat_completion(
         client.chat.completions.create,
-        model=_normalize_model_name_for_path(model_name),
+        model=_normalize_model_name_for_path(model_name, path=llm_path),
         messages=messages,
         response_format={"type": "json_object"},
         **_thinking_kwargs(agent_complex=agent_complex),
     )
     return (completion.choices[0].message.content or "").strip()
+
+
+def glm_generate_json(
+    model_name,
+    prompt,
+    *,
+    system_prompt=None,
+    llm_path=None,
+    agent_complex: bool = False,
+) -> str:
+    """结构化输出（`response_format={"type": "json_object"}`）单轮调用；未传 llm_path 时按通路顺序轮换。"""
+    if llm_path is not None:
+        return _call_glm_generate_json_once(
+            model_name,
+            prompt,
+            system_prompt=system_prompt,
+            llm_path=llm_path,
+            agent_complex=agent_complex,
+        )
+    from llm_routing import call_with_path_rotation
+
+    return call_with_path_rotation(
+        "glm",
+        model_name,
+        lambda path: _call_glm_generate_json_once(
+            model_name,
+            prompt,
+            system_prompt=system_prompt,
+            llm_path=path,
+            agent_complex=agent_complex,
+        ),
+        usable=lambda result: bool((result or "").strip()),
+        log=logger,
+        fallback_path={
+            "name": "Official",
+            "api_key": GLM_API_KEY,
+            "base_url": tenshi_config.GLM_BASE_URL,
+            "is_official": True,
+        },
+    )
 
 
 def trace_glm(source: str, model_name: str, **fields) -> None:

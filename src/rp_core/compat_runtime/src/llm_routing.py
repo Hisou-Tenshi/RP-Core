@@ -611,6 +611,126 @@ def build_kimi_paths(
     return paths
 
 
+def build_configured_paths(provider: str) -> list[dict[str, Any]]:
+    """按当前配置构造某 provider 的候选通路（已应用控制台顺序与禁用策略）。
+
+    这是「全项目任意模型调用」的统一入口：调用方不再各自拼官方/代理列表，
+    统一走这里 → :func:`resolve_provider_paths` → :func:`call_with_path_rotation`。
+    """
+    import tenshi_config as cfg
+
+    name = str(provider or "").strip().lower()
+    if name == "gemini":
+        return build_gemini_paths(cfg.GEMINI_API_KEY, cfg.GEMINI_PROXIES)
+    if name == "gpt":
+        return build_gpt_paths(cfg.GPT_API_KEY, cfg.GPT_BASE_URL, cfg.GPT_PROXIES)
+    if name == "grok":
+        return build_grok_paths(cfg.GROK_API_KEY, cfg.GROK_BASE_URL, cfg.GROK_PROXIES)
+    if name == "deepseek":
+        return build_deepseek_paths(
+            cfg.DEEPSEEK_API_KEY, cfg.DEEPSEEK_BASE_URL, cfg.DEEPSEEK_PROXIES
+        )
+    if name == "glm":
+        return build_glm_paths(cfg.GLM_API_KEY, cfg.GLM_BASE_URL, cfg.GLM_PROXIES)
+    if name == "kimi":
+        return build_kimi_paths(cfg.KIMI_API_KEY, cfg.KIMI_BASE_URL, cfg.KIMI_PROXIES)
+    if name == "openrouter":
+        return build_openrouter_paths(cfg.OPENROUTER_API_KEY, cfg.OPENROUTER_BASE_URL)
+    if name == "magmarouter":
+        return build_magmarouter_paths(cfg.MAGMAROUTER_API_KEY, cfg.MAGMAROUTER_BASE_URL)
+    if name == "qwen":
+        key = getattr(cfg, "QWEN_API_KEY", None)
+        if not key:
+            return []
+        return [
+            {
+                "name": "Official",
+                "api_key": key,
+                "base_url": getattr(cfg, "QWEN_BASE_URL", None),
+                "is_official": True,
+            }
+        ]
+    raise ValueError(f"Unknown provider for path resolution: {provider!r}")
+
+
+def resolve_provider_paths(
+    provider: str,
+    *,
+    model: str | None = None,
+    paths: Iterable[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """全项目统一的通路解析：配置构造 → 控制台顺序/禁用 → 探活（含模型级）过滤。"""
+    import provider_health
+
+    raw = list(paths) if paths is not None else build_configured_paths(provider)
+    ordered = apply_provider_route_policy(provider, raw)
+    return provider_health.filter_paths(provider, ordered, model=model)
+
+
+def call_with_path_rotation(
+    provider: str,
+    model: str | None,
+    invoke: Callable[[dict[str, Any]], T],
+    *,
+    paths: Iterable[dict[str, Any]] | None = None,
+    record: bool = True,
+    usable: Callable[[T], bool] | None = None,
+    log: Any = None,
+    fallback_path: dict[str, Any] | None = None,
+) -> T:
+    """按解析出的通路顺序轮换调用：失败或空响应换下一条，全部失败抛出最后一次异常。
+
+    任何未显式指定 ``llm_path`` 的模型调用都应走这里，保证控制台的代理顺序
+    （path_policies.order / disabled）与探活结论对所有调用点一视同仁；
+    调用统计按真实使用的通路记录（不再把代理调用误记成 official）。
+
+    ``fallback_path`` 仅用于兼容「未配置任何 key / 代理」的直连场景（旧行为是直接用
+    模块默认官方通路）：只有在**配置解析后一条通路都没有**、且该默认通路未被控制台
+    禁用时才会启用；探活把已配置通路全部判红时不会用它绕过探活。
+    """
+    import provider_call_stats
+    from error_text import format_exception_inline
+
+    raw_paths = list(paths) if paths is not None else build_configured_paths(provider)
+    candidates = resolve_provider_paths(provider, model=model, paths=raw_paths)
+    if not candidates and fallback_path is not None:
+        configured = apply_provider_route_policy(provider, raw_paths)
+        if not configured:
+            allowed_fallback = apply_provider_route_policy(provider, [fallback_path])
+            if allowed_fallback:
+                candidates = allowed_fallback
+    if not candidates:
+        raise RuntimeError(
+            f"[{provider}] {model or '?'} 没有可用通路（未配置 / 全部禁用 / 探活红）"
+        )
+    last_err: BaseException | None = None
+    for path in candidates:
+        name = str(path.get("name") or path.get("base_url") or "?")
+        try:
+            result = invoke(path)
+            if usable is not None and not usable(result):
+                raise EmptyModelResponseError(
+                    f"{provider}:{model or '?'} via {name} returned empty content"
+                )
+            if record:
+                provider_call_stats.record(provider, path, success=True)
+            if log is not None:
+                log.info(f"[{provider}] {model or '?'} via {name} 成功")
+            return result
+        except Exception as exc:
+            if record:
+                provider_call_stats.record(provider, path, success=False)
+            last_err = exc
+            if log is not None:
+                log.warning(
+                    f"[{provider}] {model or '?'} via {name} 失败："
+                    f"{format_exception_inline(exc)} → 换下一通路"
+                )
+    if last_err is not None:
+        raise last_err
+    raise RuntimeError(f"[{provider}] {model or '?'} 没有可用通路")
+
+
 def run_path_first(
     model_ids: list[str],
     paths: list[dict[str, Any]],

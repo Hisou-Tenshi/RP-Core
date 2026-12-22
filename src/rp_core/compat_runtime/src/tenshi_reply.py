@@ -90,6 +90,8 @@ from llm_routing import (
     claude_model_chain,
     dedupe_model_ids,
     require_nonempty_model_text,
+    resolve_provider_paths,
+    call_with_path_rotation,
     run_claude_model_fallback,
     run_path_first,
     apply_provider_route_policy,
@@ -2172,40 +2174,13 @@ def _gemini_aux_text(system_prompt: str, user_content: str, timeout_sec: float, 
         )
 
     def _aux_call() -> str:
-
-
-        last_exc: Exception | None = None
         aux_messages = [{"role": "user", "content": user_content}]
-        for path in build_gemini_paths(GEMINI_API_KEY, tenshi_config.GEMINI_PROXIES):
-            try:
-                if path.get("protocol") == "openai":
-
-                    text = call_openrouter(
-                        _openrouter_model_id(model_id, path),
-                        system_prompt,
-                        aux_messages,
-                        llm_path=path,
-                    )[0]
-                    provider_call_stats.record("gemini", path, success=True)
-                    return text
-                text = call_gemini(
-                    model_name=model_id,
-                    system_prompt=system_prompt,
-                    messages=aux_messages,
-                    llm_path=path,
-                )[0]
-                provider_call_stats.record("gemini", path, success=True)
-                return text
-            except Exception as exc:
-                provider_call_stats.record("gemini", path, success=False)
-                last_exc = exc
-        if last_exc is not None:
-            raise last_exc
-        return call_gemini(
+        text, _, _ = call_gemini(
             model_name=model_id,
             system_prompt=system_prompt,
             messages=aux_messages,
-        )[0]
+        )
+        return text
 
     return run_with_resilience(
         _aux_call,
@@ -2321,9 +2296,7 @@ def _auxiliary_llm_text(
 
     text = _run_aux("aux.deepseek", _call_deepseek_aux)
     if text:
-        provider_call_stats.record_default("deepseek", success=True)
         return text
-    provider_call_stats.record_default("deepseek", success=False)
 
     def _call_magmarouter_aux():
 
@@ -2338,9 +2311,7 @@ def _auxiliary_llm_text(
     if MAGMAROUTER_API_KEY:
         text = _run_aux("aux.magmarouter", _call_magmarouter_aux)
         if text:
-            provider_call_stats.record_default("magmarouter", success=True)
             return text
-        provider_call_stats.record_default("magmarouter", success=False)
 
     def _call_openrouter_aux():
         text, _ = call_openrouter(
@@ -2353,9 +2324,7 @@ def _auxiliary_llm_text(
     if OPENROUTER_API_KEY:
         text = _run_aux("aux.openrouter", _call_openrouter_aux)
         if text:
-            provider_call_stats.record_default("openrouter", success=True)
             return text
-        provider_call_stats.record_default("openrouter", success=False)
 
     def _call_grok_aux():
         model_id = tenshi_config.grok_primary()
@@ -2374,9 +2343,7 @@ def _auxiliary_llm_text(
 
     text = _run_aux("aux.grok", _call_grok_aux)
     if text:
-        provider_call_stats.record_default("grok", success=True)
         return text
-    provider_call_stats.record_default("grok", success=False)
 
 
 
@@ -3070,10 +3037,7 @@ def _describe_image_via_openrouter(
     """
     if not OPENROUTER_API_KEY:
         return None
-    paths = provider_health.filter_paths(
-        "openrouter",
-        build_openrouter_paths(OPENROUTER_API_KEY, tenshi_config.OPENROUTER_BASE_URL),
-    )
+    paths = resolve_provider_paths("openrouter")
     if not paths:
         logger.warning("[image] OpenRouter 无可用通路，图片识别不兜底。")
         return None
@@ -3089,14 +3053,11 @@ def _describe_image_via_openrouter(
                     tenshi_config.IMAGE_CAPTION_PROMPT,
                     b64,
                     media_type,
-                    llm_path=paths[0],
                 ),
                 timeout_sec=timeout_sec if timeout_sec > 0 else None,
                 label=f"image-analysis-openrouter:{fname}",
             )
-            provider_call_stats.record("openrouter", paths[0], success=bool((text or "").strip()))
         except Exception as e:
-            provider_call_stats.record("openrouter", paths[0], success=False)
             logger.warning(
                 f"[image] OpenRouter {slug} 兜底失败（{reason}）：{format_exception_inline(e)}"
             )
@@ -3140,34 +3101,61 @@ def _describe_single_image(file_path: str) -> str | None:
         return None
 
     reason = ""
-    try:
+    image_model = tenshi_config.gemini_image_primary()
+
+    def _caption_via_path(path):
+        if _is_openrouter_path(path) or path.get("protocol") == "openai":
+            mapped = _openrouter_model_id(image_model, path)
+            b64 = base64.b64encode(blob).decode("ascii")
+            text, _ = call_openrouter_vision(
+                mapped,
+                tenshi_config.IMAGE_CAPTION_PROMPT,
+                b64,
+                media_type,
+                llm_path=path,
+            )
+            return (text or "").strip()
         ensure_active()
-        response = call_with_deadline(
-            lambda: client.models.generate_content(
-                model=tenshi_config.gemini_image_primary(),
-                contents=[
-                    tenshi_config.IMAGE_CAPTION_PROMPT,
-                    types.Part.from_bytes(data=blob, mime_type=media_type),
-                ],
+        http_options_kwargs = {
+            "timeout": max(1, int(tenshi_config.LLM_CLIENT_READ_TIMEOUT_SEC * 1000)),
+            "retryOptions": types.HttpRetryOptions(attempts=tenshi_config.LLM_CLIENT_MAX_RETRIES),
+        }
+        if path.get("base_url"):
+            http_options_kwargs["base_url"] = path["base_url"]
+        gemini_client = genai.Client(
+            api_key=path["api_key"], http_options=types.HttpOptions(**http_options_kwargs)
+        )
+        response = gemini_client.models.generate_content(
+            model=_openrouter_model_id(image_model, path),
+            contents=[
+                tenshi_config.IMAGE_CAPTION_PROMPT,
+                types.Part.from_bytes(data=blob, mime_type=media_type),
+            ],
+        )
+        return (response.text or "").strip()
+
+    try:
+        text = call_with_deadline(
+            lambda: call_with_path_rotation(
+                "gemini",
+                image_model,
+                _caption_via_path,
+                usable=lambda value: bool((value or "").strip()),
+                log=logger,
             ),
             timeout_sec=image_timeout if image_timeout > 0 else None,
             label=f"image-analysis:{fname}",
         )
-
-        text = (response.text or "").strip()
-        provider_call_stats.record_default("gemini", success=bool(text))
         if text:
             return _cache_and_format_image_description(file_path, fname, text)
         reason = "Gemini 直连返回空文本"
     except LlmDeadlineExceeded:
-        provider_call_stats.record_default("gemini", success=False)
         reason = f"Gemini 直连超过 {image_timeout:.1f}s"
         logger.warning(
             f"Image analysis for {fname} exceeded {image_timeout:.1f}s; "
             "尝试 OpenRouter 兜底（回复继续，不被拖死）。"
         )
     except Exception as e:
-        provider_call_stats.record_default("gemini", success=False)
         reason = f"Gemini 直连失败：{format_exception_inline(e)}"
         logger.error(f"Failed to describe image {file_path}: {reason}")
 
@@ -3882,9 +3870,15 @@ def call_claude(model_name, system_prompt, messages, tools=None, stream_callback
                         messages,
                         tools=GROK_TOOLS,
                         note_write_ids_collector=note_write_ids_collector,
+                        llm_path=attempt_path,
                     )
                 else:
-                    result = call_openrouter(payload, flat_system, _openai_media_messages(messages))
+                    result = call_openrouter(
+                        payload,
+                        flat_system,
+                        _openai_media_messages(messages),
+                        llm_path=attempt_path,
+                    )
             else:
 
                 messages_copy = copy.deepcopy(claude_messages_base)
@@ -4423,13 +4417,9 @@ def _call_claude_impl(client, model_name, system_prompt, claude_messages, tools,
     return text_content, thinking_content, had_tool_calls
 
 def _default_gemini_path() -> dict:
-    """call_gemini 未显式传 llm_path 时的默认通路（兜底轮/前置分流等）。
-
-    2026-10-15 口径：所有 Gemini 调用优先走代理（GEMINI_PROXIES 首条），
-    代理全灭（未配置/禁用）才回落官方直连。
-    """
+    """返回按控制台顺序 + 探活过滤后的首条 Gemini 通路（无可用通路时回落官方兜底）。"""
     try:
-        paths = build_gemini_paths(GEMINI_API_KEY, tenshi_config.GEMINI_PROXIES)
+        paths = resolve_provider_paths("gemini")
     except Exception:
         paths = []
     if paths:
@@ -4571,7 +4561,7 @@ def _payload_has_native_av(messages) -> bool:
     return False
 
 
-def call_gemini(
+def _call_gemini_with_path(
     model_name,
     system_prompt,
     messages,
@@ -4866,6 +4856,75 @@ def call_gemini(
     except Exception as e:
         logger.error(f"Gemini call failed: {format_exception_inline(e)}")
         raise e
+
+
+def _gemini_result_usable(result) -> bool:
+    if not isinstance(result, (tuple, list)) or not result:
+        return False
+    text = result[0] if len(result) > 0 else ""
+    had_tools = result[2] if len(result) > 2 else False
+    return bool((text or "").strip() or had_tools)
+
+
+def call_gemini(
+    model_name,
+    system_prompt,
+    messages,
+    tools=None,
+    stream_callback=None,
+    note_write_ids_collector=None,
+    llm_path=None,
+):
+    """Gemini 调用入口：未显式传 llm_path 时按控制台通路顺序（含探活过滤）轮换。
+
+    原生 SDK 通路走 ``_call_gemini_with_path``；OpenAI 兼容通路（Dragon / OpenRouter）
+    自动改走 ``call_openrouter``，模型名按供应商模型名路由表改写。
+    """
+    if llm_path is not None:
+        return _call_gemini_with_path(
+            model_name,
+            system_prompt,
+            messages,
+            tools=tools,
+            stream_callback=stream_callback,
+            note_write_ids_collector=note_write_ids_collector,
+            llm_path=llm_path,
+        )
+
+    def _invoke(path):
+        if _is_openrouter_path(path) or path.get("protocol") == "openai":
+            mapped = _openrouter_model_id(model_name, path)
+            if tools:
+                return call_openrouter_with_tools_loop(
+                    mapped,
+                    system_prompt,
+                    messages,
+                    tools=GROK_TOOLS,
+                    note_write_ids_collector=note_write_ids_collector,
+                    stream_callback=stream_callback,
+                    llm_path=path,
+                )
+            text, thinking = call_openrouter(
+                mapped,
+                system_prompt,
+                messages,
+                llm_path=path,
+                stream_callback=stream_callback,
+            )
+            return (text, thinking, False)
+        return _call_gemini_with_path(
+            model_name,
+            system_prompt,
+            messages,
+            tools=tools,
+            stream_callback=stream_callback,
+            note_write_ids_collector=note_write_ids_collector,
+            llm_path=path,
+        )
+
+    return call_with_path_rotation(
+        "gemini", model_name, _invoke, usable=_gemini_result_usable, log=logger
+    )
 
 
 def _run_openai_compat_tools_loop(
@@ -5390,10 +5449,7 @@ def _try_openrouter_fallback(
     if _provider_is_dead_this_round("openrouter"):
         logger.info(f"OpenRouter 本轮已熔断，跳过 {model_id} 的 OpenRouter 兜底。")
         return None
-    paths = provider_health.filter_paths(
-        "openrouter",
-        build_openrouter_paths(OPENROUTER_API_KEY, tenshi_config.OPENROUTER_BASE_URL),
-    )
+    paths = resolve_provider_paths("openrouter")
     if not paths:
         logger.warning(f"[openrouter-fallback] {model_id} 没有可用 OpenRouter 通路（探活红/未配置），跳过。")
         return None
@@ -5985,70 +6041,49 @@ def _plain_text_call(
         )
 
     if provider == "gemini":
-        paths = provider_health.filter_paths(
-            "gemini", build_gemini_paths(GEMINI_API_KEY, tenshi_config.GEMINI_PROXIES), model=model_id
-        )
-        if _payload_has_native_av(messages):
-            native_paths = _gemini_native_media_paths(paths)
-            if native_paths:
-                paths = native_paths
-            else:
-                logger.warning(
-                    "Audio/video turn: no native Gemini typing path; "
-                    "OpenAI-compatible paths cannot carry audio/video."
-                )
+        raw_paths = build_gemini_paths(GEMINI_API_KEY, tenshi_config.GEMINI_PROXIES)
     elif provider == "deepseek":
-        paths = provider_health.filter_paths(
-            "deepseek",
-            build_deepseek_paths(DEEPSEEK_API_KEY, tenshi_config.DEEPSEEK_BASE_URL, tenshi_config.DEEPSEEK_PROXIES),
-            model=model_id,
+        raw_paths = build_deepseek_paths(
+            DEEPSEEK_API_KEY, tenshi_config.DEEPSEEK_BASE_URL, tenshi_config.DEEPSEEK_PROXIES
         )
     elif provider == "gpt":
-        paths = provider_health.filter_paths(
-            "gpt", build_gpt_paths(GPT_API_KEY, tenshi_config.GPT_BASE_URL, tenshi_config.GPT_PROXIES), model=model_id
+        raw_paths = build_gpt_paths(
+            GPT_API_KEY, tenshi_config.GPT_BASE_URL, tenshi_config.GPT_PROXIES
         )
     elif provider == "glm":
-        paths = provider_health.filter_paths(
-            "glm",
-            build_glm_paths(GLM_API_KEY, tenshi_config.GLM_BASE_URL, tenshi_config.GLM_PROXIES),
-            model=model_id,
+        raw_paths = build_glm_paths(
+            GLM_API_KEY, tenshi_config.GLM_BASE_URL, tenshi_config.GLM_PROXIES
         )
     elif provider == "kimi":
-        paths = provider_health.filter_paths(
-            "kimi",
-            build_kimi_paths(
-                tenshi_config.KIMI_API_KEY,
-                tenshi_config.KIMI_BASE_URL,
-                tenshi_config.KIMI_PROXIES,
-            ),
-            model=model_id,
+        raw_paths = build_kimi_paths(
+            tenshi_config.KIMI_API_KEY,
+            tenshi_config.KIMI_BASE_URL,
+            tenshi_config.KIMI_PROXIES,
         )
     elif provider == "grok":
-        paths = provider_health.filter_paths(
-            "grok",
-            build_grok_paths(
-                GROK_API_KEY, tenshi_config.GROK_BASE_URL, tenshi_config.GROK_PROXIES
-            ),
-            model=model_id,
+        raw_paths = build_grok_paths(
+            GROK_API_KEY, tenshi_config.GROK_BASE_URL, tenshi_config.GROK_PROXIES
         )
     elif provider == "magmarouter":
-        paths = provider_health.filter_paths(
-            "magmarouter",
-            build_magmarouter_paths(
-                MAGMAROUTER_API_KEY, tenshi_config.MAGMAROUTER_BASE_URL
-            ),
-            model=model_id,
+        raw_paths = build_magmarouter_paths(
+            MAGMAROUTER_API_KEY, tenshi_config.MAGMAROUTER_BASE_URL
         )
     elif provider == "openrouter":
-        paths = provider_health.filter_paths(
-            "openrouter",
-            build_openrouter_paths(
-                OPENROUTER_API_KEY, tenshi_config.OPENROUTER_BASE_URL
-            ),
-            model=model_id,
+        raw_paths = build_openrouter_paths(
+            OPENROUTER_API_KEY, tenshi_config.OPENROUTER_BASE_URL
         )
     else:
         raise RuntimeError(f"typing 不支持 provider={provider}")
+    paths = resolve_provider_paths(provider, model=model_id, paths=raw_paths)
+    if provider == "gemini" and _payload_has_native_av(messages):
+        native_paths = _gemini_native_media_paths(paths)
+        if native_paths:
+            paths = native_paths
+        else:
+            logger.warning(
+                "Audio/video turn: no native Gemini typing path; "
+                "OpenAI-compatible paths cannot carry audio/video."
+            )
     if not paths:
         raise RuntimeError(f"typing: {provider} 没有可用通路")
 
@@ -6336,15 +6371,7 @@ def _try_last_resort_deepseek(
         return None
     for model_id in tenshi_config.deepseek_dialog_models():
         try:
-            paths = provider_health.filter_paths(
-                "deepseek",
-                build_deepseek_paths(
-                    DEEPSEEK_API_KEY,
-                    tenshi_config.DEEPSEEK_BASE_URL,
-                    getattr(tenshi_config, "DEEPSEEK_PROXIES", None),
-                ),
-                model=model_id,
-            )
+            paths = resolve_provider_paths("deepseek", model=model_id)
         except Exception as e:
             logger.warning(f"[last-resort] DeepSeek 通路构建失败：{format_exception_inline(e)}")
             return None
@@ -6393,16 +6420,19 @@ def _try_last_resort_deepseek(
                     )
                     text = sanitize_model_text(text)
                 if text and not is_error_placeholder_response(text):
+                    provider_call_stats.record("deepseek", path, success=True)
                     logger.warning(
                         f"[last-resort] 全部带工具通路失败，已用无工具 DeepSeek "
                         f"{model_id} via {path.get('name')} 兜底（len={len(text)}）。"
                     )
                     return text, thinking or ""
+                provider_call_stats.record("deepseek", path, success=False)
                 logger.warning(
                     f"[last-resort] DeepSeek {model_id} via {path.get('name')} "
                     f"返回空或错误占位，继续尝试。"
                 )
             except Exception as e:
+                provider_call_stats.record("deepseek", path, success=False)
                 logger.warning(
                     f"[last-resort] DeepSeek {model_id} via {path.get('name')} 失败：{e}"
                 )

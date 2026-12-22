@@ -155,13 +155,13 @@ def _thinking_kwargs(*, tools=None, json_mode: bool = False, agent_complex: bool
     return kw
 
 
-def call_deepseek(
-    model_name,
-    system_prompt,
-    messages,
-    llm_path=None,
-    *,
-    agent_complex: bool = False,
+def _deepseek_text_usable(result) -> bool:
+    text = result[0] if isinstance(result, (tuple, list)) and result else result
+    return bool((text or "").strip())
+
+
+def _call_deepseek_once(
+    model_name, system_prompt, messages, llm_path, *, agent_complex: bool = False
 ):
     client, _ = _client_for_path(llm_path)
     try:
@@ -184,12 +184,52 @@ def call_deepseek(
         raise
 
 
-def call_deepseek_with_tools(
+def call_deepseek(
+    model_name,
+    system_prompt,
+    messages,
+    llm_path=None,
+    *,
+    agent_complex: bool = False,
+):
+    """纯文本调用。未显式传 llm_path 时按控制台通路顺序（MUMU → Dragon → 官方…）轮换。"""
+    if llm_path is not None:
+        return _call_deepseek_once(
+            model_name, system_prompt, messages, llm_path, agent_complex=agent_complex
+        )
+    from llm_routing import call_with_path_rotation
+
+    return call_with_path_rotation(
+        "deepseek",
+        model_name,
+        lambda path: _call_deepseek_once(
+            model_name, system_prompt, messages, path, agent_complex=agent_complex
+        ),
+        usable=_deepseek_text_usable,
+        log=logger,
+        fallback_path={
+            "name": "Official",
+            "api_key": DEEPSEEK_API_KEY,
+            "base_url": tenshi_config.DEEPSEEK_BASE_URL,
+            "is_official": True,
+        },
+    )
+
+
+def _deepseek_tools_usable(result) -> bool:
+    if not isinstance(result, (tuple, list)) or not result:
+        return False
+    text = result[0] if len(result) > 0 else ""
+    tool_calls = result[1] if len(result) > 1 else None
+    return bool((text or "").strip() or tool_calls)
+
+
+def _call_deepseek_with_tools_once(
     model_name,
     system_prompt,
     messages,
     tools,
-    llm_path=None,
+    llm_path,
     stream_callback=None,
     on_stream_token=None,
     *,
@@ -223,7 +263,56 @@ def call_deepseek_with_tools(
         raise
 
 
-def deepseek_generate_json(
+def call_deepseek_with_tools(
+    model_name,
+    system_prompt,
+    messages,
+    tools,
+    llm_path=None,
+    stream_callback=None,
+    on_stream_token=None,
+    *,
+    agent_complex: bool = False,
+):
+    """带 tools 调用。未显式传 llm_path 时按控制台通路顺序轮换。"""
+    if llm_path is not None:
+        return _call_deepseek_with_tools_once(
+            model_name,
+            system_prompt,
+            messages,
+            tools,
+            llm_path,
+            stream_callback=stream_callback,
+            on_stream_token=on_stream_token,
+            agent_complex=agent_complex,
+        )
+    from llm_routing import call_with_path_rotation
+
+    return call_with_path_rotation(
+        "deepseek",
+        model_name,
+        lambda path: _call_deepseek_with_tools_once(
+            model_name,
+            system_prompt,
+            messages,
+            tools,
+            path,
+            stream_callback=stream_callback,
+            on_stream_token=on_stream_token,
+            agent_complex=agent_complex,
+        ),
+        usable=_deepseek_tools_usable,
+        log=logger,
+        fallback_path={
+            "name": "Official",
+            "api_key": DEEPSEEK_API_KEY,
+            "base_url": tenshi_config.DEEPSEEK_BASE_URL,
+            "is_official": True,
+        },
+    )
+
+
+def _call_deepseek_generate_json_once(
     model_name,
     prompt,
     *,
@@ -249,6 +338,46 @@ def deepseek_generate_json(
         **_thinking_kwargs(json_mode=True, agent_complex=agent_complex),
     )
     return (completion.choices[0].message.content or "").strip()
+
+
+def deepseek_generate_json(
+    model_name,
+    prompt,
+    *,
+    system_prompt=None,
+    llm_path=None,
+    agent_complex: bool = False,
+) -> str:
+    """JSON 生成。未显式传 llm_path 时按控制台通路顺序轮换。"""
+    if llm_path is not None:
+        return _call_deepseek_generate_json_once(
+            model_name,
+            prompt,
+            system_prompt=system_prompt,
+            llm_path=llm_path,
+            agent_complex=agent_complex,
+        )
+    from llm_routing import call_with_path_rotation
+
+    return call_with_path_rotation(
+        "deepseek",
+        model_name,
+        lambda path: _call_deepseek_generate_json_once(
+            model_name,
+            prompt,
+            system_prompt=system_prompt,
+            llm_path=path,
+            agent_complex=agent_complex,
+        ),
+        usable=lambda result: bool((result or "").strip()),
+        log=logger,
+        fallback_path={
+            "name": "Official",
+            "api_key": DEEPSEEK_API_KEY,
+            "base_url": tenshi_config.DEEPSEEK_BASE_URL,
+            "is_official": True,
+        },
+    )
 
 
 def score_chat_importance_batch(messages_for_scoring, *, trace_path: str | None = None):

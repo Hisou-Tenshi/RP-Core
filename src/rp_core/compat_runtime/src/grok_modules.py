@@ -60,6 +60,45 @@ def _build_openai_client(api_key: str, base_url: str) -> OpenAI:
     """构建 OpenAI 兼容客户端(Grok / OpenRouter),统一关闭内置重试并设超时。"""
     return build_openai_compat_client(api_key, base_url)
 
+
+def _model_for_path(model_name: str, path: dict) -> str:
+    """按通路的供应商模型名路由表改写模型名（OpenRouter slug / MUMU 别名等）。
+
+    幂等：调用方可能已经用 ``_openrouter_model_id`` 改写过了，已带 vendor_prefix
+    或已是路由表目标名的模型名不再重复加前缀。
+    """
+    name = str(model_name or "")
+    prefix = str(path.get("vendor_prefix") or "")
+    if path.get("native_model_ids"):
+        if prefix and name.startswith(prefix):
+            return name
+        return f"{prefix}{name}"
+    route = str(path.get("model_route") or "").strip().lower()
+    if not route and (path.get("openrouter") or path.get("name") == "OpenRouter"):
+        route = "openrouter"
+    if route:
+        mapped = tenshi_config.provider_model_name(route, name)
+        if mapped:
+            return mapped
+    if path.get("openrouter"):
+        if prefix and name.startswith(prefix):
+            return name
+        return f"{prefix}{name}"
+    return name
+
+
+def _text_usable(result) -> bool:
+    text = result[0] if isinstance(result, (tuple, list)) and result else result
+    return bool((text or "").strip())
+
+
+def _tools_usable(result) -> bool:
+    if not isinstance(result, (tuple, list)) or not result:
+        return False
+    text = result[0] if len(result) > 0 else ""
+    tool_calls = result[1] if len(result) > 1 else None
+    return bool((text or "").strip() or tool_calls)
+
 _HIGH_RISK_KEYWORDS = (
     "自杀", "自残", "杀人", "死亡", "急救", "报警", "法律", "起诉", "合同", "违约",
     "医疗", "诊断", "药", "处方", "投资", "股票", "杠杆", "贷款", "税务", "隐私",
@@ -245,62 +284,86 @@ def _call_openai_compat_text(
 
 def call_magmarouter(model_name, system_prompt, messages, llm_path=None, stream_callback=None):
     """通过 OpenAI 兼容层调用 MagmaRouter（纯文本，不带 tools）。"""
-    return _call_openai_compat_text(
-        label="MagmaRouter",
-        default_name="MagmaRouter",
-        default_api_key=MAGMAROUTER_API_KEY,
-        default_base_url=tenshi_config.MAGMAROUTER_BASE_URL,
-        model_name=model_name,
-        system_prompt=system_prompt,
-        messages=messages,
-        llm_path=llm_path,
-        stream_callback=stream_callback,
+    def _once(path):
+        return _call_openai_compat_text(
+            label="MagmaRouter",
+            default_name="MagmaRouter",
+            default_api_key=MAGMAROUTER_API_KEY,
+            default_base_url=tenshi_config.MAGMAROUTER_BASE_URL,
+            model_name=_model_for_path(model_name, path),
+            system_prompt=system_prompt,
+            messages=messages,
+            llm_path=path,
+            stream_callback=stream_callback,
+        )
+
+    if llm_path is not None:
+        return _once(llm_path)
+    from llm_routing import call_with_path_rotation
+
+    return call_with_path_rotation(
+        "magmarouter",
+        model_name,
+        _once,
+        usable=_text_usable,
+        log=logger,
+        fallback_path={
+            "name": "MagmaRouter",
+            "api_key": MAGMAROUTER_API_KEY,
+            "base_url": tenshi_config.MAGMAROUTER_BASE_URL,
+            "is_official": True,
+        },
     )
 
 
 def call_openrouter(model_name, system_prompt, messages, llm_path=None, stream_callback=None):
     """通过 OpenAI 兼容层调用 OpenRouter（纯文本，不带 tools）。"""
-    return _call_openai_compat_text(
-        label="OpenRouter",
-        default_name="OpenRouter",
-        default_api_key=OPENROUTER_API_KEY,
-        default_base_url=tenshi_config.OPENROUTER_BASE_URL,
-        model_name=model_name,
-        system_prompt=system_prompt,
-        messages=messages,
-        llm_path=llm_path,
-        stream_callback=stream_callback,
+    def _once(path):
+        return _call_openai_compat_text(
+            label="OpenRouter",
+            default_name="OpenRouter",
+            default_api_key=OPENROUTER_API_KEY,
+            default_base_url=tenshi_config.OPENROUTER_BASE_URL,
+            model_name=_model_for_path(model_name, path),
+            system_prompt=system_prompt,
+            messages=messages,
+            llm_path=path,
+            stream_callback=stream_callback,
+        )
+
+    if llm_path is not None:
+        return _once(llm_path)
+    from llm_routing import call_with_path_rotation
+
+    return call_with_path_rotation(
+        "openrouter",
+        model_name,
+        _once,
+        usable=_text_usable,
+        log=logger,
+        fallback_path={
+            "name": "OpenRouter",
+            "api_key": OPENROUTER_API_KEY,
+            "base_url": tenshi_config.OPENROUTER_BASE_URL,
+        },
     )
 
 
-def call_openrouter_vision(
+def _call_openrouter_vision_once(
     model_name: str,
     prompt: str,
     image_b64: str,
     media_type: str,
-    llm_path=None,
+    path: dict,
     timeout_sec: float | None = None,
 ):
-    """OpenRouter 视觉兜底(图片识别):OpenAI 兼容 chat.completions + image_url(data URL)。
-
-    图片识别原本只走 Gemini(genai 协议);本函数让它在所有 Gemini 通路都失败时
-    仍能经 OpenRouter 的 google/gemini-* 视觉模型完成识别(2026-10 降级链要求)。
-    返回 (text, "") 与其它 provider 的纯文本调用同形。
-    """
-    import base64
-
-    path = llm_path or {
-        "name": "OpenRouter",
-        "api_key": OPENROUTER_API_KEY,
-        "base_url": tenshi_config.OPENROUTER_BASE_URL,
-    }
     client = _build_openai_client(
         path.get("api_key") or OPENROUTER_API_KEY,
         path.get("base_url") or tenshi_config.OPENROUTER_BASE_URL,
     )
     data_url = f"data:{media_type};base64,{image_b64}"
     payload = {
-        "model": model_name,
+        "model": _model_for_path(model_name, path),
         "messages": [
             {
                 "role": "user",
@@ -329,20 +392,41 @@ def call_openrouter_vision(
         raise
 
 
-def call_gpt(model_name, system_prompt, messages, llm_path=None, reasoning_effort=None):
-    """通过 OpenAI 官方/兼容层调用 GPT（对话分级 / NSFW 前置路由等 JSON 任务）。
+def call_openrouter_vision(
+    model_name: str,
+    prompt: str,
+    image_b64: str,
+    media_type: str,
+    llm_path=None,
+    timeout_sec: float | None = None,
+):
+    """OpenRouter 视觉兜底(图片识别):OpenAI 兼容 chat.completions + image_url(data URL)。
 
-    使用 GPT_REASONING_EFFORT（默认 xhigh，GPT-5.2+ 支持）。
-    注意：部分 GPT 型号（如 gpt-6-luna）仅支持默认 temperature=1，传其他值会 400（unsupported_value）；本函数不传 temperature。
-    NSFW/对话分级走这里（不带 tools）：一旦上游因 reasoning_effort 报错，
-    `_chat_completions_create` 会**去掉该参数**重试一次——与主回复同一条规则：
-    遇到冲突就不带思考强度，不换端点、不换模型。
+    未显式传 llm_path 时按控制台通路顺序轮换。
     """
-    path = llm_path or {
-        "name": "GPT",
-        "api_key": GPT_API_KEY,
-        "base_url": tenshi_config.GPT_BASE_URL,
-    }
+    if llm_path is not None:
+        return _call_openrouter_vision_once(
+            model_name, prompt, image_b64, media_type, llm_path, timeout_sec=timeout_sec
+        )
+    from llm_routing import call_with_path_rotation
+
+    return call_with_path_rotation(
+        "openrouter",
+        model_name,
+        lambda path: _call_openrouter_vision_once(
+            model_name, prompt, image_b64, media_type, path, timeout_sec=timeout_sec
+        ),
+        usable=_text_usable,
+        log=logger,
+        fallback_path={
+            "name": "OpenRouter",
+            "api_key": OPENROUTER_API_KEY,
+            "base_url": tenshi_config.OPENROUTER_BASE_URL,
+        },
+    )
+
+
+def _call_gpt_once(model_name, system_prompt, messages, path, reasoning_effort=None):
     client = _build_openai_client(
         path.get("api_key") or GPT_API_KEY,
         path.get("base_url") or tenshi_config.GPT_BASE_URL,
@@ -352,7 +436,7 @@ def call_gpt(model_name, system_prompt, messages, llm_path=None, reasoning_effor
         completion = _chat_completions_create(
             client,
             {
-                "model": model_name,
+                "model": _model_for_path(model_name, path),
                 "messages": api_messages,
                 "reasoning_effort": reasoning_effort or getattr(tenshi_config, "GPT_REASONING_EFFORT", "xhigh"),
             },
@@ -363,6 +447,34 @@ def call_gpt(model_name, system_prompt, messages, llm_path=None, reasoning_effor
     except Exception as e:
         logger.error(f"GPT API 调用失败：{format_exception_inline(e)}")
         raise e
+
+
+def call_gpt(model_name, system_prompt, messages, llm_path=None, reasoning_effort=None):
+    """通过 OpenAI 官方/兼容层调用 GPT（对话分级 / NSFW 前置路由等 JSON 任务）。
+
+    未显式传 llm_path 时按控制台通路顺序（Dragon → Codeyu → 官方…）轮换。
+    """
+    if llm_path is not None:
+        return _call_gpt_once(
+            model_name, system_prompt, messages, llm_path, reasoning_effort=reasoning_effort
+        )
+    from llm_routing import call_with_path_rotation
+
+    return call_with_path_rotation(
+        "gpt",
+        model_name,
+        lambda path: _call_gpt_once(
+            model_name, system_prompt, messages, path, reasoning_effort=reasoning_effort
+        ),
+        usable=_text_usable,
+        log=logger,
+        fallback_path={
+            "name": "OpenAI",
+            "api_key": GPT_API_KEY,
+            "base_url": tenshi_config.GPT_BASE_URL,
+            "is_official": True,
+        },
+    )
 
 
 
@@ -436,28 +548,13 @@ def _chat_completions_create(client, kwargs: dict, *, label: str):
     return result
 
 
-def call_gpt_with_tools(model_name, system_prompt, messages, tools, llm_path=None):
-    """以 OpenAI 兼容 tool calling 方式调用 GPT-Flash（主对话 low 档随机首选之一）。
-
-    与 call_gpt 的差别：带 tools / tool_choice，供主对话工具循环使用。
-    历史模型在 chat/completions 下不允许「tools + reasoning_effort」共存，因此这里默认
-    **不带思考强度**（GPT_TOOL_REASONING_EFFORT 留空 = 不传该参数）；若显式配了值而被打回，
-    `_chat_completions_create` 会去掉该参数重试一次，不会让整条链判死。
-    这里不传 temperature（GPT-Flash 只接受默认值），优先走流式。
-
-    返回 (content_text, tool_calls_list)，元素形如 {id, type, function:{name, arguments}}。
-    """
-    path = llm_path or {
-        "name": "OpenAI",
-        "api_key": GPT_API_KEY,
-        "base_url": tenshi_config.GPT_BASE_URL,
-    }
+def _call_gpt_with_tools_once(model_name, system_prompt, messages, tools, path):
     client = _build_openai_client(
         path.get("api_key") or GPT_API_KEY,
         path.get("base_url") or tenshi_config.GPT_BASE_URL,
     )
     api_messages = _messages_to_openai_format_with_tools(system_prompt, messages)
-    kwargs: dict = {"model": model_name, "messages": api_messages}
+    kwargs: dict = {"model": _model_for_path(model_name, path), "messages": api_messages}
     if tools:
         kwargs["tools"] = tools
         kwargs["tool_choice"] = "auto"
@@ -475,38 +572,71 @@ def call_gpt_with_tools(model_name, system_prompt, messages, tools, llm_path=Non
         raise e
 
 
-def call_grok(model_name, system_prompt, messages, llm_path=None):
+def call_gpt_with_tools(model_name, system_prompt, messages, tools, llm_path=None):
+    """以 OpenAI 兼容 tool calling 方式调用 GPT-Flash（主对话 low 档随机首选之一）。
+
+    未显式传 llm_path 时按控制台通路顺序轮换。
+    返回 (content_text, tool_calls_list)，元素形如 {id, type, function:{name, arguments}}。
     """
-    通过 OpenAI 兼容层调用 Grok（xAI）API；支持官方与代理通路。
-    """
-    path = llm_path or {
-        "name": "Official",
-        "api_key": GROK_API_KEY,
-        "base_url": tenshi_config.GROK_BASE_URL,
-    }
+    if llm_path is not None:
+        return _call_gpt_with_tools_once(model_name, system_prompt, messages, tools, llm_path)
+    from llm_routing import call_with_path_rotation
+
+    return call_with_path_rotation(
+        "gpt",
+        model_name,
+        lambda path: _call_gpt_with_tools_once(model_name, system_prompt, messages, tools, path),
+        usable=_tools_usable,
+        log=logger,
+        fallback_path={
+            "name": "OpenAI",
+            "api_key": GPT_API_KEY,
+            "base_url": tenshi_config.GPT_BASE_URL,
+            "is_official": True,
+        },
+    )
+
+
+def _call_grok_once(model_name, system_prompt, messages, path):
     client = _build_openai_client(
         path.get("api_key") or GROK_API_KEY,
         path.get("base_url") or tenshi_config.GROK_BASE_URL,
     )
-
     grok_messages = _messages_to_openai_format(system_prompt, messages)
-
     try:
-
         ensure_active()
         completion = chat_completion(
             client.chat.completions.create,
-            model=model_name,
+            model=_model_for_path(model_name, path),
             messages=grok_messages,
             temperature=0.7,
         )
-
         content = completion.choices[0].message.content or ""
         return content, ""
-
     except Exception as e:
         logger.error(f"Grok API 调用失败：{format_exception_inline(e)}")
         raise e
+
+
+def call_grok(model_name, system_prompt, messages, llm_path=None):
+    """通过 OpenAI 兼容层调用 Grok（xAI）API；未传 llm_path 时按控制台通路顺序轮换。"""
+    if llm_path is not None:
+        return _call_grok_once(model_name, system_prompt, messages, llm_path)
+    from llm_routing import call_with_path_rotation
+
+    return call_with_path_rotation(
+        "grok",
+        model_name,
+        lambda path: _call_grok_once(model_name, system_prompt, messages, path),
+        usable=_text_usable,
+        log=logger,
+        fallback_path={
+            "name": "Official",
+            "api_key": GROK_API_KEY,
+            "base_url": tenshi_config.GROK_BASE_URL,
+            "is_official": True,
+        },
+    )
 
 
 
@@ -538,7 +668,7 @@ def _call_openai_compat_with_tools(
         ensure_active()
         completion = chat_completion(
             client.chat.completions.create,
-            model=model_name,
+            model=_model_for_path(model_name, path),
             messages=api_messages,
             temperature=0.7,
             tools=tools or [],
@@ -555,77 +685,120 @@ def _call_openai_compat_with_tools(
 
 
 def call_magmarouter_with_tools(model_name, system_prompt, messages, tools, llm_path=None):
-    """以 OpenAI 兼容 tool calling 方式调用 MagmaRouter。"""
-    return _call_openai_compat_with_tools(
-        label="MagmaRouter",
-        default_name="MagmaRouter",
-        default_api_key=MAGMAROUTER_API_KEY,
-        default_base_url=tenshi_config.MAGMAROUTER_BASE_URL,
-        model_name=model_name,
-        system_prompt=system_prompt,
-        messages=messages,
-        tools=tools,
-        llm_path=llm_path,
+    """以 OpenAI 兼容 tool calling 方式调用 MagmaRouter；未传 llm_path 时按通路顺序轮换。"""
+    def _once(path):
+        return _call_openai_compat_with_tools(
+            label="MagmaRouter",
+            default_name="MagmaRouter",
+            default_api_key=MAGMAROUTER_API_KEY,
+            default_base_url=tenshi_config.MAGMAROUTER_BASE_URL,
+            model_name=model_name,
+            system_prompt=system_prompt,
+            messages=messages,
+            tools=tools,
+            llm_path=path,
+        )
+
+    if llm_path is not None:
+        return _once(llm_path)
+    from llm_routing import call_with_path_rotation
+
+    return call_with_path_rotation(
+        "magmarouter",
+        model_name,
+        _once,
+        usable=_tools_usable,
+        log=logger,
+        fallback_path={
+            "name": "MagmaRouter",
+            "api_key": MAGMAROUTER_API_KEY,
+            "base_url": tenshi_config.MAGMAROUTER_BASE_URL,
+            "is_official": True,
+        },
     )
 
 
 def call_openrouter_with_tools(model_name, system_prompt, messages, tools, llm_path=None):
     """以 OpenAI 兼容 tool calling 方式调用 OpenRouter（MagmaRouter 之后的备选）。"""
-    return _call_openai_compat_with_tools(
-        label="OpenRouter",
-        default_name="OpenRouter",
-        default_api_key=OPENROUTER_API_KEY,
-        default_base_url=tenshi_config.OPENROUTER_BASE_URL,
-        model_name=model_name,
-        system_prompt=system_prompt,
-        messages=messages,
-        tools=tools,
-        llm_path=llm_path,
+    def _once(path):
+        return _call_openai_compat_with_tools(
+            label="OpenRouter",
+            default_name="OpenRouter",
+            default_api_key=OPENROUTER_API_KEY,
+            default_base_url=tenshi_config.OPENROUTER_BASE_URL,
+            model_name=model_name,
+            system_prompt=system_prompt,
+            messages=messages,
+            tools=tools,
+            llm_path=path,
+        )
+
+    if llm_path is not None:
+        return _once(llm_path)
+    from llm_routing import call_with_path_rotation
+
+    return call_with_path_rotation(
+        "openrouter",
+        model_name,
+        _once,
+        usable=_tools_usable,
+        log=logger,
+        fallback_path={
+            "name": "OpenRouter",
+            "api_key": OPENROUTER_API_KEY,
+            "base_url": tenshi_config.OPENROUTER_BASE_URL,
+        },
     )
 
 
-def call_grok_with_tools(model_name, system_prompt, messages, tools, llm_path=None):
-    """
-    以 OpenAI 兼容的 tool calling 方式调用 Grok（xAI）API。
-
-    返回：
-      (content_text, tool_calls_list)
-    其中 tool_calls_list 是规范化后的列表，元素形如：
-      {id, type, function:{name, arguments}}
-    """
-    path = llm_path or {
-        "name": "Official",
-        "api_key": GROK_API_KEY,
-        "base_url": tenshi_config.GROK_BASE_URL,
-    }
+def _call_grok_with_tools_once(model_name, system_prompt, messages, tools, path):
     client = _build_openai_client(
         path.get("api_key") or GROK_API_KEY,
         path.get("base_url") or tenshi_config.GROK_BASE_URL,
     )
-
     grok_messages = _messages_to_openai_format_with_tools(system_prompt, messages)
-
     try:
         ensure_active()
         completion = chat_completion(
             client.chat.completions.create,
-            model=model_name,
+            model=_model_for_path(model_name, path),
             messages=grok_messages,
             temperature=0.7,
             tools=tools or [],
             tool_choice="auto",
         )
-
         choice_msg = completion.choices[0].message
         content = getattr(choice_msg, "content", None) or ""
-
         raw_tool_calls = getattr(choice_msg, "tool_calls", None) or []
         tool_calls = _normalize_tool_calls(raw_tool_calls)
         return content, tool_calls
-
     except Exception as e:
         logger.error(f"Grok 工具调用 API 失败：{format_exception_inline(e)}")
         raise e
+
+
+def call_grok_with_tools(model_name, system_prompt, messages, tools, llm_path=None):
+    """以 OpenAI 兼容的 tool calling 方式调用 Grok（xAI）API。
+
+    返回：(content_text, tool_calls_list)；未传 llm_path 时按控制台通路顺序轮换。
+    """
+    if llm_path is not None:
+        return _call_grok_with_tools_once(model_name, system_prompt, messages, tools, llm_path)
+    from llm_routing import call_with_path_rotation
+
+    return call_with_path_rotation(
+        "grok",
+        model_name,
+        lambda path: _call_grok_with_tools_once(model_name, system_prompt, messages, tools, path),
+        usable=_tools_usable,
+        log=logger,
+        fallback_path={
+            "name": "Official",
+            "api_key": GROK_API_KEY,
+            "base_url": tenshi_config.GROK_BASE_URL,
+            "is_official": True,
+        },
+    )
 
 
 _ROUTING_REFUSAL_PHRASES = (
@@ -758,11 +931,7 @@ def _parse_pre_dialog_routing_response(text: str) -> tuple[dict | None, dict | N
 
 
 def _invoke_pre_dialog_routing_llm(provider: str, system_prompt: str, user_prompt: str) -> str:
-    """前置分流/分级的单 provider 调用：**走统一 path 构造（代理 → OpenRouter → 官方）**。
-
-    2026-10 口径：除 MagmaRouter（其 xploded 模型在 OpenRouter 无对应 slug）外，
-    每个 provider 都必须有 OpenRouter 同款兜底；本函数不再各自直连 SDK。
-    """
+    """前置分流/分级的单 provider 调用：**走统一 path 构造与按序轮换**。"""
     messages = [{"role": "user", "content": user_prompt}]
 
     if provider == "claude":
@@ -774,118 +943,54 @@ def _invoke_pre_dialog_routing_llm(provider: str, system_prompt: str, user_promp
         )
 
     if provider == "gemini":
-
-        from tenshi_reply import _openrouter_model_id, call_gemini
-        from llm_routing import build_gemini_paths
-        import provider_health
+        from tenshi_reply import call_gemini
 
         model_name = tenshi_config.gemini_lite_primary()
-        paths = provider_health.filter_paths(
-            "gemini",
-            build_gemini_paths(tenshi_config.GEMINI_API_KEY, tenshi_config.GEMINI_PROXIES),
+        response, _, _ = call_gemini(
+            model_name=model_name,
+            system_prompt=system_prompt,
+            messages=messages,
         )
-        last_exc: Exception | None = None
-        for path in paths:
-            try:
-                if path.get("openrouter") or path.get("protocol") == "openai":
-                    response, _ = call_openrouter(
-                        _openrouter_model_id(model_name, path),
-                        system_prompt,
-                        messages,
-                        llm_path=path,
-                    )
-                    provider_call_stats.record("gemini", path, success=True)
-                    return response
-                response, _, _ = call_gemini(
-                    model_name=model_name,
-                    system_prompt=system_prompt,
-                    messages=messages,
-                    llm_path=path,
-                )
-                provider_call_stats.record("gemini", path, success=True)
-                return response
-            except Exception as exc:
-                provider_call_stats.record("gemini", path, success=False)
-                last_exc = exc
-        if last_exc is not None:
-            raise last_exc
-        raise RuntimeError("gemini pre-routing: no usable path")
+        return response
 
     if provider in ("gpt", "grok", "deepseek"):
-        from llm_routing import (
-            build_deepseek_paths,
-            build_gpt_paths,
-            build_grok_paths,
-        )
-        import provider_health
+        from llm_routing import call_with_path_rotation
 
         if provider == "gpt":
             model_name = tenshi_config.gpt_flash_primary()
-            paths = build_gpt_paths(
-                tenshi_config.GPT_API_KEY,
-                tenshi_config.GPT_BASE_URL,
-                tenshi_config.GPT_PROXIES,
-            )
         elif provider == "grok":
             model_name = tenshi_config.grok_primary()
-            paths = build_grok_paths(
-                tenshi_config.GROK_API_KEY,
-                tenshi_config.GROK_BASE_URL,
-                tenshi_config.GROK_PROXIES,
-            )
         else:
             model_name = tenshi_config.deepseek_preprocess_primary()
-            paths = build_deepseek_paths(
-                tenshi_config.DEEPSEEK_API_KEY,
-                tenshi_config.DEEPSEEK_BASE_URL,
-                tenshi_config.DEEPSEEK_PROXIES,
-            )
-        paths = provider_health.filter_paths(provider, paths)
-        last_exc = None
-        for path in paths:
-            try:
-                is_openrouter = bool(path.get("openrouter")) or path.get("name") == "OpenRouter"
-                if is_openrouter:
-                    slug = (
-                        tenshi_config.openrouter_fallback_slug(model_name)
-                        or f"{path.get('vendor_prefix', '')}{model_name}"
-                    )
-                    response, _ = call_openrouter(
-                        slug, system_prompt, messages, llm_path=path
-                    )
-                    return response
-                if provider == "gpt":
-                    response, _ = call_gpt(
-                        model_name, system_prompt, messages, llm_path=path
-                    )
-                elif provider == "grok":
-                    response, _ = call_grok(
-                        model_name, system_prompt, messages, llm_path=path
-                    )
-                else:
-                    from deepseek_modules import call_deepseek
 
-                    response, _ = call_deepseek(
-                        model_name, system_prompt, messages, llm_path=path
-                    )
-                provider_call_stats.record(provider, path, success=True)
+        def _invoke(path):
+            if bool(path.get("openrouter")) or path.get("name") == "OpenRouter":
+                slug = (
+                    tenshi_config.openrouter_fallback_slug(model_name)
+                    or f"{path.get('vendor_prefix', '')}{model_name}"
+                )
+                response, _ = call_openrouter(slug, system_prompt, messages, llm_path=path)
                 return response
-            except Exception as exc:
-                provider_call_stats.record(provider, path, success=False)
-                last_exc = exc
-        if last_exc is not None:
-            raise last_exc
-        raise RuntimeError(f"{provider} pre-routing: no usable path")
+            if provider == "gpt":
+                response, _ = call_gpt(model_name, system_prompt, messages, llm_path=path)
+            elif provider == "grok":
+                response, _ = call_grok(model_name, system_prompt, messages, llm_path=path)
+            else:
+                from deepseek_modules import call_deepseek
+
+                response, _ = call_deepseek(model_name, system_prompt, messages, llm_path=path)
+            return response
+
+        return call_with_path_rotation(
+            provider, model_name, _invoke, usable=_text_usable, log=logger
+        )
 
     if provider == "magmarouter":
-
-
         response, _ = call_magmarouter(
             model_name=tenshi_config.magmarouter_primary(),
             system_prompt=system_prompt,
             messages=messages,
         )
-        provider_call_stats.record_default("magmarouter", success=True)
         return response
     if provider == "openrouter":
         response, _ = call_openrouter(
@@ -893,7 +998,6 @@ def _invoke_pre_dialog_routing_llm(provider: str, system_prompt: str, user_promp
             system_prompt=system_prompt,
             messages=messages,
         )
-        provider_call_stats.record_default("openrouter", success=True)
         return response
 
     from deepseek_modules import call_deepseek
@@ -903,7 +1007,6 @@ def _invoke_pre_dialog_routing_llm(provider: str, system_prompt: str, user_promp
         system_prompt=system_prompt,
         messages=messages,
     )
-    provider_call_stats.record_default("deepseek", success=True)
     return response
 
 
@@ -1109,10 +1212,8 @@ def _call_nsfw_rewrite_text(
                 ),
                 "nsfw-rewrite:magmarouter",
             )
-            provider_call_stats.record_default("magmarouter", success=True)
             return text, thinking
         except Exception as e:
-            provider_call_stats.record_default("magmarouter", success=False)
             last_err = e
             logger.warning(
                 f"MagmaRouter NSFW rewrite call failed, falling back to OpenRouter: "
@@ -1128,10 +1229,8 @@ def _call_nsfw_rewrite_text(
                 ),
                 "nsfw-rewrite:openrouter",
             )
-            provider_call_stats.record_default("openrouter", success=True)
             return text, thinking
         except Exception as e:
-            provider_call_stats.record_default("openrouter", success=False)
             last_err = e
             logger.warning(f"OpenRouter NSFW rewrite call failed: {format_exception_inline(e)}")
     if last_err is not None:

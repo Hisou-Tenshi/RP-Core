@@ -176,7 +176,7 @@
       "functions": 12,
       "unchanged_functions": 12,
       "changed_functions": [],
-      "reviewed_sha256": "572e583ae1eaf4533cbee26decc38841b7212e10a2783a7344c71565a157ce79"
+      "reviewed_sha256": "b573bcb844708962dd8849e15939ba3475982a42afbd4628c23a328bd4e2823e"
     },
     {
       "path": "src/deferred_intent.py",
@@ -227,7 +227,7 @@
       "functions": 14,
       "unchanged_functions": 14,
       "changed_functions": [],
-      "reviewed_sha256": "1a0f046f3b3db2daf971015b26f908a0e0d18963d801cbfa54b2cce18688e9ce"
+      "reviewed_sha256": "c45fd40f7f2124c3ff7c5120ad1d219df17cf3fcd907e95d812bcf494ec87d7e"
     },
     {
       "path": "src/grok_modules.py",
@@ -236,7 +236,7 @@
       "functions": 35,
       "unchanged_functions": 35,
       "changed_functions": [],
-      "reviewed_sha256": "6cab8a02ca4c5472ae78fc43b1c2dc52fd17a63c15a3a15970d1fb7b5d2e0800"
+      "reviewed_sha256": "a220b79dbd5f5411d87b8cb59f0212ca02c2f710b2ab346058b6900f063844d1"
     },
     {
       "path": "src/image_utils.py",
@@ -279,7 +279,7 @@
       "functions": 27,
       "unchanged_functions": 27,
       "changed_functions": [],
-      "reviewed_sha256": "3e5548a5f0c26413be3d4c82722ccc55d219d6ce02bbf82a019d63a89863dad9"
+      "reviewed_sha256": "66e7a0f2c9dd23208c467d3576c528514b8938d0838045d10b90bddc5e7d3e4f"
     },
     {
       "path": "src/llm_tool_schema.py",
@@ -483,7 +483,7 @@
         "read_config_file",
         "_main_impl"
       ],
-      "reviewed_sha256": "b57a3bffa219e3bf57340ffcdf5040ce75afd01f6911dfeab8dd49a1e814c24f"
+      "reviewed_sha256": "c5bf3e980029da877e6496faca9585e6b36fd63518212d30e5adb0b8c5abb793"
     },
     {
       "path": "src/tenshi_skills.py",
