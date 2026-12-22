@@ -96,23 +96,6 @@ def _seed(root: Path) -> None:
         {"version": 1, "evidence": [{"id": "ev-1", "quote": "旧引文"}]},
     )
     write_json(
-        root / "data/context_compressions.json",
-        {
-            "conv": {
-                "summaries": [
-                    {
-                        "package_id": "conv:old",
-                        "summary": "旧压缩摘要原文",
-                        "model": "m",
-                        "created_at": "1",
-                        "start_time_label": "a",
-                        "end_time_label": "b",
-                    }
-                ]
-            }
-        },
-    )
-    write_json(
         root / "data/summary_cursor.json",
         {"last_summarized_time": 100.0, "updated_at": "2026-12-20 07:07:14"},
     )
@@ -185,23 +168,6 @@ def _mutate(root: Path) -> None:
         },
     )
     write_json(
-        root / "data/context_compressions.json",
-        {
-            "conv": {
-                "summaries": [
-                    {
-                        "package_id": "conv:new",
-                        "summary": "新增压缩摘要原文",
-                        "model": "deepseek-flash",
-                        "created_at": "2",
-                        "start_time_label": "c",
-                        "end_time_label": "d",
-                    }
-                ]
-            }
-        },
-    )
-    write_json(
         root / "data/summary_cursor.json",
         {"last_summarized_time": 200.0, "updated_at": "2026-12-21 07:07:06"},
     )
@@ -261,8 +227,7 @@ def test_prepare_quotes_verbatim_archive_changes_and_hides_diary(tmp_path, monke
     assert "experience.description：新增共同经历原文" in body
     assert "bond_state.standing" in body and "{+新+}关系原文" in body
     assert "bond_ledger.evidence[ev-2]" in body and "新引文原文" in body
-    assert "+ 新增上下文摘要 [conv:new]" in body and "新增压缩摘要原文" in body
-    assert "- 移除上下文摘要 [conv:old]" in body and "旧压缩摘要原文" in body
+    assert "上下文压缩摘要" not in body and "压缩摘要原文" not in body
     assert "chat：2 → 3（+1）" in body and "event：1 → 1（+0）" in body
     assert "条目数：1 → 2（+1）" in body
     assert "总字数：15 → 48（+33）" in body

@@ -110,7 +110,6 @@ def snapshot(root: Path) -> dict:
         "shared_experience": _month_files(root / "data/knowledge_base_shared_experience"),
         "bond_state": _read_json(root / "data/bond_state.json", {}),
         "bond_ledger": _read_json(root / "data/bond_ledger.json", {}),
-        "context_compressions": _read_json(root / "data/context_compressions.json", {}),
         "summary_cursor": _read_json(root / "data/summary_cursor.json", {}),
         "perception_state": _read_json(root / "data/perception_state.json", {}),
         "world_history": _read_json(root / "data/world_history.json", {}),
@@ -604,68 +603,6 @@ def _render_shared_experience(old_months: dict, new_months: dict, out: list[str]
             _emit_mapping("experience", entry, out)
 
 
-def _summary_map(payload) -> dict:
-    mapped = {}
-    if not isinstance(payload, dict):
-        return mapped
-    for conversation_id, conversation in payload.items():
-        summaries = conversation.get("summaries", []) if isinstance(conversation, dict) else []
-        for index, summary in enumerate(summaries if isinstance(summaries, list) else []):
-            if not isinstance(summary, dict):
-                continue
-            identifier = str(summary.get("package_id") or f"{conversation_id}#{index}")
-            mapped[identifier] = (str(conversation_id), summary)
-    return mapped
-
-
-def _emit_summary_block(prefix: str, summary: dict, out: list[str]):
-    for key in ("model", "start_time_label", "end_time_label", "created_at"):
-        if key in summary:
-            out.append(f"    {prefix}{key}：{_json_text(summary[key])}")
-    text = str(summary.get("summary", ""))
-    out.append(f"    {prefix}摘要原文：")
-    for line in text.splitlines() or [""]:
-        out.append(f"      {line}")
-
-
-def _render_context_compressions(old, new, out: list[str]):
-    old_map = _summary_map(old)
-    new_map = _summary_map(new)
-    if old_map == new_map:
-        out.append("（无变化）")
-        return
-    out.append(f"摘要条数：{len(old_map)} → {len(new_map)}")
-    for identifier, (_, summary) in new_map.items():
-        if identifier not in old_map:
-            out.append(f"+ 新增上下文摘要 [{identifier}]")
-            _emit_summary_block("", summary, out)
-        elif old_map[identifier][1] != summary:
-            out.append(f"~ 修改上下文摘要 [{identifier}]")
-            old_summary = old_map[identifier][1]
-            for key in ("model", "start_time_label", "end_time_label", "created_at"):
-                if old_summary.get(key) != summary.get(key):
-                    out.append(
-                        f"    {key}：{_json_text(old_summary.get(key))} → {_json_text(summary.get(key))}"
-                    )
-            old_text = str(old_summary.get("summary", ""))
-            new_text = str(summary.get("summary", ""))
-            lines = _line_diff_lines(old_text, new_text)
-            if lines:
-                out.append("    摘要原文逐行差异：")
-                out.extend(f"    {line}" for line in lines)
-            else:
-                out.append("    旧摘要原文：")
-                for line in old_text.splitlines() or [""]:
-                    out.append(f"      {line}")
-                out.append("    新摘要原文：")
-                for line in new_text.splitlines() or [""]:
-                    out.append(f"      {line}")
-    for identifier, (_, summary) in old_map.items():
-        if identifier not in new_map:
-            out.append(f"- 移除上下文摘要 [{identifier}]")
-            _emit_summary_block("", summary, out)
-
-
 def _render_memory_counts(old: dict, new: dict, out: list[str]):
     if old == new:
         out.append("（无变化）")
@@ -826,12 +763,6 @@ def build_digest(
         _render_mapping_diff("bond_ledger"),
         before.get("bond_ledger", {}),
         after.get("bond_ledger", {}),
-    )
-    add(
-        "上下文压缩摘要 · data/context_compressions.json",
-        _render_context_compressions,
-        before.get("context_compressions", {}),
-        after.get("context_compressions", {}),
     )
     add(
         "记忆数据库 · data/tenshi_memory.db",
