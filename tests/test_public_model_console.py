@@ -98,8 +98,14 @@ def test_shared_json_edits_reach_real_full_engine_without_private_code(tmp_path)
         ("gemini", "flash", "gemini-fixture-flash"),
         ("claude", "pro", "claude-fixture-pro"),
     ):
-        target = next(
+        candidates = [
             m for m in config["models"] if m["provider"] == provider and m["tier"] == tier
+        ]
+        # Claude Flash has multiple generations; task defaults derive from the newest one.
+        target = (
+            max(candidates, key=lambda m: (m.get("generation") or 0, m["id"]))
+            if provider == "claude" and tier == "flash"
+            else candidates[0]
         )
         previous = target["id"]
         target["id"] = new_id

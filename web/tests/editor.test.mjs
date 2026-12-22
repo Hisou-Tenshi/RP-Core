@@ -431,7 +431,8 @@ test('the auxiliary page lists all thirteen task models and saves a gpt review o
     assert.match(imageRow.querySelector('td:nth-child(2)').textContent,/gemini-3\.8-flash/);
     assert.match(rows.find(row=>row.dataset.taskRow==='summary').querySelector('td:nth-child(2)').textContent,/deepseek-v4-pro/);
     assert.match(rows.find(row=>row.dataset.taskRow==='summary_merge').querySelector('td:nth-child(2)').textContent,/deepseek-flash/);
-    assert.match(rows.find(row=>row.dataset.taskRow==='relationship').querySelector('td:nth-child(2)').textContent,/claude-sonnet-5-5/);
+    const newestClaudeFlash=[...config.models].filter(model=>model.provider==='claude'&&model.tier==='flash').sort((a,b)=>(a.order??Infinity)-(b.order??Infinity)||b.generation-a.generation)[0].id;
+    assert.match(rows.find(row=>row.dataset.taskRow==='relationship').querySelector('td:nth-child(2)').textContent,new RegExp(newestClaudeFlash.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
     const deepseekOnly=select=>[...select.options].filter(option=>option.value).every(option=>config.models.find(model=>model.id===option.value).provider==='deepseek');
     assert.ok(deepseekOnly(document.querySelector('[data-task-select="summary"]')));
     assert.ok(deepseekOnly(document.querySelector('[data-task-select="summary_merge"]')));
