@@ -511,17 +511,18 @@ def _write_merged(repo: Repo, path: str, merged: list[str], stages: dict[int, st
     log(f"已做无损合并：{path}（base={stages[1][:8]} ours={stages[2][:8]} theirs={stages[3][:8]}）")
 
 
-def _keep_branch_version(repo: Repo, path: str) -> None:
-    """保守兜底：保留本分支（rebase 中的 stage#3）版本，并保证文件在索引里。
+def _keep_branch_version(repo: Repo, path: str, *, side: str = "--theirs") -> None:
+    """保守兜底：保留本分支版本，并保证文件在索引里。
 
-    ⚠️ 关键：rebase 冲突时**工作区里的文件是 git 写好的冲突标记**。旧实现直接
+    ⚠️ 关键：rebase/merge 冲突时**工作区里的文件是 git 写好的冲突标记**。旧实现直接
     `git add`，会把 `<<<<<<<` / `=======` / `>>>>>>>` 原样提交进仓库
     （2026-10-28 探活产物 dashboard.html / latest.md / history.jsonl 实际踩到）。
-    所以这里先从索引 stage#3 取回「本分支」的干净版本；取不到才退回工作区，
+    所以这里先从索引取回「本分支」的干净版本（rebase 时本分支在 stage#3，
+    用 --theirs；merge 时本分支在 stage#2，用 --ours）；取不到才退回工作区，
     并且必须先把冲突标记拍平，绝不把标记写进仓库。
     """
     target = repo.path / path
-    checkout = repo.git("checkout", "--theirs", "--", path, check=False)
+    checkout = repo.git("checkout", side, "--", path, check=False)
     if checkout.returncode == 0 and target.exists():
         repo.git("add", "--sparse", "--", path)
         warn(f"无法自动合并，保留本分支内容：{path}")
@@ -562,8 +563,12 @@ def _parse_unmerged(repo: Repo) -> dict[str, dict[int, str]]:
     return result
 
 
-def _resolve_conflicts(repo: Repo, resolved: set[str]) -> bool:
-    """解决当前冲突集；返回 True 表示「所有冲突都已处理，可以继续 rebase」。"""
+def _resolve_conflicts(repo: Repo, resolved: set[str], *, keep_side: str = "--theirs") -> bool:
+    """解决当前冲突集；返回 True 表示「所有冲突都已处理，可以继续」。
+
+    keep_side 指向「本分支」在索引中的一侧：rebase 用 --theirs（stage#3），
+    merge 用 --ours（stage#2）。
+    """
     conflicts = _parse_unmerged(repo)
     if not conflicts:
         return False
@@ -577,27 +582,27 @@ def _resolve_conflicts(repo: Repo, resolved: set[str]) -> bool:
             continue
         if path in LOCAL_WINS_PATHS or path.startswith(LOCAL_WINS_PREFIXES):
 
-            _keep_branch_version(repo, path)
+            _keep_branch_version(repo, path, side=keep_side)
             resolved.add(path)
             continue
         if _is_binary_path(path):
-            _keep_branch_version(repo, path)
+            _keep_branch_version(repo, path, side=keep_side)
             resolved.add(path)
             continue
         if 1 not in stages or 2 not in stages or 3 not in stages:
-            _keep_branch_version(repo, path)
+            _keep_branch_version(repo, path, side=keep_side)
             resolved.add(path)
             continue
         ours_text = repo.git("show", stages[2]).stdout or ""
         base_text = repo.git("show", stages[1]).stdout or ""
         theirs_text = repo.git("show", stages[3]).stdout or ""
         if _is_binary_path(path) or "\x00" in ours_text[:8192] or "\x00" in theirs_text[:8192]:
-            _keep_branch_version(repo, path)
+            _keep_branch_version(repo, path, side=keep_side)
             resolved.add(path)
             continue
         merged = _line_merge(ours_text, base_text, theirs_text, path)
         if merged is None:
-            _keep_branch_version(repo, path)
+            _keep_branch_version(repo, path, side=keep_side)
         else:
             _write_merged(repo, path, merged, stages)
         resolved.add(path)
@@ -662,6 +667,48 @@ def sync_to_remote(repo: Repo, branch: str) -> str:
     warn("rebase 未能自动完成，已放弃并回到推之前的状态（本次改动仍在本地提交里）")
     _abort_rebase(repo)
     return "elsewhere"
+
+
+def reconcile_remote_merge(repo: Repo, branch: str) -> bool:
+    """把远端新增提交合并进本地，保留并发写入（如 inbox 新事件），绝不覆盖远端。
+
+    强制补跑使用：本地数据与远端并发变更冲突时保留本分支内容，但远端独有的
+    提交与新增文件（队列事件等）必须原样保留，因此用 merge 而不是 force push。
+    """
+    repo.git("fetch", "origin", branch)
+    remote_rev = repo.out("rev-parse", f"refs/remotes/origin/{branch}")
+    head_rev = repo.out("rev-parse", "HEAD")
+    if head_rev == remote_rev:
+        return True
+    if repo.git("merge-base", "--is-ancestor", remote_rev, "HEAD", check=False).returncode == 0:
+        return True
+    log(f"远端已前进到 {remote_rev[:8]}，合并远端并发提交（保留本分支内容）")
+    merge = repo.git(
+        "merge",
+        "--no-ff",
+        "--no-edit",
+        "-m",
+        f"汇流｜保留并发提交并合并远端 {branch} · {_commit_stamp()} [skip ci]",
+        remote_rev,
+        check=False,
+    )
+    if merge.returncode != 0:
+        resolved: set[str] = set()
+        for _ in range(1, 41):
+            if not _parse_unmerged(repo):
+                break
+            if not _resolve_conflicts(repo, resolved, keep_side="--ours"):
+                break
+            cont = repo.git("commit", "--no-edit", check=False)
+            if cont.returncode == 0:
+                break
+        if _parse_unmerged(repo):
+            warn("合并远端并发提交失败，放弃本次合并")
+            repo.git("merge", "--abort", check=False)
+            return False
+    if repo.git("rev-parse", "--verify", "MERGE_HEAD", check=False).returncode == 0:
+        repo.git("commit", "--no-edit", check=False)
+    return True
 
 
 def build_staging_branch(run_id: str, workflow: str) -> str:
@@ -772,34 +819,16 @@ def push_direct(
             log(f"推送被拒（第 {attempt}/{attempts} 次）：{last_error.splitlines()[-1] if last_error else '未知原因'}")
 
         if force and not forced_attempt:
-            # Escalated catch-up (third day after two failed days): overwrite the
-            # remote branch instead of reconciling. The lease still protects against
-            # a push that appeared after our last fetch.
+            # Escalated catch-up (third day after two failed days): reconcile by
+            # merging remote-only commits into this run instead of force-overwriting
+            # the branch. The Worker queues new inbox events on main while a long
+            # catch-up task is still running; a force push would silently erase them
+            # and the dispatched workflow would fail with event_not_found.
             forced_attempt = True
-            repo.git("fetch", "origin", branch, check=False)
-            # Protection: pin the remote head we are about to overwrite under a backup
-            # tag first, so an unexpected force push never erases a real turn.
-            try:
-                remote_head = repo.out("rev-parse", f"origin/{branch}").strip()
-                if remote_head:
-                    tag = f"refs/tags/tenshi-backup-{int(time.time())}"
-                    repo.git("push", "origin", f"{remote_head}:{tag}", check=False)
-                    log(f"强制覆盖前已备份远端 {branch} 到 {tag}")
-            except Exception as error:  # noqa: BLE001 - backup is best effort but logged
-                warn(f"强制覆盖前的备份标签失败：{error}")
-            forced = repo.git(
-                "push",
-                "--force-with-lease",
-                "origin",
-                f"HEAD:refs/heads/{branch}",
-                check=False,
-            )
-            if forced.returncode == 0:
-                log(f"常规推送被拒，已按强制模式覆盖远端 {branch}（--force-with-lease）")
-                if verify_landed(repo, branch, repo.pushed_sha):
-                    return True
-            last_error = (forced.stderr or forced.stdout or "").strip() or last_error
-            warn(f"强制覆盖也失败：{last_error.splitlines()[-1] if last_error else '未知原因'}")
+            if reconcile_remote_merge(repo, branch):
+                log("已合并远端并发提交并保留新增文件，重试推送")
+                continue
+            warn("合并远端并发提交失败，继续按常规同步重试")
 
         if attempt == attempts:
             break

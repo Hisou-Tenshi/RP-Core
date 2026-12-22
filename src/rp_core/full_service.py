@@ -211,25 +211,35 @@ def merge_staging(root: Path):
             if history.returncode:
                 raise RPCError("persistence_failed", "Recovery ancestry could not be fetched.")
         merge_name, merge_email = identity.resolve(root, "system:sync")
-        result = subprocess.run(
-            [
-                sys.executable,
-                str(CODE / "scripts/tenshi_git_sync.py"),
-                "--repo",
-                str(root),
-                "--git-name",
-                merge_name,
-                "--git-email",
-                merge_email,
-                "merge-staging",
-            ],
-            cwd=root,
-            env=env,
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            timeout=600,
-            check=False,
-        )
+        try:
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(CODE / "scripts/tenshi_git_sync.py"),
+                    "--repo",
+                    str(root),
+                    "--git-name",
+                    merge_name,
+                    "--git-email",
+                    merge_email,
+                    "merge-staging",
+                ],
+                cwd=root,
+                env=env,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                timeout=600,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            log.write(b"[tenshi-sync] ::error::merge-staging timed out after 600s\n")
+            log.flush()
+            sanitize_logs(root, env)
+            raise RPCError(
+                "persistence_failed",
+                "Private staging reconciliation timed out; inspect the private sync log before retrying.",
+                retryable=True,
+            ) from None
     sanitize_logs(root, env)
     if result.returncode:
         raise RPCError("persistence_failed", "Private staging reconciliation failed.")
@@ -340,61 +350,26 @@ def persist(
     output = root / "logs/git-sync.log"
     output.parent.mkdir(exist_ok=True)
     with output.open("ab") as log:
-        result = subprocess.run(
-            [
-                sys.executable,
-                str(CODE / "scripts/tenshi_git_sync.py"),
-                "--repo",
-                str(root),
-                "--git-name",
-                name,
-                "--git-email",
-                email,
-                "push",
-                "--tier",
-                "reply",
-                "--branch",
-                branch,
-                "--message",
-                title,
-                "--push-when-clean",
-                *(["--force-on-conflict"] if force else []),
-                "--files",
-                *files,
-            ],
-            env=env,
-            cwd=root,
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            timeout=600,
-            check=False,
-        )
-    sanitize_logs(root, env)
-    if result.returncode:
-        recovery_name, recovery_email, recovery_title = identity.recovery(root)
-        with output.open("ab") as log:
-            recovery = subprocess.run(
+        try:
+            result = subprocess.run(
                 [
                     sys.executable,
                     str(CODE / "scripts/tenshi_git_sync.py"),
                     "--repo",
                     str(root),
                     "--git-name",
-                    recovery_name,
+                    name,
                     "--git-email",
-                    recovery_email,
+                    email,
                     "push",
                     "--tier",
-                    "edge",
+                    "reply",
                     "--branch",
                     branch,
-                    "--run-id",
-                    uuid.uuid4().hex,
-                    "--workflow",
-                    "rp-core-recovery",
                     "--message",
-                    recovery_title,
+                    title,
                     "--push-when-clean",
+                    *(["--force-on-conflict"] if force else []),
                     "--files",
                     *files,
                 ],
@@ -405,6 +380,63 @@ def persist(
                 timeout=600,
                 check=False,
             )
+        except subprocess.TimeoutExpired:
+            log.write(
+                b"[tenshi-sync] ::error::git sync timed out after 600s; local changes remain unstaged\n"
+            )
+            log.flush()
+            sanitize_logs(root, env)
+            raise RPCError(
+                "persistence_failed",
+                "Private persistence timed out; inspect the private sync log before retrying.",
+                retryable=True,
+            ) from None
+    sanitize_logs(root, env)
+    if result.returncode:
+        recovery_name, recovery_email, recovery_title = identity.recovery(root)
+        with output.open("ab") as log:
+            try:
+                recovery = subprocess.run(
+                    [
+                        sys.executable,
+                        str(CODE / "scripts/tenshi_git_sync.py"),
+                        "--repo",
+                        str(root),
+                        "--git-name",
+                        recovery_name,
+                        "--git-email",
+                        recovery_email,
+                        "push",
+                        "--tier",
+                        "edge",
+                        "--branch",
+                        branch,
+                        "--run-id",
+                        uuid.uuid4().hex,
+                        "--workflow",
+                        "rp-core-recovery",
+                        "--message",
+                        recovery_title,
+                        "--push-when-clean",
+                        "--files",
+                        *files,
+                    ],
+                    env=env,
+                    cwd=root,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    timeout=600,
+                    check=False,
+                )
+            except subprocess.TimeoutExpired:
+                log.write(b"[tenshi-sync] ::error::recovery git sync timed out after 600s\n")
+                log.flush()
+                sanitize_logs(root, env)
+                raise RPCError(
+                    "persistence_failed",
+                    "Private persistence timed out; inspect the private sync log before retrying.",
+                    retryable=True,
+                ) from None
         sanitize_logs(root, env)
         if recovery.returncode == 0:
             raise RPCError(

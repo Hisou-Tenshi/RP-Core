@@ -388,6 +388,81 @@ def test_real_shallow_private_git_persistence(root, monkeypatch):
     assert json.loads(stored) == {"preserved": True}
 
 
+def test_persist_timeout_is_reported_as_persistence_failure(root, monkeypatch):
+    import subprocess
+    from types import SimpleNamespace
+
+    (root / "data").mkdir(exist_ok=True)
+    (root / "data/tenshi_log.json").write_text("[]", encoding="utf-8")
+
+    def fake(command, **kwargs):
+        if command[:2] == ["git", "rev-parse"]:
+            return SimpleNamespace(returncode=0, stdout=str(root).encode())
+        if command[:2] == ["git", "diff"]:
+            return SimpleNamespace(returncode=0, stdout=b"")
+        if command[:3] == ["git", "status", "--porcelain=v1"]:
+            return SimpleNamespace(returncode=0, stdout=b" M data/tenshi_log.json\0")
+        raise subprocess.TimeoutExpired(command, kwargs.get("timeout", 600))
+
+    monkeypatch.setattr(service.subprocess, "run", fake)
+    with pytest.raises(RPCError) as error:
+        service.persist(root)
+    assert error.value.code == "persistence_failed"
+    assert error.value.retryable is True
+
+
+def test_forced_catch_up_preserves_concurrent_inbox_events(tmp_path):
+    import importlib.util
+    import subprocess
+    import sys
+
+    spec = importlib.util.spec_from_file_location(
+        "rp_git_sync_force_test", host.CODE / "scripts/tenshi_git_sync.py"
+    )
+    sync = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = sync
+    spec.loader.exec_module(sync)
+
+    def git(*args, cwd):
+        return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True).stdout
+
+    remote = tmp_path / "origin.git"
+    git("init", "--bare", str(remote), cwd=tmp_path)
+    writer = tmp_path / "writer"
+    writer.mkdir()
+    git("init", "-b", "main", cwd=writer)
+    git("config", "user.name", "Synthetic writer", cwd=writer)
+    git("config", "user.email", "writer@example.invalid", cwd=writer)
+    (writer / "inbox").mkdir()
+    (writer / "data").mkdir()
+    (writer / "data/summary.json").write_text('{"v":1}', encoding="utf-8")
+    (writer / "inbox/old.json").write_text('{"id":"old"}', encoding="utf-8")
+    git("add", ".", cwd=writer)
+    git("commit", "-m", "base", cwd=writer)
+    git("remote", "add", "origin", str(remote), cwd=writer)
+    git("push", "origin", "main", cwd=writer)
+
+    runner = tmp_path / "runner"
+    git("clone", "--depth", "1", "--branch", "main", remote.as_uri(), str(runner), cwd=tmp_path)
+    git("config", "user.name", "Synthetic runner", cwd=runner)
+    git("config", "user.email", "runner@example.invalid", cwd=runner)
+    (runner / "data/summary.json").write_text('{"v":2}', encoding="utf-8")
+    git("add", "data/summary.json", cwd=runner)
+    git("commit", "-m", "forced summary", cwd=runner)
+
+    (writer / "inbox/event.json").write_text('{"id":"event"}', encoding="utf-8")
+    git("add", "inbox/event.json", cwd=writer)
+    git("commit", "-m", "queue event", cwd=writer)
+    git("push", "origin", "main", cwd=writer)
+
+    repo = sync._setup_repo(runner, identity=("Synthetic runner", "runner@example.invalid"))
+    assert sync.push_direct(repo, "main", tier="reply", force=True)
+    stored_event = git("--git-dir", str(remote), "show", "main:inbox/event.json", cwd=tmp_path)
+    stored_summary = git("--git-dir", str(remote), "show", "main:data/summary.json", cwd=tmp_path)
+    assert json.loads(stored_event) == {"id": "event"}
+    assert json.loads(stored_summary) == {"v": 2}
+
+
 def test_shadow_reply_checks_nested_legacy_history(monkeypatch):
     def fake(root, task, **kwargs):
         write_json(

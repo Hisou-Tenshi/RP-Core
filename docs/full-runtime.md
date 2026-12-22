@@ -128,9 +128,9 @@ full.json 默认交由 Worker 做分钟级感知轮询，不再额外执行 15 �
 summary → archive → weekly-backup → daily-backup → cleanup → probe：
 
 - `LOG_UPDATE_FORCE=1`：忽略观察窗与 02~06 日界，把当前时刻直接作为封账切点；
-- `tenshi_git_sync.py push --force-on-conflict`：常规推送被拒时用
-  `--force-with-lease` 覆盖远端，覆盖前先把远端 head 打一个
-  `tenshi-backup-<ts>` tag，保证被覆盖的历史还能捞回来；
+- `tenshi_git_sync.py push --force-on-conflict`：常规推送被拒时把远端并发
+  提交合并进本地（冲突保留本分支内容，远端新增文件如 `inbox/` 队列事件原样
+  保留）后重新推送，不再强制覆盖远端；
 - merge-staging 前若工作区有未提交的私有状态，先落库再汇流，避免崩溃残留被
   `reset --hard` 冲掉。
 
