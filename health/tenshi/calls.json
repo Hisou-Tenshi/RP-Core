@@ -1,36 +1,24 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-23T00:01:03+00:00",
+  "generated_at_utc": "2026-12-23T03:00:57+00:00",
   "window": 500,
   "sample_size": 500,
   "providers": {
-    "gpt": {
-      "dragon": {
-        "calls": 104,
-        "success": 70,
-        "failure": 34
-      },
-      "codeyu": {
-        "calls": 34,
-        "success": 34,
-        "failure": 0
-      }
-    },
     "gemini": {
-      "dragon": {
-        "calls": 118,
-        "success": 65,
-        "failure": 53
+      "official": {
+        "calls": 15,
+        "success": 2,
+        "failure": 13
       },
       "codeyu": {
-        "calls": 53,
-        "success": 36,
-        "failure": 17
+        "calls": 55,
+        "success": 40,
+        "failure": 15
       },
-      "official": {
-        "calls": 17,
-        "success": 1,
-        "failure": 16
+      "dragon": {
+        "calls": 124,
+        "success": 69,
+        "failure": 55
       },
       "mumu": {
         "calls": 2,
@@ -38,43 +26,55 @@
         "failure": 2
       }
     },
+    "gpt": {
+      "dragon": {
+        "calls": 106,
+        "success": 74,
+        "failure": 32
+      },
+      "codeyu": {
+        "calls": 32,
+        "success": 32,
+        "failure": 0
+      }
+    },
     "qwen": {
       "official": {
-        "calls": 51,
-        "success": 51,
+        "calls": 52,
+        "success": 52,
         "failure": 0
       }
     },
     "deepseek": {
       "mumu": {
-        "calls": 10,
-        "success": 10,
+        "calls": 13,
+        "success": 13,
         "failure": 0
       },
       "official": {
-        "calls": 43,
-        "success": 43,
+        "calls": 40,
+        "success": 40,
         "failure": 0
       }
     },
     "claude": {
       "dragon": {
-        "calls": 17,
+        "calls": 16,
         "success": 10,
-        "failure": 7
+        "failure": 6
       }
     },
     "magmarouter": {
       "official": {
-        "calls": 48,
-        "success": 46,
-        "failure": 2
+        "calls": 43,
+        "success": 42,
+        "failure": 1
       }
     },
     "openrouter": {
       "official": {
-        "calls": 2,
-        "success": 2,
+        "calls": 1,
+        "success": 1,
         "failure": 0
       }
     },
