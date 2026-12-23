@@ -1,24 +1,116 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-23T09:01:06+00:00",
+  "generated_at_utc": "2026-12-23T12:01:06+00:00",
   "window": 500,
-  "sample_size": 473,
+  "sample_size": 477,
   "providers": {
-    "gemini": {
-      "dragon": {
-        "calls": 132,
-        "success": 81,
-        "failure": 51
+    "decision": {
+      "gpt-6.2-sol": {
+        "calls": 5,
+        "success": 4,
+        "failure": 1,
+        "dimensions": {
+          "noul": {
+            "success": 4,
+            "adopted": 4
+          },
+          "choice": {
+            "success": 4,
+            "adopted": 4
+          },
+          "score": {
+            "success": 4,
+            "adopted": 4
+          }
+        }
       },
+      "google/gemini-decision-2": {
+        "calls": 10,
+        "success": 10,
+        "failure": 0,
+        "dimensions": {
+          "noul": {
+            "success": 10,
+            "adopted": 5
+          },
+          "choice": {
+            "success": 10,
+            "adopted": 5
+          },
+          "score": {
+            "success": 10,
+            "adopted": 5
+          }
+        }
+      },
+      "celeris/celeris-1.1-decision": {
+        "calls": 10,
+        "success": 10,
+        "failure": 0,
+        "dimensions": {
+          "noul": {
+            "success": 10,
+            "adopted": 0
+          },
+          "choice": {
+            "success": 10,
+            "adopted": 0
+          },
+          "score": {
+            "success": 10,
+            "adopted": 0
+          }
+        }
+      },
+      "perplexity/pplx-decider-v1.3:free": {
+        "calls": 10,
+        "success": 0,
+        "failure": 10,
+        "dimensions": {
+          "noul": {
+            "success": 0,
+            "adopted": 0
+          },
+          "choice": {
+            "success": 0,
+            "adopted": 0
+          },
+          "score": {
+            "success": 0,
+            "adopted": 0
+          }
+        }
+      }
+    },
+    "gpt": {
+      "dragon": {
+        "calls": 101,
+        "success": 76,
+        "failure": 25
+      }
+    },
+    "openrouter": {
       "official": {
-        "calls": 15,
-        "success": 2,
-        "failure": 13
+        "calls": 31,
+        "success": 21,
+        "failure": 10
+      }
+    },
+    "gemini": {
+      "official": {
+        "calls": 8,
+        "success": 3,
+        "failure": 5
       },
       "codeyu": {
-        "calls": 52,
-        "success": 37,
-        "failure": 15
+        "calls": 40,
+        "success": 32,
+        "failure": 8
+      },
+      "dragon": {
+        "calls": 123,
+        "success": 83,
+        "failure": 40
       },
       "mumu": {
         "calls": 2,
@@ -26,128 +118,36 @@
         "failure": 2
       }
     },
+    "qwen": {
+      "official": {
+        "calls": 46,
+        "success": 46,
+        "failure": 0
+      }
+    },
     "deepseek": {
       "mumu": {
-        "calls": 20,
-        "success": 20,
+        "calls": 23,
+        "success": 23,
         "failure": 0
       },
       "official": {
-        "calls": 36,
-        "success": 36,
+        "calls": 32,
+        "success": 32,
         "failure": 0
-      }
-    },
-    "decision": {
-      "google/gemini-decision-2": {
-        "calls": 3,
-        "success": 3,
-        "failure": 0,
-        "dimensions": {
-          "noul": {
-            "success": 3,
-            "adopted": 2
-          },
-          "choice": {
-            "success": 3,
-            "adopted": 2
-          },
-          "score": {
-            "success": 3,
-            "adopted": 2
-          }
-        }
-      },
-      "celeris/celeris-1.1-decision": {
-        "calls": 3,
-        "success": 3,
-        "failure": 0,
-        "dimensions": {
-          "noul": {
-            "success": 3,
-            "adopted": 0
-          },
-          "choice": {
-            "success": 3,
-            "adopted": 0
-          },
-          "score": {
-            "success": 3,
-            "adopted": 0
-          }
-        }
-      },
-      "perplexity/pplx-decider-v1.3:free": {
-        "calls": 3,
-        "success": 0,
-        "failure": 3,
-        "dimensions": {
-          "noul": {
-            "success": 0,
-            "adopted": 0
-          },
-          "choice": {
-            "success": 0,
-            "adopted": 0
-          },
-          "score": {
-            "success": 0,
-            "adopted": 0
-          }
-        }
-      },
-      "gpt-6.2-sol": {
-        "calls": 1,
-        "success": 1,
-        "failure": 0,
-        "dimensions": {
-          "noul": {
-            "success": 1,
-            "adopted": 1
-          },
-          "choice": {
-            "success": 1,
-            "adopted": 1
-          },
-          "score": {
-            "success": 1,
-            "adopted": 1
-          }
-        }
-      }
-    },
-    "openrouter": {
-      "official": {
-        "calls": 10,
-        "success": 7,
-        "failure": 3
       }
     },
     "claude": {
       "dragon": {
-        "calls": 11,
-        "success": 10,
-        "failure": 1
-      }
-    },
-    "qwen": {
-      "official": {
-        "calls": 47,
-        "success": 47,
+        "calls": 5,
+        "success": 5,
         "failure": 0
-      }
-    },
-    "gpt": {
-      "dragon": {
-        "calls": 106,
-        "success": 78,
-        "failure": 28
       }
     },
     "magmarouter": {
       "official": {
-        "calls": 31,
-        "success": 30,
+        "calls": 30,
+        "success": 29,
         "failure": 1
       }
     },
