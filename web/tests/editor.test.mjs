@@ -286,12 +286,12 @@ test('health panel orders the shared call window by configured provider and rout
   }finally{result.dom.window.close();}
 });
 
-test('decision model stats show per-model connectivity and dimension adoption rates',async()=>{
+test('decision model stats show per-model call success and failure counts',async()=>{
   const callStats={generated_at_utc:'2026-11-16T00:00:00Z',window:500,sample_size:5,providers:{
     decision:{
-      'perplexity/pplx-decider-v1.3:free':{calls:2,success:1,failure:1,dimensions:{noul:{success:1,adopted:0},choice:{success:1,adopted:0},score:{success:1,adopted:0}}},
-      'celeris/celeris-1.1-decision':{calls:2,success:2,failure:0,dimensions:{noul:{success:2,adopted:2},choice:{success:1,adopted:1},score:{success:2,adopted:2}}},
-      'gpt-6.2-sol':{calls:1,success:1,failure:0,dimensions:{noul:{success:1,adopted:1},choice:{success:1,adopted:1},score:{success:1,adopted:1}}},
+      'perplexity/pplx-decider-v1.3:free':{calls:2,success:1,failure:1},
+      'celeris/celeris-1.1-decision':{calls:2,success:2,failure:0},
+      'gpt-6.2-sol':{calls:1,success:1,failure:0},
     },
   }};
   const latest={instance_id:'example',generated_at_utc:'2026-11-16T00:00:00Z',run_id:'1',config_sha256:'d'.repeat(64),providers:{}};
@@ -300,12 +300,14 @@ test('decision model stats show per-model connectivity and dimension adoption ra
     const {document}=dom.window;
     const panel=document.querySelector('.decision-stats');
     assert.ok(panel);
+    assert.deepEqual([...panel.querySelectorAll('thead th')].map(cell=>cell.textContent.trim()),['决策模型','调用','成功','失败']);
     const rows=[...panel.querySelectorAll('tbody tr')].map(row=>[...row.cells].map(cell=>cell.textContent.trim()));
     assert.deepEqual(rows,[
-      ['perplexity/pplx-decider-v1.3:free','2','1','1','0% (0/1)','0% (0/1)','0% (0/1)'],
-      ['celeris/celeris-1.1-decision','2','2','0','100% (2/2)','100% (1/1)','100% (2/2)'],
-      ['gpt-6.2-sol','1','1','0','100% (1/1)','100% (1/1)','100% (1/1)'],
+      ['perplexity/pplx-decider-v1.3:free','2','1','1'],
+      ['celeris/celeris-1.1-decision','2','2','0'],
+      ['gpt-6.2-sol','1','1','0'],
     ]);
+    assert.doesNotMatch(panel.textContent,/采信/);
   }finally{dom.window.close();}
 });
 

@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Dedicated decision architecture: chain order, formats, confidence, stats."""
+"""Dedicated decision architecture: chain order, formats, adoption, trace, stats."""
 
 from __future__ import annotations
 
 import json
 import os
 import sys
+import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -132,6 +133,56 @@ class DecisionRequestShapeTest(unittest.TestCase):
         for dim in decision_models._DIALOG_GRADE_DIMENSIONS:
             self.assertEqual(questions[dim]["type"], "score")
             self.assertEqual(len(questions[dim]["criteria"]), 11)
+
+    def test_perplexity_score_questions_drop_one_least_important_level(self):
+        questions = decision_models.pre_routing_questions()
+        adapted = decision_models.adapt_questions_for_model(
+            "perplexity/pplx-decider-v1.3:free", questions
+        )
+        for dim in decision_models._DIALOG_GRADE_DIMENSIONS:
+            criteria = adapted[dim]["criteria"]
+            self.assertEqual(len(criteria), 10)
+            self.assertFalse(any(item.startswith("1/10") for item in criteria))
+            self.assertEqual(len(questions[dim]["criteria"]), 11)
+        review = decision_models.review_questions()
+        adapted_review = decision_models.adapt_questions_for_model(
+            "perplexity/pplx-decider-v1.3:free", review
+        )
+        for key, unit in (
+            ("info_tickets", "ticket"),
+            ("signature_tickets", "ticket"),
+            ("ask_clusters", "cluster"),
+        ):
+            criteria = adapted_review[key]["criteria"]
+            self.assertEqual(len(criteria), 10)
+            self.assertNotIn(f"9 {unit}s", criteria)
+            self.assertEqual(criteria[-1], f"10 or more {unit}s")
+        celeris = decision_models.adapt_questions_for_model(
+            "celeris/celeris-1.1-decision", questions
+        )
+        self.assertIs(celeris, questions)
+        self.assertEqual(len(celeris["subtext"]["criteria"]), 11)
+
+    def test_perplexity_trimmed_scores_remap_to_original_scale(self):
+        questions = decision_models.pre_routing_questions()
+        adapted = decision_models.adapt_questions_for_model(
+            "perplexity/pplx-decider-v1.3:free", questions
+        )
+        answers = _pre_answers(
+            dims={
+                "subtext": 0.0,
+                "persona_pressure": 1.0,
+                "narrative_span": 2.0,
+                "staging_craft": 8.0,
+                "tactical_logic": 9.0,
+            }
+        )
+        parsed, _confidences = decision_models.normalize_pre_routing_answers(answers, adapted)
+        self.assertEqual(parsed["subtext"], 0)
+        self.assertEqual(parsed["persona_pressure"], 2)
+        self.assertEqual(parsed["narrative_span"], 3)
+        self.assertEqual(parsed["staging_craft"], 9)
+        self.assertEqual(parsed["tactical_logic"], 10)
 
     def test_review_questions_are_pure_decisions_without_martian_task(self):
         request = decision_models.build_review_decision_request("CASE FILE")
@@ -290,13 +341,16 @@ class DecisionTransportTest(unittest.TestCase):
                 )
 
 
-class ConfidenceEscalationTest(unittest.TestCase):
+class DecisionAdoptionTest(unittest.TestCase):
     def setUp(self):
+        self.trace_dir = tempfile.TemporaryDirectory()
+        self.trace_path = os.path.join(self.trace_dir.name, "llm_trace.jsonl")
         self.patches = [
             mock.patch.object(tenshi_config, "OPENROUTER_API_KEY", "fixture-openrouter"),
             mock.patch.object(
                 tenshi_config, "OPENROUTER_BASE_URL", "https://openrouter.example/api/v1"
             ),
+            mock.patch.object(tenshi_config, "LLM_TRACE_PATH", self.trace_path),
             mock.patch.object(provider_health, "provider_enabled", return_value=True),
         ]
         for patch in self.patches:
@@ -313,6 +367,13 @@ class ConfidenceEscalationTest(unittest.TestCase):
         self.stats_patch.stop()
         for patch in reversed(self.patches):
             patch.stop()
+        self.trace_dir.cleanup()
+
+    def _trace_records(self):
+        if not os.path.exists(self.trace_path):
+            return []
+        with open(self.trace_path, encoding="utf-8") as handle:
+            return [json.loads(line) for line in handle if line.strip()]
 
     def _run_pre(self, handler, **kwargs):
         def fake_decision(*, state, questions, model, timeout_sec=None):
@@ -335,13 +396,65 @@ class ConfidenceEscalationTest(unittest.TestCase):
                 **kwargs,
             )
 
-    def test_low_noul_confidence_escalates_even_when_call_parses(self):
+    def test_low_confidence_reply_is_adopted_without_escalation(self):
+        calls = []
+
+        def handler(model):
+            calls.append(model)
+            return _pre_answers(noul_conf=0.2, choice_conf=0.1, score_conf=0.05)
+
+        result = self._run_pre(handler)
+        self.assertIsNotNone(result)
+        self.assertEqual(result.model, "perplexity/pplx-decider-v1.3:free")
+        self.assertEqual(calls, ["perplexity/pplx-decider-v1.3:free"])
+        self.assertEqual(
+            self.stats,
+            [("perplexity/pplx-decider-v1.3:free", {"success": True})],
+        )
+        self.assertAlmostEqual(result.confidences["noul"], 0.2, places=3)
+        self.assertAlmostEqual(result.confidences["choice"], 0.1, places=3)
+        self.assertAlmostEqual(result.confidences["score"], 0.05, places=3)
+        records = self._trace_records()
+        self.assertEqual(len(records), 1)
+        record = records[0]
+        self.assertEqual(record["source"], "decision_models.attempt")
+        self.assertEqual(record["layer"], "pre_routing")
+        self.assertEqual(record["provider"], "decision")
+        self.assertEqual(record["model"], "perplexity/pplx-decider-v1.3:free")
+        self.assertEqual(record["outcome"], "success")
+        self.assertIn("raw_answers", record)
+        self.assertIn("parsed", record)
+        self.assertIn("nsfw", record["response_text"])
+        self.assertGreaterEqual(record["duration_ms"], 0)
+
+    def test_missing_confidence_is_still_adopted(self):
+        answers = _pre_answers()
+        for answer in answers.values():
+            answer.pop("confidence", None)
+            answer.pop("probabilities", None)
+        calls = []
+
+        def handler(model):
+            calls.append(model)
+            return answers
+
+        result = self._run_pre(handler)
+        self.assertEqual(result.model, "perplexity/pplx-decider-v1.3:free")
+        self.assertEqual(calls, ["perplexity/pplx-decider-v1.3:free"])
+        self.assertEqual(
+            self.stats,
+            [("perplexity/pplx-decider-v1.3:free", {"success": True})],
+        )
+
+    def test_malformed_answer_escalates_and_trace_records_failure(self):
         calls = []
 
         def handler(model):
             calls.append(model)
             if model == "perplexity/pplx-decider-v1.3:free":
-                return _pre_answers(noul_conf=0.79)
+                answers = _pre_answers()
+                answers.pop("nsfw")
+                return answers
             return _pre_answers()
 
         result = self._run_pre(handler)
@@ -354,53 +467,62 @@ class ConfidenceEscalationTest(unittest.TestCase):
         self.assertEqual(
             self.stats,
             [
-                (
-                    "perplexity/pplx-decider-v1.3:free",
-                    {"success": True, "adopted": False, "dimensions": ("noul", "choice", "score")},
-                ),
-                (
-                    "celeris/celeris-1.1-decision",
-                    {"success": True, "adopted": True, "dimensions": ("noul", "choice", "score")},
-                ),
+                ("perplexity/pplx-decider-v1.3:free", {"success": False}),
+                ("celeris/celeris-1.1-decision", {"success": True}),
             ],
         )
+        records = self._trace_records()
+        self.assertEqual(len(records), 2)
+        self.assertEqual(records[0]["outcome"], "failure")
+        self.assertIn("missing answer: nsfw", records[0]["error"])
+        self.assertIn("raw_answers", records[0])
+        self.assertIn("low_mood_intervention", records[0]["response_text"])
+        self.assertEqual(records[1]["outcome"], "success")
+        self.assertEqual(records[1]["model"], "celeris/celeris-1.1-decision")
 
-    def test_choice_and_score_thresholds_escalate(self):
-        for low_kwargs, expected_model in (
-            ({"choice_conf": 0.69}, "celeris/celeris-1.1-decision"),
-            ({"score_conf": 0.59}, "celeris/celeris-1.1-decision"),
+    def test_perplexity_receives_trimmed_questions_others_full(self):
+        captured = {}
+
+        def fake_decision(*, state, questions, model, timeout_sec=None):
+            captured[model] = questions
+            if model == "perplexity/pplx-decider-v1.3:free":
+                return {"answers": _pre_answers(), "model": model, "provider": "fixture"}
+            raise RuntimeError(f"{model} down")
+
+        request = decision_models.build_pre_routing_decision_request(
+            system_prompt="RUBRIC", user_prompt="Latest user input:\n你好"
+        )
+        with mock.patch.object(
+            decision_models, "call_openrouter_decision", side_effect=fake_decision
         ):
-            with self.subTest(low_kwargs=low_kwargs):
-                self.stats.clear()
-                calls = []
+            result = decision_models.run_decision_chain(
+                layer="pre_routing",
+                request=request,
+                normalize_answers=decision_models.normalize_pre_routing_answers,
+                generic_call=lambda model, timeout: None,
+            )
+        self.assertEqual(result.model, "perplexity/pplx-decider-v1.3:free")
+        self.assertEqual(len(captured["perplexity/pplx-decider-v1.3:free"]["subtext"]["criteria"]), 10)
 
-                def handler(model):
-                    calls.append(model)
-                    if model == "perplexity/pplx-decider-v1.3:free":
-                        return _pre_answers(**low_kwargs)
-                    return _pre_answers()
+        captured.clear()
 
-                result = self._run_pre(handler)
-                self.assertEqual(result.model, expected_model)
-                self.assertEqual(len(calls), 2)
+        def failing_perplexity(*, state, questions, model, timeout_sec=None):
+            captured[model] = questions
+            if model == "perplexity/pplx-decider-v1.3:free":
+                raise RuntimeError("pplx down")
+            return {"answers": _pre_answers(), "model": model, "provider": "fixture"}
 
-    def test_threshold_boundaries_are_accepted(self):
-        for exact_kwargs in (
-            {"noul_conf": 0.8},
-            {"choice_conf": 0.7},
-            {"score_conf": 0.6},
+        with mock.patch.object(
+            decision_models, "call_openrouter_decision", side_effect=failing_perplexity
         ):
-            with self.subTest(exact_kwargs=exact_kwargs):
-                self.stats.clear()
-                calls = []
-
-                def handler(model):
-                    calls.append(model)
-                    return _pre_answers(**exact_kwargs)
-
-                result = self._run_pre(handler)
-                self.assertEqual(result.model, "perplexity/pplx-decider-v1.3:free")
-                self.assertEqual(len(calls), 1)
+            result = decision_models.run_decision_chain(
+                layer="pre_routing",
+                request=request,
+                normalize_answers=decision_models.normalize_pre_routing_answers,
+                generic_call=lambda model, timeout: None,
+            )
+        self.assertEqual(result.model, "celeris/celeris-1.1-decision")
+        self.assertEqual(len(captured["celeris/celeris-1.1-decision"]["subtext"]["criteria"]), 11)
 
     def test_red_decisions_path_skips_specialized_models_only(self):
         calls = []
@@ -458,27 +580,6 @@ class ConfidenceEscalationTest(unittest.TestCase):
         self.assertEqual(calls[0], "celeris/celeris-1.1-decision")
         self.assertEqual(result.model, "celeris/celeris-1.1-decision")
 
-    def test_missing_confidence_escalates(self):
-        answers = _pre_answers()
-        for answer in answers.values():
-            answer.pop("confidence", None)
-            answer.pop("probabilities", None)
-        # Remove probabilities so choice/score have no derivable confidence.
-        answers["subtext"]["type"] = "score"
-        answers["subtext"]["score"] = 2.0
-        # noul still derives max(p,1-p)=0.95, but choice/score have no confidence.
-        calls = []
-
-        def handler(model):
-            calls.append(model)
-            if model == "perplexity/pplx-decider-v1.3:free":
-                return answers
-            return _pre_answers()
-
-        result = self._run_pre(handler)
-        self.assertEqual(result.model, "celeris/celeris-1.1-decision")
-        self.assertEqual(len(calls), 2)
-
     def test_failed_models_escalate_then_gpt_fallback_accepts(self):
         calls = []
 
@@ -526,16 +627,23 @@ class ConfidenceEscalationTest(unittest.TestCase):
         self.assertEqual(result.kind, "generic")
         self.assertEqual(result.parsed["subtext"], 2)
         self.assertEqual(self.stats[-1][0], tenshi_config.task_model_primary("pre_routing"))
-        self.assertTrue(self.stats[-1][1]["adopted"])
+        self.assertEqual(self.stats[-1][1], {"success": True})
+        records = self._trace_records()
+        self.assertEqual([record["outcome"] for record in records], ["failure"] * 3 + ["success"])
+        self.assertEqual(records[-1]["provider"], "gpt")
+        self.assertEqual(records[-1]["model"], tenshi_config.task_model_primary("pre_routing"))
 
 
 class DecisionLayerIntegrationTest(unittest.TestCase):
     def setUp(self):
+        self.trace_dir = tempfile.TemporaryDirectory()
+        self.trace_path = os.path.join(self.trace_dir.name, "llm_trace.jsonl")
         self.patches = [
             mock.patch.object(tenshi_config, "OPENROUTER_API_KEY", "fixture-openrouter"),
             mock.patch.object(
                 tenshi_config, "OPENROUTER_BASE_URL", "https://openrouter.example/api/v1"
             ),
+            mock.patch.object(tenshi_config, "LLM_TRACE_PATH", self.trace_path),
             mock.patch.object(provider_health, "provider_enabled", return_value=True),
         ]
         for patch in self.patches:
@@ -547,6 +655,7 @@ class DecisionLayerIntegrationTest(unittest.TestCase):
         self.stats_patch.stop()
         for patch in reversed(self.patches):
             patch.stop()
+        self.trace_dir.cleanup()
 
     def test_pre_routing_tries_specialized_chain_then_gpt(self):
         calls = []
@@ -554,7 +663,7 @@ class DecisionLayerIntegrationTest(unittest.TestCase):
         def fake_decision(*, state, questions, model, timeout_sec=None):
             calls.append(model)
             if model == "perplexity/pplx-decider-v1.3:free":
-                return {"answers": _pre_answers(noul_conf=0.7)}
+                raise RuntimeError("perplexity down")
             if model == "celeris/celeris-1.1-decision":
                 raise RuntimeError("celeris down")
             return {"answers": _pre_answers()}
@@ -618,13 +727,13 @@ class DecisionLayerIntegrationTest(unittest.TestCase):
         )
         self.assertEqual(result["dialog_grade"]["tier"], "low")
 
-    def test_review_confidence_escalation_and_unified_verdict(self):
+    def test_review_parse_failure_escalates_and_unified_verdict(self):
         calls = []
 
         def fake_decision(*, state, questions, model, timeout_sec=None):
             calls.append(model)
             if model == "perplexity/pplx-decider-v1.3:free":
-                return {"answers": _review_answers(choice_conf=0.65)}
+                return {"answers": {"unsafe": {"type": "noul", "noul": 0.05}}}
             return {
                 "answers": _review_answers(
                     unsafe=0.92,
@@ -654,6 +763,40 @@ class DecisionLayerIntegrationTest(unittest.TestCase):
         self.assertEqual(verdict["info_tickets"], 3)
         self.assertEqual(verdict["style_violations"], ["bold", "hongtong"])
         self.assertNotIn("martian", verdict)
+
+    def test_review_low_confidence_perplexity_is_adopted(self):
+        calls = []
+
+        def fake_decision(*, state, questions, model, timeout_sec=None):
+            calls.append(model)
+            return {
+                "answers": _review_answers(
+                    noul_conf=0.2,
+                    choice_conf=0.1,
+                    score_conf=0.05,
+                    unsafe=0.92,
+                    category="identity_refusal",
+                    info=3.0,
+                    signature=1.0,
+                    asks=2.0,
+                    style={"bold", "hongtong"},
+                )
+            }
+
+        with (
+            mock.patch.object(
+                decision_models, "call_openrouter_decision", side_effect=fake_decision
+            ),
+            mock.patch.object(
+                tr, "_plain_text_call", side_effect=AssertionError("GPT should not be called")
+            ),
+        ):
+            verdict = tr._review_prompt("synthetic reply")
+        self.assertEqual(calls, ["perplexity/pplx-decider-v1.3:free"])
+        self.assertTrue(verdict["unsafe"])
+        self.assertEqual(verdict["reason"], "identity_refusal")
+        self.assertEqual(verdict["info_tickets"], 3)
+        self.assertEqual(verdict["style_violations"], ["bold", "hongtong"])
 
     def test_review_falls_back_to_gpt_when_decision_models_fail(self):
         verdict = {

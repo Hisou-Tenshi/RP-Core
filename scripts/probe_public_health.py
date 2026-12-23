@@ -134,9 +134,6 @@ def sanitize(raw, instance, run_id, config_bytes):
     }
 
 
-DECISION_DIMENSIONS = ("noul", "choice", "score")
-
-
 def _decision_route_allowed(route: str) -> bool:
     try:
         config = json.loads(
@@ -189,27 +186,10 @@ def sanitize_call_history(path: Path | None) -> dict:
             if not _decision_route_allowed(route):
                 continue
             stats = counts.setdefault("decision", {}).setdefault(
-                route,
-                {
-                    "calls": 0,
-                    "success": 0,
-                    "failure": 0,
-                    "dimensions": {
-                        dim: {"success": 0, "adopted": 0} for dim in DECISION_DIMENSIONS
-                    },
-                },
+                route, {"calls": 0, "success": 0, "failure": 0}
             )
             stats["calls"] += 1
             stats[outcome] += 1
-            if outcome == "success":
-                dims = row.get("dimensions")
-                dims = dims if isinstance(dims, list) else []
-                adopted = row.get("adopted") is True
-                for dim in DECISION_DIMENSIONS:
-                    if dim in dims:
-                        stats["dimensions"][dim]["success"] += 1
-                        if adopted:
-                            stats["dimensions"][dim]["adopted"] += 1
             accepted += 1
             if accepted == CALL_HISTORY_LIMIT:
                 break

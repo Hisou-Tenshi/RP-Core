@@ -57,24 +57,13 @@ function renderDecisionStats(calls) {
   const entries = Object.entries(calls.providers?.decision || {})
     .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b));
   if (!entries.length) return '';
-  const decisionRate = (stats, dimension) => {
-    const detail = stats?.dimensions?.[dimension] || {};
-    const total = Number(detail.success) || 0;
-    const adopted = Number(detail.adopted) || 0;
-    if (!total) return '–';
-    const pct = Math.round(1000 * adopted / total) / 10;
-    return `<span title="${adopted}/${total}">${pct}% <small>(${adopted}/${total})</small></span>`;
-  };
   const rows = entries.map(([model, stats]) => `<tr>
       <td>${escape(model)}</td>
       <td>${Number(stats?.calls) || 0}</td>
       <td>${Number(stats?.success) || 0}</td>
       <td>${Number(stats?.failure) || 0}</td>
-      <td>${decisionRate(stats, 'noul')}</td>
-      <td>${decisionRate(stats, 'choice')}</td>
-      <td>${decisionRate(stats, 'score')}</td>
     </tr>`).join('');
-  return `<section class="panel decision-stats"><div class="panel-header"><div><h2>决策模型统计</h2><p>按模型统计调用连通/失败次数，以及成功回复中二元判断（noul）、选择（choice）、打分（score）结果的最终被采信率。</p></div></div><div class="table-scroll"><table><thead><tr><th>决策模型</th><th>调用</th><th>成功</th><th>失败</th><th>二元采信率</th><th>选择采信率</th><th>打分采信率</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+  return `<section class="panel decision-stats"><div class="panel-header"><div><h2>决策模型统计</h2><p>按模型统计调用、成功与失败次数；返回完整结果并成功解析即视为成功。</p></div></div><div class="table-scroll"><table><thead><tr><th>决策模型</th><th>调用</th><th>成功</th><th>失败</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
 }
 
 export function renderHealth() {

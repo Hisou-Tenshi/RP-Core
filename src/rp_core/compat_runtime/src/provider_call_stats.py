@@ -40,7 +40,6 @@ _ROUTES_BY_PROVIDER = {
 _LEGACY_ROUTE_IDS = {
     "gemini": {"proxy1": "codeyu"},
 }
-_DECISION_DIMENSIONS = ("noul", "choice", "score")
 _GPT_DECISION_MODEL_RE = re.compile(r"^gpt-[A-Za-z0-9._-]{1,60}$")
 
 
@@ -152,25 +151,16 @@ def record(provider: str, path: dict, *, success: bool) -> None:
     )
 
 
-def record_decision(
-    model: str,
-    *,
-    success: bool,
-    adopted: bool = False,
-    dimensions: tuple[str, ...] | list[str] = (),
-) -> None:
-    """Persist one decision-model attempt (model slug + outcome + adoption)."""
+def record_decision(model: str, *, success: bool) -> None:
+    """Persist one decision-model attempt (model slug + outcome)."""
     slug = str(model or "").strip()
     if not decision_model_allowed(slug):
         return
-    dims = [dim for dim in _DECISION_DIMENSIONS if dim in {str(d) for d in (dimensions or ())}]
     _append_row(
         {
             "ts": time.time(),
             "provider": "decision",
             "route": slug,
             "outcome": "success" if success else "failure",
-            "adopted": bool(success and adopted),
-            "dimensions": dims if success else [],
         }
     )

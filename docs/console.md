@@ -45,7 +45,7 @@ The console is organized into eight pages with separate responsibilities:
 
 | Page | Nav | Responsibility |
 | --- | --- | --- |
-| 通路探活 | 01 | Probe matrix, shared call window and decision-model adoption statistics |
+| 通路探活 | 01 | Probe matrix, shared call window and decision-model call statistics |
 | 模型注册表 | 02 | Full model catalog grouped by provider, including main-chain, vision and decision flags |
 | 决策模型 | 03 | OpenRouter Decisions path switch, ordered chain, capabilities and dedicated health |
 | 对话路由 | 04 | Five dialog tiers, legacy low-tier pool, provider fallback order and NSFW response group |

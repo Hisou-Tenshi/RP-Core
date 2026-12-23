@@ -18,16 +18,22 @@ Per OpenRouter's model documentation, ``respan/span-02`` explicitly rejects
 layers (both need noul + choice + score).  Model capability filtering lives in
 ``decision_model_chain`` so an unsupported model is never called.
 
-Besides call/parse failures, a successfully parsed specialized-model reply is
-escalated to the next model when any dimension's confidence is below its
-threshold: noul < 0.8, choice < 0.7, score < 0.6.  Dimension confidence is the
-minimum confidence among all answers of that type in the reply (missing
-confidence is treated as insufficient).
+Any complete, successfully parsed specialized-model reply is adopted directly;
+confidence values are still recorded for observation but no longer gate the
+chain.  Only call/parse failures escalate to the next model.
+
+Perplexity's Decisions endpoint accepts at most 10 score levels per question,
+so its request is adapted by dropping one least-important level per score
+question (rubric: the 1/10 "almost low" nuance; counts: the 9 count) while
+preserving the original 0-10 scale through level remapping.
 """
 
 from __future__ import annotations
 
+import json
 import logging
+import math
+import re
 import time
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -122,23 +128,6 @@ def generic_decision_model(layer: str) -> str:
     return DEFAULT_GPT_FALLBACK
 
 
-def confidence_threshold(dimension: str) -> float:
-    defaults = {"noul": 0.8, "choice": 0.7, "score": 0.6}
-    env_names = {
-        "noul": "DECISION_CONFIDENCE_NOUL_MIN",
-        "choice": "DECISION_CONFIDENCE_CHOICE_MIN",
-        "score": "DECISION_CONFIDENCE_SCORE_MIN",
-    }
-    name = env_names.get(dimension)
-    raw = getattr(tenshi_config, name, None) if name else None
-    if raw is None:
-        raw = defaults.get(dimension, 0.0)
-    try:
-        return float(raw)
-    except (TypeError, ValueError):
-        return float(defaults.get(dimension, 0.0))
-
-
 def decision_model_chain(
     layer: str,
     *,
@@ -205,22 +194,56 @@ def _record_provider_call(success: bool) -> None:
         pass
 
 
-def _record_decision_stats(
-    model: str,
-    *,
-    success: bool,
-    adopted: bool = False,
-    dimensions: tuple[str, ...] = (),
-) -> None:
+def _record_decision_stats(model: str, *, success: bool) -> None:
     try:
         import provider_call_stats
 
-        provider_call_stats.record_decision(
-            model,
-            success=success,
-            adopted=adopted,
-            dimensions=dimensions,
+        provider_call_stats.record_decision(model, success=success)
+    except Exception:
+        pass
+
+
+def _append_decision_trace(
+    *,
+    layer: str,
+    spec: DecisionModelSpec,
+    outcome: str,
+    duration_ms: int,
+    parsed: dict | None = None,
+    confidences: dict[str, float | None] | None = None,
+    raw_answers: dict | None = None,
+    error: str = "",
+) -> None:
+    """Write one decision-model attempt/output into logs/llm_trace.jsonl."""
+    try:
+        from tenshi_utils import append_llm_trace
+
+        payload: dict[str, Any] = {
+            "source": "decision_models.attempt",
+            "layer": layer,
+            "provider": "decision" if spec.kind == "decisions" else "gpt",
+            "model": spec.slug,
+            "label": spec.label,
+            "kind": spec.kind,
+            "outcome": outcome,
+            "duration_ms": int(duration_ms),
+        }
+        if parsed is not None:
+            payload["parsed"] = parsed
+        if confidences is not None:
+            payload["confidences"] = confidences
+        if raw_answers is not None:
+            payload["raw_answers"] = raw_answers
+        output = (
+            raw_answers
+            if raw_answers is not None
+            else (parsed if outcome == "success" else None)
         )
+        if output is not None:
+            payload["response_text"] = json.dumps(output, ensure_ascii=False, default=str)
+        if error:
+            payload["error"] = error
+        append_llm_trace(payload)
     except Exception:
         pass
 
@@ -390,6 +413,34 @@ def _score_int(answers: dict, key: str, *, max_level: int) -> int:
     return int(round(value))
 
 
+def _criteria_level_values(criteria) -> list[float] | None:
+    """Parse leading numeric level labels (``0/10``, ``3 tickets`` ...)."""
+    if not isinstance(criteria, list) or not criteria:
+        return None
+    values: list[float] = []
+    for item in criteria:
+        match = re.match(r"^\s*(\d+)", str(item))
+        if not match:
+            return None
+        values.append(float(match.group(1)))
+    if any(b <= a for a, b in zip(values, values[1:])):
+        return None
+    return values
+
+
+def _map_score_level(raw_index: float, level_values: list[float]) -> float:
+    """Map a probability-weighted level index onto the original level scale."""
+    if not level_values:
+        return raw_index
+    high = len(level_values) - 1
+    clamped = min(float(high), max(0.0, float(raw_index)))
+    lower = int(math.floor(clamped))
+    if lower >= high:
+        return float(level_values[-1])
+    fraction = clamped - lower
+    return float(level_values[lower] + fraction * (level_values[lower + 1] - level_values[lower]))
+
+
 def _read_answers(
     answers: dict, questions: dict
 ) -> tuple[dict[str, Any], dict[str, float | None], tuple[str, ...]]:
@@ -409,7 +460,12 @@ def _read_answers(
         elif qtype == "score":
             criteria = question.get("criteria")
             max_level = max(1, len(criteria) - 1) if isinstance(criteria, list) else 10
-            value, confidence = _score_answer(answers, key, max_level=max_level)
+            raw_value, confidence = _score_answer(answers, key, max_level=max_level)
+            level_values = _criteria_level_values(criteria)
+            if level_values is not None and len(level_values) == len(criteria):
+                value = _map_score_level(raw_value, level_values)
+            else:
+                value = raw_value
         else:
             raise DecisionAnswerError(f"unsupported question type for {key}: {qtype!r}")
         values[key] = value
@@ -437,19 +493,54 @@ def _dimension_confidences(
     return out
 
 
-def confidence_insufficient(
-    confidences: dict[str, float | None],
-) -> list[tuple[str, float | None, float]]:
-    """Return dimensions whose confidence failed the escalation threshold."""
-    failures: list[tuple[str, float | None, float]] = []
-    for qtype in DECISION_TYPES:
-        if qtype not in confidences:
+def _is_perplexity_model(model: str) -> bool:
+    return str(model or "").strip().lower().startswith("perplexity/")
+
+
+def _least_important_level_index(criteria: list) -> int:
+    """Pick one level to drop for Perplexity's 10-level cap.
+
+    Rubric levels: the 1/10 "almost low" nuance is the least informative.
+    Count levels: 9 is practically identical to the 10+ bucket.
+    """
+    labels = [str(item).strip() for item in criteria]
+    for index, label in enumerate(labels):
+        if label.startswith("1/10"):
+            return index
+    for index, label in enumerate(labels):
+        if re.match(r"^9\s", label):
+            return index
+    return min(1, len(labels) - 1)
+
+
+def adapt_questions_for_model(model: str, questions: dict) -> dict:
+    """Return the question payload suitable for ``model``.
+
+    Only Perplexity is capped at 10 score levels by the Decisions API; its
+    score questions drop one least-important level.  Other models receive the
+    original questions unchanged.
+    """
+    if not _is_perplexity_model(model) or not isinstance(questions, dict):
+        return questions
+    adapted: dict[str, Any] = {}
+    for key, question in questions.items():
+        if not isinstance(question, dict):
+            adapted[key] = question
             continue
-        threshold = confidence_threshold(qtype)
-        value = confidences[qtype]
-        if value is None or value < threshold:
-            failures.append((qtype, value, threshold))
-    return failures
+        criteria = question.get("criteria")
+        if (
+            str(question.get("type") or "").strip().lower() == "score"
+            and isinstance(criteria, list)
+            and len(criteria) > 10
+        ):
+            trimmed = list(criteria)
+            drop_index = _least_important_level_index(trimmed)
+            trimmed = trimmed[:drop_index] + trimmed[drop_index + 1 :]
+            trimmed = trimmed[:10]
+            adapted[key] = {**question, "criteria": trimmed}
+        else:
+            adapted[key] = question
+    return adapted
 
 
 # ---------------------------------------------------------------------------
@@ -930,9 +1021,9 @@ def run_decision_chain(
 
     Specialized models use the OpenRouter Decisions API; the final GPT spec
     calls ``generic_call(model_id, timeout_sec)`` and must return an already
-    normalized parsed/verdict dict.  Every attempt records per-model call and
-    adoption stats (successful replies that are later escalated count as
-    success but not adopted).
+    normalized parsed/verdict dict.  Any complete, successfully parsed reply
+    is adopted directly; call/parse failures escalate to the next model.  Each
+    attempt is recorded in call stats and in logs/llm_trace.jsonl.
     """
     questions = request["questions"]
     dimensions = tuple(
@@ -963,17 +1054,22 @@ def run_decision_chain(
             attempt_timeout = min(attempt_timeout, remaining) if attempt_timeout > 0 else remaining
 
         log.info(f"[decision] 正在调用 {spec.label}（{spec.slug}）...")
+        started = time.monotonic()
+        raw_answers: dict | None = None
 
         if spec.kind == "decisions":
+            model_questions = adapt_questions_for_model(spec.slug, questions)
 
             def _attempt():
+                nonlocal raw_answers
                 data = call_openrouter_decision(
                     state=request["state"],
-                    questions=questions,
+                    questions=model_questions,
                     model=spec.slug,
                     timeout_sec=None,
                 )
-                parsed, confidences = normalize_answers(data["answers"], questions)
+                raw_answers = data.get("answers")
+                parsed, confidences = normalize_answers(raw_answers, model_questions)
                 return parsed, confidences
         else:
 
@@ -990,30 +1086,38 @@ def run_decision_chain(
                 label=f"decision:{spec.slug}",
             )
         except Exception as exc:
+            duration_ms = int((time.monotonic() - started) * 1000)
             _record_decision_stats(spec.slug, success=False)
             from error_text import format_exception_inline
 
+            error_text = format_exception_inline(exc)
+            _append_decision_trace(
+                layer=layer,
+                spec=spec,
+                outcome="failure",
+                duration_ms=duration_ms,
+                raw_answers=raw_answers,
+                error=error_text,
+            )
             log.warning(
-                f"[decision] {spec.label} 调用/解析失败：{format_exception_inline(exc)} → 切换下一模型"
+                f"[decision] {spec.label} 调用/解析失败：{error_text} → 切换下一模型"
             )
             continue
 
-        if spec.kind == "decisions":
-            failures = confidence_insufficient(confidences)
-            if failures:
-                _record_decision_stats(
-                    spec.slug, success=True, adopted=False, dimensions=dimensions
-                )
-                detail = ", ".join(
-                    f"{dim}={value if value is not None else 'missing'}<{threshold:.2f}"
-                    for dim, value, threshold in failures
-                )
-                log.warning(
-                    f"[decision] {spec.label} 置信度不足（{detail}）→ 升级到下一模型重新判定"
-                )
-                continue
-
-        _record_decision_stats(spec.slug, success=True, adopted=True, dimensions=dimensions)
+        duration_ms = int((time.monotonic() - started) * 1000)
+        _record_decision_stats(spec.slug, success=True)
+        _append_decision_trace(
+            layer=layer,
+            spec=spec,
+            outcome="success",
+            duration_ms=duration_ms,
+            parsed=parsed,
+            confidences=confidences,
+            raw_answers=raw_answers,
+        )
+        log.info(
+            f"[decision] {spec.label} 返回完整结果，采用（confidences={confidences}）。"
+        )
         return DecisionResult(
             model=spec.slug,
             label=spec.label,

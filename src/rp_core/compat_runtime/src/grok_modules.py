@@ -988,7 +988,7 @@ def run_pre_dialog_routing(query: str, history_context: str = "") -> dict:
         "low_mood_intervention": bool,
         "dialog_grade": {"score": int, "tier": str, "reason": str},
       }
-    专用决策模型置信度不足（noul<0.8 / choice<0.7 / score<0.6）时升级到下一个模型重判。
+    专用决策模型返回完整结果且解析成功即直接采用；仅调用或解析失败时升级到下一个模型重判。
     """
     if "SAFE" in query:
         logger.info("前置路由：因包含 SAFE 关键词而跳过（安全）。")
