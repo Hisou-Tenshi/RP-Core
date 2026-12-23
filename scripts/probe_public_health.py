@@ -133,9 +133,7 @@ DECISION_DIMENSIONS = ("noul", "choice", "score")
 
 
 def _decision_route_allowed(route: str) -> bool:
-    return route in DECISION_MODEL_SLUGS or bool(
-        re.fullmatch(r"gpt-[A-Za-z0-9._-]{1,60}", route)
-    )
+    return route in DECISION_MODEL_SLUGS or bool(re.fullmatch(r"gpt-[A-Za-z0-9._-]{1,60}", route))
 
 
 def sanitize_call_history(path: Path | None) -> dict:
