@@ -228,11 +228,11 @@ test('partial route priorities still show all routes and can move an appended ro
   try{
     const {document}=dom.window;
     const routes=[...document.querySelectorAll('[data-provider="gpt"][data-route-enabled]')];
-    assert.equal(routes.length,4);
+    assert.equal(routes.length,3);
     assert.equal(routes[0].dataset.routeEnabled,'official');
-    document.querySelector('[data-route-move][data-provider="gpt"][data-index="3"][data-direction="-1"]').click();
+    document.querySelector('[data-route-move][data-provider="gpt"][data-index="2"][data-direction="-1"]').click();
     await document.querySelector('#save').onclick();
-    assert.deepEqual(writes[0].config.path_policies.gpt.order,['official','codeyu','openrouter','dragon']);
+    assert.deepEqual(writes[0].config.path_policies.gpt.order,['official','openrouter','dragon']);
     assert.deepEqual(validateConfig(writes[0].config),[]);
   }finally{dom.window.close();}
 });
@@ -241,7 +241,7 @@ test('health labels and history bridge old numbered names and new site names',as
   const ok={ok:true,verdict:'ok',severity:'green',latency_ms:10,models:{}};
   const timestamp='2026-11-16T00:00:00Z';
   for(const [oldName,newName,provider] of [
-    ['Gemini Proxy','Codeyu','gemini'],['GPT Proxy','Codeyu','gpt'],
+    ['Gemini Proxy','Codeyu','gemini'],
   ]){
     for(const [latestName,historyName] of [[oldName,newName],[newName,oldName]]){
       const latest={instance_id:'example',generated_at_utc:timestamp,run_id:'1',providers:{[provider]:{paths:{[latestName]:ok}}}};
@@ -284,6 +284,29 @@ test('health panel orders the shared call window by configured provider and rout
     assert.equal(official.cells[4].querySelector('.call-count-bar'),null);
     assert.ok(proxy.cells[4].querySelector('.call-count.red'));
   }finally{result.dom.window.close();}
+});
+
+test('decision model stats show per-model connectivity and dimension adoption rates',async()=>{
+  const callStats={generated_at_utc:'2026-11-16T00:00:00Z',window:500,sample_size:5,providers:{
+    decision:{
+      'perplexity/pplx-decider-v1.3:free':{calls:2,success:1,failure:1,dimensions:{noul:{success:1,adopted:0},choice:{success:1,adopted:0},score:{success:1,adopted:0}}},
+      'celeris/celeris-1.1-decision':{calls:2,success:2,failure:0,dimensions:{noul:{success:2,adopted:2},choice:{success:1,adopted:1},score:{success:2,adopted:2}}},
+      'gpt-6.2-sol':{calls:1,success:1,failure:0,dimensions:{noul:{success:1,adopted:1},choice:{success:1,adopted:1},score:{success:1,adopted:1}}},
+    },
+  }};
+  const latest={instance_id:'example',generated_at_utc:'2026-11-16T00:00:00Z',run_id:'1',config_sha256:'d'.repeat(64),providers:{}};
+  const {dom}=await page({healthResult:{available:true,latest,history:[],calls:callStats}});
+  try{
+    const {document}=dom.window;
+    const panel=document.querySelector('.decision-stats');
+    assert.ok(panel);
+    const rows=[...panel.querySelectorAll('tbody tr')].map(row=>[...row.cells].map(cell=>cell.textContent.trim()));
+    assert.deepEqual(rows,[
+      ['perplexity/pplx-decider-v1.3:free','2','1','1','0% (0/1)','0% (0/1)','0% (0/1)'],
+      ['celeris/celeris-1.1-decision','2','2','0','100% (2/2)','100% (1/1)','100% (2/2)'],
+      ['gpt-6.2-sol','1','1','0','100% (1/1)','100% (1/1)','100% (1/1)'],
+    ]);
+  }finally{dom.window.close();}
 });
 
 test('health panel does not label an old per-provider snapshot as a shared window',async()=>{

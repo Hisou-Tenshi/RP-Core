@@ -27,7 +27,6 @@ class FirstPriorityRoutesTest(unittest.TestCase):
                 "GEMINI_CODEYU_API_KEY": "fixture-gemini-one",
                 "GEMINI_DRAGON_API_KEY": "fixture-gemini-dragon",
                 "GEMINI_API_KEY": "fixture-gemini-official",
-                "GPT_CODEYU_API_KEY": "fixture-gpt-one",
                 "GPT_DRAGON_API_KEY": "fixture-gpt-dragon",
                 "GPT_API_KEY": "fixture-gpt-official",
                 "GROK_CODEYU_API_KEY": "fixture-grok-codeyu",
@@ -61,7 +60,7 @@ class FirstPriorityRoutesTest(unittest.TestCase):
                 p["name"]
                 for p in llm_routing.build_gpt_paths("official", "https://official.example/v1")
             ][:2],
-            ["Codeyu", "Dragon"],
+            ["Dragon", "OpenRouter"],
         )
         self.assertEqual(
             [p["name"] for p in llm_routing.build_gemini_paths("official")][:2],
@@ -90,7 +89,7 @@ class FirstPriorityRoutesTest(unittest.TestCase):
         targets = probe.collect_targets(["claude", "gpt", "gemini", "grok"])
         for provider, name in [
             ("claude", "Dragon"),
-            ("gpt", "Codeyu"),
+            ("gpt", "Dragon"),
             ("gemini", "Dragon"),
             ("grok", "Dragon"),
         ]:
@@ -107,7 +106,7 @@ class FirstPriorityRoutesTest(unittest.TestCase):
             },
         ):
             mod = importlib.reload(providers)
-            self.assertEqual(mod.GPT_PROXIES[0]["name"], "Codeyu")
+            self.assertEqual(mod.GPT_PROXIES, [])
             self.assertEqual(mod.GEMINI_PROXIES[0]["name"], "Codeyu")
             self.assertEqual(mod.GROK_PROXIES[0]["name"], "Codeyu")
             self.assertEqual(mod.CLAUDE_PROXIES, [])

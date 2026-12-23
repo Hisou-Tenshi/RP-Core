@@ -164,10 +164,12 @@ def test_audio_and_video_are_native_in_the_inner_stage_and_text_only_for_typing(
     )]
     # Inner sees everything; typing only needs the image, since the inner note
     # already carries what the audio/video contained.
-    assert [request[1] for request in turn.native] == [blobs, [blobs[0]], []]
-    assert "安全后审查" in turn.native[-1][2]
+    assert [request[1] for request in turn.native] == [blobs, [blobs[0]]]
+    # Post-review uses the unified decision chain: without OpenRouter credentials
+    # it falls back to the generic GPT model rather than Gemini.
+    assert [model for model, _ in turn.compat] == [GPT]
+    assert "安全后审查" in turn.compat[0][1]
     assert turn.entry["delivery_status"] == "sent"
-    assert not turn.compat
     for call in (turn.routing, turn.intent, turn.describe, turn.cached_note, turn.groups, turn.last_resort):
         call.assert_not_called()
 
@@ -175,7 +177,7 @@ def test_audio_and_video_are_native_in_the_inner_stage_and_text_only_for_typing(
 def test_gemini_compatible_gateway_receives_native_media_blocks(run_turn):
     turn = run_turn(media=("image", "audio", "video"), gemini_compat=True)
     assert not turn.native
-    assert [model for model, _ in turn.compat] == [GEMINI, GEMINI, GEMINI]
+    assert [model for model, _ in turn.compat] == [GEMINI, GEMINI, GPT]
     _, inner = turn.compat[0]
     assert [block["type"] for block in inner] == ["text", "image_url", "input_audio", "video_url"]
     audio = inner[2]["input_audio"]
@@ -186,6 +188,8 @@ def test_gemini_compatible_gateway_receives_native_media_blocks(run_turn):
     assert base64.b64decode(video.split(",", 1)[1]) == turn.attachments[2].read_bytes()
     _, typing = turn.compat[1]
     assert [block["type"] for block in typing] == ["text", "image_url"]
+    _, review = turn.compat[2]
+    assert "安全后审查" in review
     assert turn.entry["delivery_status"] == "sent"
 
 

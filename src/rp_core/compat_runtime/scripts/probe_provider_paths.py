@@ -395,7 +395,6 @@ def collect_targets(providers: list[str]) -> list[dict]:
             )
 
     if "gpt" in providers:
-        configured_names = {str(p.get("name") or "") for p in tenshi_config.GPT_PROXIES}
         for path in build_gpt_paths(
             tenshi_config.GPT_API_KEY,
             tenshi_config.GPT_BASE_URL,
@@ -416,23 +415,6 @@ def collect_targets(providers: list[str]) -> list[dict]:
                 model or tenshi_config.gpt_flash_primary(),
             )
             targets.append(_with_all_models(target, openrouter=is_openrouter))
-
-        for _proxy_name, _proxy_url in (
-            ("Codeyu", getattr(tenshi_config, "GPT_CODEYU_BASE_URL", None)),
-        ):
-            if _proxy_url and _proxy_name not in configured_names:
-                targets.append(
-                    _with_all_models(
-                        _target(
-                            "gpt",
-                            _proxy_name,
-                            _proxy_url,
-                            None,
-                            "openai",
-                            tenshi_config.gpt_flash_primary(),
-                        )
-                    )
-                )
 
     if "glm" in providers:
         for path in build_glm_paths(
@@ -1865,7 +1847,6 @@ def main(argv: list[str] | None = None) -> int:
         tenshi_config.CLAUDE_API_KEY,
         tenshi_config.GEMINI_API_KEY,
         tenshi_config.GEMINI_CODEYU_API_KEY,
-        tenshi_config.GPT_CODEYU_API_KEY,
         tenshi_config.DEEPSEEK_API_KEY,
         tenshi_config.FIREWORKS_API_KEY,
         tenshi_config.GPT_API_KEY,

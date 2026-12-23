@@ -262,7 +262,7 @@ def test_public_call_history_sanitizer_uses_a_shared_500_attempt_window(tmp_path
     rows = []
     for index in range(505):
         rows.append(
-            {"provider": "gpt", "route": "proxy1", "outcome": "success", "ts": index}
+            {"provider": "gpt", "route": "dragon", "outcome": "success", "ts": index}
             if index < 400
             else {"provider": "gemini", "route": "official", "outcome": "failure", "ts": index}
         )
@@ -280,7 +280,7 @@ def test_public_call_history_sanitizer_uses_a_shared_500_attempt_window(tmp_path
     assert result["window"] == result["sample_size"] == 500
     assert "window_per_provider" not in result
     assert result["providers"] == {
-        "gpt": {"codeyu": {"calls": 395, "success": 395, "failure": 0}},
+        "gpt": {"dragon": {"calls": 395, "success": 395, "failure": 0}},
         "gemini": {"official": {"calls": 105, "success": 0, "failure": 105}},
     }
 
@@ -292,14 +292,14 @@ def test_runtime_call_history_rolls_over_across_all_providers(tmp_path, monkeypa
     history = tmp_path / "data" / "provider_call_history.json"
     history.parent.mkdir()
     old_attempt = {"provider": "gemini", "route": "official", "outcome": "failure", "ts": 0}
-    gpt_attempt = {"provider": "gpt", "route": "codeyu", "outcome": "success", "ts": 1}
+    gpt_attempt = {"provider": "gpt", "route": "dragon", "outcome": "success", "ts": 1}
     history.write_text(json.dumps([old_attempt, *([gpt_attempt] * 498)]))
-    provider_call_stats.record("gpt", {"route_id": "proxy1"}, success=False)
+    provider_call_stats.record("gpt", {"route_id": "dragon"}, success=False)
     assert json.loads(history.read_text())[0] == old_attempt
-    provider_call_stats.record("gpt", {"route_id": "proxy1"}, success=True)
+    provider_call_stats.record("gpt", {"route_id": "dragon"}, success=True)
     rows = json.loads(history.read_text())
     assert len(rows) == 500
-    assert all(row["provider"] == "gpt" and row["route"] == "codeyu" for row in rows)
+    assert all(row["provider"] == "gpt" and row["route"] == "dragon" for row in rows)
     assert [row["outcome"] for row in rows[-2:]] == ["failure", "success"]
 
 

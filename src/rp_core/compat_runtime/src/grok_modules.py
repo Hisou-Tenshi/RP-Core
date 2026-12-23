@@ -452,7 +452,7 @@ def _call_gpt_once(model_name, system_prompt, messages, path, reasoning_effort=N
 def call_gpt(model_name, system_prompt, messages, llm_path=None, reasoning_effort=None):
     """通过 OpenAI 官方/兼容层调用 GPT（对话分级 / NSFW 前置路由等 JSON 任务）。
 
-    未显式传 llm_path 时按控制台通路顺序（Dragon → Codeyu → 官方…）轮换。
+    未显式传 llm_path 时按控制台通路顺序（Dragon → OpenRouter → 官方…）轮换。
     """
     if llm_path is not None:
         return _call_gpt_once(
@@ -930,83 +930,30 @@ def _parse_pre_dialog_routing_response(text: str) -> tuple[dict | None, dict | N
     return pre_route, parsed
 
 
-def _invoke_pre_dialog_routing_llm(provider: str, system_prompt: str, user_prompt: str) -> str:
-    """前置分流/分级的单 provider 调用：**走统一 path 构造与按序轮换**。"""
+def _parse_generic_pre_routing_decision(response_text: str) -> dict:
+    """Normalize the GPT generic-model JSON output for the decision runner."""
+    from decision_models import DecisionAnswerError
+
+    if _is_routing_refusal(response_text):
+        return {
+            "nsfw": True,
+            "low_mood_intervention": False,
+            "_refusal_reason": "refusal:gpt",
+        }
+    pre_route, grade_parsed = _parse_pre_dialog_routing_response(response_text)
+    if _is_invalid_routing_response(response_text, grade_parsed):
+        raise DecisionAnswerError("generic GPT pre-routing output invalid")
+    parsed = dict(grade_parsed)
+    parsed["nsfw"] = bool(pre_route.get("nsfw"))
+    parsed["low_mood_intervention"] = bool(pre_route.get("low_mood_intervention"))
+    parsed.setdefault("risk_flag", False)
+    parsed.setdefault("risk_kind", "")
+    return parsed
+
+
+def _call_generic_pre_routing(model_name: str, system_prompt: str, user_prompt: str) -> str:
     messages = [{"role": "user", "content": user_prompt}]
-
-    if provider == "claude":
-        from tenshi_reply import _plain_text_call
-
-        model_name = tenshi_config.claude_lite_primary()
-        return _plain_text_call(
-            "claude", model_name, system_prompt, messages, reasoning_effort="xhigh"
-        )
-
-    if provider == "gemini":
-        from tenshi_reply import call_gemini
-
-        model_name = tenshi_config.gemini_lite_primary()
-        response, _, _ = call_gemini(
-            model_name=model_name,
-            system_prompt=system_prompt,
-            messages=messages,
-        )
-        return response
-
-    if provider in ("gpt", "grok", "deepseek"):
-        from llm_routing import call_with_path_rotation
-
-        if provider == "gpt":
-            model_name = tenshi_config.gpt_flash_primary()
-        elif provider == "grok":
-            model_name = tenshi_config.grok_primary()
-        else:
-            model_name = tenshi_config.deepseek_preprocess_primary()
-
-        def _invoke(path):
-            if bool(path.get("openrouter")) or path.get("name") == "OpenRouter":
-                slug = (
-                    tenshi_config.openrouter_fallback_slug(model_name)
-                    or f"{path.get('vendor_prefix', '')}{model_name}"
-                )
-                response, _ = call_openrouter(slug, system_prompt, messages, llm_path=path)
-                return response
-            if provider == "gpt":
-                response, _ = call_gpt(model_name, system_prompt, messages, llm_path=path)
-            elif provider == "grok":
-                response, _ = call_grok(model_name, system_prompt, messages, llm_path=path)
-            else:
-                from deepseek_modules import call_deepseek
-
-                response, _ = call_deepseek(model_name, system_prompt, messages, llm_path=path)
-            return response
-
-        return call_with_path_rotation(
-            provider, model_name, _invoke, usable=_text_usable, log=logger
-        )
-
-    if provider == "magmarouter":
-        response, _ = call_magmarouter(
-            model_name=tenshi_config.magmarouter_primary(),
-            system_prompt=system_prompt,
-            messages=messages,
-        )
-        return response
-    if provider == "openrouter":
-        response, _ = call_openrouter(
-            model_name=tenshi_config.openrouter_primary(),
-            system_prompt=system_prompt,
-            messages=messages,
-        )
-        return response
-
-    from deepseek_modules import call_deepseek
-
-    response, _ = call_deepseek(
-        model_name=tenshi_config.deepseek_preprocess_primary(),
-        system_prompt=system_prompt,
-        messages=messages,
-    )
+    response, _ = call_gpt(model_name, system_prompt, messages)
     return response
 
 
@@ -1032,24 +979,16 @@ def _pre_routing_min_attempt() -> float:
 
 def run_pre_dialog_routing(query: str, history_context: str = "") -> dict:
     """
-    前置分流 + 对话分级：GPT-6.2 Sol(gpt-6.2-sol, xhigh) → Gemini Lite → Grok → MagmaRouter → OpenRouter → DeepSeek 逐级容灾。
+    前置分流 + 对话分级（决策专属架构）：
+    Perplexity Decider V1.3 → Celeris 1.1 Decision → Respan Span-02（若支持全部题型，
+    当前文档明确其拒绝 choice/score，因此不配置）→ Gemini Decision 2 → GPT 通用模型兜底。
     返回：
       {
         "nsfw": bool,
         "low_mood_intervention": bool,
         "dialog_grade": {"score": int, "tier": str, "reason": str},
       }
-    拒答视为 NSFW 匹配；若无明确否定信号（如缺少 nsfw 字段）则按 NSFW=false 安全默认。
-
-    超时兜底（主回复不等卡死的模型）：
-      * 每个模型最多等 PRE_ROUTING_PROVIDER_TIMEOUT_SEC（默认 20s），到点即放弃该模型、
-        直接切下一个，不再让一个挂起的请求把整轮回复拖满全局读超时（300s）；
-      * 整条链另有 PRE_ROUTING_TOTAL_TIMEOUT_SEC 总预算（默认 90s，序列变长后上调），
-        用尽即停止尝试、回退安全默认。
-
-    序列：GPT-Flash → Gemini Lite → Grok → (OpenRouter) → DeepSeek，
-    之后按「Flash 双兜底」规则追加 DeepSeek Flash / Gemini Flash
-    （原序列已含该 provider 的不重复追加，见 tenshi_reply._pre_dialog_routing_providers）。
+    专用决策模型置信度不足（noul<0.8 / choice<0.7 / score<0.6）时升级到下一个模型重判。
     """
     if "SAFE" in query:
         logger.info("前置路由：因包含 SAFE 关键词而跳过（安全）。")
@@ -1077,117 +1016,58 @@ def run_pre_dialog_routing(query: str, history_context: str = "") -> dict:
         f"{history_context or ''}\n"
     )
 
-    response_text = ""
+    import decision_models
 
-
-
-    try:
-        from tenshi_reply import _pre_dialog_routing_providers
-
-        routing_providers = list(_pre_dialog_routing_providers())
-    except Exception as e:
-
-        logger.warning(f"前置路由 provider 序列构建失败，回退原序列：{format_exception_inline(e)}")
-        routing_providers = ["gpt", "gemini", "grok"]
-        if tenshi_config.MAGMAROUTER_API_KEY:
-            routing_providers.append("magmarouter")
-        if tenshi_config.OPENROUTER_API_KEY:
-            routing_providers.append("openrouter")
-        routing_providers.append("deepseek")
-    provider_labels = {
-        "magmarouter": "MagmaRouter",
-        "openrouter": "OpenRouter",
-        "grok": "Grok",
-        "gemini": "Gemini",
-        "gpt": "GPT",
-        "deepseek": "DeepSeek",
-        "claude": "Claude Haiku",
-    }
-
+    request = decision_models.build_pre_routing_decision_request(
+        system_prompt=system_prompt,
+        user_prompt=user_prompt,
+    )
     per_provider_timeout, total_budget = _pre_routing_deadlines()
     min_attempt = _pre_routing_min_attempt()
-    chain_deadline = time.monotonic() + total_budget if total_budget > 0 else None
 
+    def _generic_call(model_name: str, _timeout_sec):
+        response_text = _call_generic_pre_routing(model_name, system_prompt, user_prompt)
+        return _parse_generic_pre_routing_decision(response_text)
 
-    try:
-        import provider_health
+    result = decision_models.run_decision_chain(
+        layer="pre_routing",
+        request=request,
+        normalize_answers=decision_models.normalize_pre_routing_answers,
+        generic_call=_generic_call,
+        per_attempt_timeout=per_provider_timeout,
+        total_budget=total_budget,
+        min_attempt=min_attempt,
+        log=logger,
+    )
+    if result is None:
+        logger.error("前置+分级路由全部失败或输出无效，回退为安全默认（NSFW=false）。")
+        return _safe_pre_dialog_routing_fallback("routing fallback")
 
-        before = list(routing_providers)
-        routing_providers = [p for p in routing_providers if provider_health.provider_enabled(p)]
-        banned = [p for p in before if p not in routing_providers]
-        if banned:
-            logger.warning(
-                f"[provider-health] 前置路由按探活结果跳过 {'、'.join(banned)}（该类别的通路全红）。"
-            )
-    except Exception as e:
-        logger.warning(f"[provider-health] 前置路由 gate 失败（fail-open）：{format_exception_inline(e)}")
+    parsed = result.parsed
+    if parsed.get("_refusal_reason"):
+        logger.info(f"前置+分级路由 {result.label} 拒答，视为 NSFW 匹配。")
+        return _nsfw_pre_dialog_routing_match(str(parsed["_refusal_reason"]))
 
-    for provider in routing_providers:
-        label = provider_labels.get(provider, provider)
+    pre_route, grade_parsed = _parse_pre_dialog_routing_response(
+        json.dumps(parsed, ensure_ascii=False)
+    )
+    if _is_invalid_routing_response(json.dumps(parsed, ensure_ascii=False), grade_parsed):
+        logger.warning(f"前置+分级路由 {result.label} 输出无效，回退安全默认。")
+        return _safe_pre_dialog_routing_fallback("routing fallback")
 
-        attempt_timeout = per_provider_timeout
-        if chain_deadline is not None:
-            remaining = chain_deadline - time.monotonic()
-
-
-
-            if remaining <= 0 or (min_attempt > 0 and remaining < min_attempt):
-                logger.warning(
-                    "前置+分级路由总预算（PRE_ROUTING_TOTAL_TIMEOUT_SEC）已用尽"
-                    f"（剩余 {remaining:.3f}s < 最小可用片 {min_attempt:.3f}s），"
-                    "停止尝试剩余模型，回退安全默认。"
-                )
-                break
-            attempt_timeout = min(attempt_timeout, remaining) if attempt_timeout > 0 else remaining
-
-        if attempt_timeout > 0:
-            logger.info(f"前置+分级路由：正在调用 {label}（上限 {attempt_timeout:.1f}s）...")
-        else:
-            logger.info(f"前置+分级路由：正在调用 {label}...")
-        try:
-            response_text = call_with_deadline(
-                lambda p=provider: _invoke_pre_dialog_routing_llm(p, system_prompt, user_prompt),
-                timeout_sec=attempt_timeout,
-                label=f"pre-routing:{label}",
-            )
-        except LlmDeadlineExceeded:
-            logger.warning(
-                f"前置+分级路由 {label} 超过 {attempt_timeout:.1f}s 无返回，直接切下一个模型。"
-            )
-            continue
-        except Exception as e:
-            logger.error(f"前置+分级路由 {label} 调用失败：{format_exception_inline(e)}")
-            continue
-
-        pre_route, grade_parsed = _parse_pre_dialog_routing_response(response_text)
-        if _is_routing_refusal(response_text):
-            logger.info(f"前置+分级路由 {label} 拒答，视为 NSFW 匹配。")
-            return _nsfw_pre_dialog_routing_match(f"refusal:{label.lower()}")
-
-        if _is_invalid_routing_response(response_text, grade_parsed):
-            logger.warning(f"前置+分级路由 {label} 输出无效，尝试下一容灾或安全默认。")
-            continue
-
-        dialog_grade = _build_dialog_grade_from_parsed(grade_parsed, query, history_context)
-        result = {
-            "nsfw": bool(pre_route.get("nsfw")),
-            "low_mood_intervention": bool(pre_route.get("low_mood_intervention")),
-            "dialog_grade": dialog_grade,
-        }
-        logger.info(
-            f"前置+分级路由结果（{label}）：nsfw={result['nsfw']} "
-            f"low_mood_intervention={result['low_mood_intervention']} "
-            f"tier={dialog_grade.get('tier')} score={dialog_grade.get('score')} "
-            f"(i={_safe_int(grade_parsed.get('importance_score'), -1)} "
-            f"c={_safe_int(grade_parsed.get('complexity_score'), -1)} "
-            f"r={_safe_int(grade_parsed.get('risk_score'), -1)} "
-            f"t={_safe_int(grade_parsed.get('tooling_score'), -1)})"
-        )
-        return result
-
-    logger.error("前置+分级路由全部失败或输出无效，回退为安全默认（NSFW=false）。")
-    return _safe_pre_dialog_routing_fallback("routing fallback")
-
+    dialog_grade = _build_dialog_grade_from_parsed(grade_parsed, query, history_context)
+    out = {
+        "nsfw": bool(pre_route.get("nsfw")),
+        "low_mood_intervention": bool(pre_route.get("low_mood_intervention")),
+        "dialog_grade": dialog_grade,
+    }
+    logger.info(
+        f"前置+分级路由结果（{result.label}）：nsfw={out['nsfw']} "
+        f"low_mood_intervention={out['low_mood_intervention']} "
+        f"tier={dialog_grade.get('tier')} score={dialog_grade.get('score')} "
+        f"confidences={result.confidences}"
+    )
+    return out
 
 
 def _call_nsfw_rewrite_text(

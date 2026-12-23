@@ -57,7 +57,7 @@ class ReloadProvidersMixin:
                 return SimpleNamespace(
                     GPT_PROXIES=[dict(x) for x in mod.GPT_PROXIES],
                     DEEPSEEK_PROXIES=[dict(x) for x in mod.DEEPSEEK_PROXIES],
-                    GPT_CODEYU_BASE_URL=mod.GPT_CODEYU_BASE_URL,
+                    GPT_DRAGON_BASE_URL=mod.GPT_DRAGON_BASE_URL,
                     FIREWORKS_BASE_URL=mod.FIREWORKS_BASE_URL,
                     PROVIDER_PATH_POLICIES=dict(mod.PROVIDER_PATH_POLICIES),
                 )
@@ -95,53 +95,53 @@ class EnsureOpenaiV1Test(unittest.TestCase):
         self.assertIsNone(providers._ensure_openai_v1(None))
 
     def test_gpt_and_grok_proxy_configs_end_with_v1(self):
-
-        self.assertIn("/v1", providers.GPT_CODEYU_BASE_URL)
+        self.assertFalse(hasattr(providers, "GPT_CODEYU_BASE_URL"))
+        self.assertFalse(hasattr(providers, "GPT_CODEYU_API_KEY"))
         self.assertIn("/v1", providers.GROK_CODEYU_BASE_URL)
         self.assertIn("/v1", providers.GPT_DRAGON_BASE_URL)
         self.assertIn("/v1", providers.GROK_DRAGON_BASE_URL)
 
     def test_env_specs_document_v1_defaults(self):
         specs = _url_spec_defaults()
-
-        self.assertEqual(specs["GPT_CODEYU_BASE_URL"], "https://codeyu.shop/v1")
+        self.assertNotIn("GPT_CODEYU_BASE_URL", specs)
+        self.assertEqual(specs["GPT_DRAGON_BASE_URL"], "https://newapi.dragon3api.com/v1")
         self.assertEqual(specs["GROK_CODEYU_BASE_URL"], "https://codeyu.shop/v1")
 
 
 class GptTwoHopsTest(ReloadProvidersMixin, unittest.TestCase):
-    """GPT 代理路顺序、名称与独立 URL/key。"""
+    """GPT 只保留 Dragon 代理；Codeyu 已彻底移除。"""
 
-    def test_proxy_in_order(self):
+    def test_codeyu_env_is_ignored(self):
         p = self._reload_with(
-            GPT_CODEYU_BASE_URL="",
+            GPT_CODEYU_BASE_URL="https://codeyu.shop/v1",
             GPT_CODEYU_API_KEY="key-proxy1",
+            GPT_DRAGON_API_KEY="",
         )
-        self.assertIn("Codeyu", [x["name"] for x in p.GPT_PROXIES])
-        codeyu = next(x for x in p.GPT_PROXIES if x["name"] == "Codeyu")
-        self.assertEqual(codeyu["base_url"], "https://codeyu.shop/v1")
-        self.assertEqual(codeyu["api_key"], "key-proxy1")
+        self.assertNotIn("Codeyu", [x["name"] for x in p.GPT_PROXIES])
+        self.assertEqual(p.GPT_PROXIES, [])
+        self.assertFalse(hasattr(providers, "GPT_CODEYU"))
 
-    def test_proxy1_url_default_and_custom_override(self):
-        p = self._reload_with(GPT_CODEYU_BASE_URL="", GPT_CODEYU_API_KEY="k")
-        self.assertEqual(p.GPT_CODEYU_BASE_URL, "https://codeyu.shop/v1")
-        p = self._reload_with(
-            GPT_CODEYU_BASE_URL="https://gpt-relay.example", GPT_CODEYU_API_KEY="k"
-        )
-        self.assertEqual(p.GPT_CODEYU_BASE_URL, "https://gpt-relay.example/v1")
+    def test_dragon_proxy_built_when_key_present(self):
+        p = self._reload_with(GPT_DRAGON_API_KEY="key-dragon")
+        self.assertEqual([x["name"] for x in p.GPT_PROXIES], ["Dragon"])
+        self.assertEqual(p.GPT_PROXIES[0]["api_key"], "key-dragon")
+        self.assertTrue(p.GPT_PROXIES[0]["base_url"].rstrip("/").endswith("/v1"))
 
     def test_proxy_without_key_is_not_built(self):
         p = self._reload_with(
-            GPT_CODEYU_BASE_URL="",
+            GPT_DRAGON_API_KEY="",
             GPT_CODEYU_API_KEY="",
         )
-        self.assertNotIn("Codeyu", [x["name"] for x in p.GPT_PROXIES])
+        self.assertEqual(p.GPT_PROXIES, [])
 
     def test_proxy_order_survives_policy(self):
-
-
         self.assertEqual(
             providers.PROVIDER_PATH_POLICIES["gpt"].resolved_order(),
             ("proxies", "openrouter", "official"),
+        )
+        self.assertEqual(
+            providers.PROVIDER_ROUTE_CATALOG["gpt"],
+            ("dragon", "openrouter", "official"),
         )
 
 

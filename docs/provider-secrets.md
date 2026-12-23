@@ -3,7 +3,7 @@
 Route IDs and labels use upstream site names: `dragon` (Dragon), `codeyu`
 (Codeyu), `fireworks_pro` (Fireworks DeepSeek Pro), `mumu` (MUMU) and `official`.
 Claude only uses the Dragon proxy plus OpenRouter and the official endpoint; GPT
-and Grok keep a single Codeyu proxy route. Gemini and DeepSeek try MUMU first when
+uses Dragon only; Grok keeps a single Codeyu proxy route. Gemini and DeepSeek try MUMU first when
 their own MUMU key is configured, then their remaining proxies and the official
 endpoint (OpenRouter stays last). MUMU uses separate credentials per protocol:
 `GEMINI_MUMU_API_KEY` serves Gemini over the native Google protocol at
@@ -35,7 +35,6 @@ uses the value you configured separately.
 | Previously used secret | New secret |
 |---|---|
 | `GEMINI_PROXY_KEY` | `GEMINI_CODEYU_API_KEY` |
-| `GPT_PROXY_KEY` | `GPT_CODEYU_API_KEY` |
 | Newly added | `GROK_CODEYU_API_KEY` |
 
 Gateway secrets added for Dragon (`sk-...` values are stored only in
@@ -59,7 +58,9 @@ defaults (`https://newapi.dragon3api.com`), so only the keys need to be stored.
 
 Claude's Codeyu proxy tiers were retired: the `CLAUDE_PROXY_KEY_*` secrets,
 the `CLAUDE_CODEYU_*` environment variables and the `codeyu_base` /
-`codeyu_prime` / `codeyu_max` routes are no longer read.
+`codeyu_prime` / `codeyu_max` routes are no longer read. GPT's Codeyu proxy was
+also retired: `GPT_CODEYU_API_KEY`, `GPT_CODEYU_BASE_URL` and the `codeyu` GPT
+route are no longer read; GPT only uses Dragon.
 
 The registered `tenshi` instance runs in the `tenshi` GitHub Environment. There
 are currently no secrets in that Environment, so repository secrets are used.
@@ -70,7 +71,7 @@ workflow uses repository secrets.
 ## Public endpoint settings
 
 Proxy URLs live in the public model catalog and remain editable through the
-console. Gemini Codeyu uses `https://codeyu.shop`; GPT and Grok Codeyu use
+console. Gemini Codeyu uses `https://codeyu.shop`; Grok Codeyu uses
 `https://codeyu.shop/v1`. No provider URL needs to be stored as an Actions
 secret or variable.
 

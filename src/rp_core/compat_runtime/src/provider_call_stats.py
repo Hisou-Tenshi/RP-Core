@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import re
 import threading
 import time
 
@@ -22,11 +23,12 @@ _PROVIDERS = {
     "qwen",
     "magmarouter",
     "openrouter",
+    "decision",
 }
 _ROUTES_BY_PROVIDER = {
     "claude": {"dragon", "openrouter", "official"},
     "gemini": {"codeyu", "dragon", "mumu", "openrouter", "official"},
-    "gpt": {"codeyu", "dragon", "openrouter", "official"},
+    "gpt": {"dragon", "openrouter", "official"},
     "grok": {"codeyu", "dragon", "openrouter", "official"},
     "deepseek": {"official", "dragon", "fireworks_pro", "mumu", "openrouter"},
     "glm": {"official", "dragon", "openrouter"},
@@ -37,8 +39,20 @@ _ROUTES_BY_PROVIDER = {
 }
 _LEGACY_ROUTE_IDS = {
     "gemini": {"proxy1": "codeyu"},
-    "gpt": {"proxy1": "codeyu"},
 }
+_DECISION_DIMENSIONS = ("noul", "choice", "score")
+_DECISION_MODEL_SLUGS = {
+    "perplexity/pplx-decider-v1.3:free",
+    "celeris/celeris-1.1-decision",
+    "respan/span-02",
+    "google/gemini-decision-2",
+}
+_GPT_DECISION_MODEL_RE = re.compile(r"^gpt-[A-Za-z0-9._-]{1,60}$")
+
+
+def decision_model_allowed(model: str) -> bool:
+    slug = str(model or "").strip()
+    return slug in _DECISION_MODEL_SLUGS or bool(_GPT_DECISION_MODEL_RE.fullmatch(slug))
 
 
 def route_id(provider: str, path: dict) -> str:
@@ -64,10 +78,6 @@ def route_id(provider: str, path: dict) -> str:
             "gemini proxy": "codeyu",
             "mumu": "mumu",
         },
-        "gpt": {
-            "codeyu": "codeyu",
-            "gpt proxy": "codeyu",
-        },
         "grok": {
             "codeyu": "codeyu",
         },
@@ -85,17 +95,7 @@ def _history_path() -> Path:
     return data_root / "data" / "provider_call_history.json"
 
 
-def record_default(provider: str, *, success: bool) -> None:
-    """Record a call that used the provider's own default (official) path."""
-    record(provider, {"name": "official", "is_official": True}, success=success)
-
-
-def record(provider: str, path: dict, *, success: bool) -> None:
-    """Persist route metadata only; never store prompt, model output, host, or key."""
-    provider = str(provider or "").lower()
-    route = route_id(provider, path or {})
-    if provider not in _PROVIDERS or route not in _ROUTES_BY_PROVIDER.get(provider, set()):
-        return
+def _append_row(row: dict) -> None:
     target = _history_path()
     try:
         with _LOCK:
@@ -108,14 +108,7 @@ def record(provider: str, path: dict, *, success: bool) -> None:
                 existing = []
             if not isinstance(existing, list):
                 existing = []
-            existing.append(
-                {
-                    "ts": time.time(),
-                    "provider": provider,
-                    "route": route,
-                    "outcome": "success" if success else "failure",
-                }
-            )
+            existing.append(row)
             temporary = target.with_name(target.name + ".tmp")
             temporary.write_text(
                 json.dumps(existing[-_HISTORY_LIMIT:], separators=(",", ":")) + "\n",
@@ -124,3 +117,48 @@ def record(provider: str, path: dict, *, success: bool) -> None:
             temporary.replace(target)
     except OSError:
         return
+
+
+def record_default(provider: str, *, success: bool) -> None:
+    """Record a call that used the provider's own default (official) path."""
+    record(provider, {"name": "official", "is_official": True}, success=success)
+
+
+def record(provider: str, path: dict, *, success: bool) -> None:
+    """Persist route metadata only; never store prompt, model output, host, or key."""
+    provider = str(provider or "").lower()
+    route = route_id(provider, path or {})
+    if provider not in _PROVIDERS or route not in _ROUTES_BY_PROVIDER.get(provider, set()):
+        return
+    _append_row(
+        {
+            "ts": time.time(),
+            "provider": provider,
+            "route": route,
+            "outcome": "success" if success else "failure",
+        }
+    )
+
+
+def record_decision(
+    model: str,
+    *,
+    success: bool,
+    adopted: bool = False,
+    dimensions: tuple[str, ...] | list[str] = (),
+) -> None:
+    """Persist one decision-model attempt (model slug + outcome + adoption)."""
+    slug = str(model or "").strip()
+    if not decision_model_allowed(slug):
+        return
+    dims = [dim for dim in _DECISION_DIMENSIONS if dim in {str(d) for d in (dimensions or ())}]
+    _append_row(
+        {
+            "ts": time.time(),
+            "provider": "decision",
+            "route": slug,
+            "outcome": "success" if success else "failure",
+            "adopted": bool(success and adopted),
+            "dimensions": dims if success else [],
+        }
+    )

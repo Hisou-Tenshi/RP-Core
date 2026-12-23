@@ -92,7 +92,7 @@ CONFIG = validate_config(json.loads((BASE / "model-config.json").read_text()))
 ROUTE_CATALOG = {
     "claude": {"dragon", "openrouter", "official"},
     "gemini": {"codeyu", "dragon", "mumu", "openrouter", "official"},
-    "gpt": {"codeyu", "dragon", "openrouter", "official"},
+    "gpt": {"dragon", "openrouter", "official"},
     "grok": {"codeyu", "dragon", "openrouter", "official"},
     "deepseek": {"official", "dragon", "fireworks_pro", "mumu", "openrouter"},
     "glm": {"official", "dragon", "openrouter"},

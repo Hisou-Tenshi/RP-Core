@@ -118,7 +118,7 @@ disabled until all credentials and the administrator list are present.
 
 Route checkboxes use **checked = enabled**, unchecked = disabled. With the current
 empty disabled lists all routes are checked. Claude's proxy route uses Dragon;
-Gemini, GPT and Grok use Dragon and Codeyu instead of numbered proxies.
+Gemini and Grok use Dragon and Codeyu instead of numbered proxies; GPT uses Dragon only.
 
 Provider order on every page is Claude, Gemini, Grok, ChatGPT, DeepSeek, GLM, KIMI,
 Qwen, OpenRouter, MagmaRouter. Routing rows and provider cards can be reordered by

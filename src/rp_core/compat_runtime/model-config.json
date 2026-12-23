@@ -440,7 +440,6 @@
   },
   "environment": {
     "GEMINI_CODEYU_BASE_URL": "https://codeyu.shop",
-    "GPT_CODEYU_BASE_URL": "https://codeyu.shop/v1",
     "GROK_CODEYU_BASE_URL": "https://codeyu.shop/v1",
     "GEMINI_MUMU_BASE_URL": "https://api.mutoken.vip",
     "DEEPSEEK_MUMU_BASE_URL": "https://api.mutoken.vip/v1"
@@ -511,7 +510,6 @@
     "gpt": {
       "order": [
         "dragon",
-        "codeyu",
         "openrouter",
         "official"
       ],

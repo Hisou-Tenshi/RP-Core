@@ -21,7 +21,7 @@ export function validateConfig(value) {
   const routeCatalog = {
     claude:['dragon','openrouter','official'],
     gemini:['mumu','dragon','codeyu','official','openrouter'],
-    gpt:['codeyu','dragon','openrouter','official'],
+    gpt:['dragon','openrouter','official'],
     grok:['dragon','codeyu','openrouter','official'],
     deepseek:['mumu','official','dragon','fireworks_pro','openrouter'],
     glm:['official','dragon','openrouter'],

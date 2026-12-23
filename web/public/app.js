@@ -5,7 +5,7 @@ const labels = {health:'通路探活',models:'模型注册表',model_routes:'模
 const pathCatalog = {
   claude:[['dragon','Dragon'],['openrouter','OpenRouter'],['official','Official']],
   gemini:[['mumu','MUMU'],['dragon','Dragon'],['codeyu','Codeyu'],['official','Official'],['openrouter','OpenRouter']],
-  gpt:[['codeyu','Codeyu'],['dragon','Dragon'],['openrouter','OpenRouter'],['official','OpenAI 官方']],
+  gpt:[['dragon','Dragon'],['openrouter','OpenRouter'],['official','OpenAI 官方']],
   grok:[['dragon','Dragon'],['codeyu','Codeyu'],['openrouter','OpenRouter'],['official','Grok 官方']],
   deepseek:[['mumu','MUMU'],['official','DeepSeek 官方'],['dragon','Dragon'],['fireworks_pro','Fireworks DeepSeek Pro'],['openrouter','OpenRouter']],
   glm:[['official','GLM 官方'],['dragon','Dragon'],['openrouter','OpenRouter']],
@@ -15,7 +15,6 @@ const pathCatalog = {
 };
 const legacyRouteIds = {
   gemini:{proxy1:'codeyu'},
-  gpt:{proxy1:'codeyu'},
 };
 const canonicalRouteId = (provider,route) => legacyRouteIds[provider]?.[route]||route;
 const routeLabel = (provider,route) => (pathCatalog[provider]||[])
@@ -45,7 +44,6 @@ function deepseekTailOrder(config = state.config) {
 }
 const legacyPathNames = {
   gemini:{'Gemini Proxy':'Codeyu'},
-  gpt:{'GPT Proxy':'Codeyu'},
 };
 const pathName = (provider,name) => legacyPathNames[provider]?.[name]||name;
 const historyPath = (sample,provider,name) => Object.entries(sample.providers?.[provider]?.paths||{})
@@ -179,7 +177,7 @@ function renderHealth() {
   const compareProviders = ([a],[b]) => (providerRank.get(a)??Infinity)-(providerRank.get(b)??Infinity)||a.localeCompare(b);
   if(calls){
     const labelsByProvider=Object.fromEntries((state.config?.providers||[]).map(p=>[p.key,p.label]));
-    const entries=Object.entries(calls.providers||{}).sort(compareProviders).flatMap(([provider,routes])=>{
+    const entries=Object.entries(calls.providers||{}).filter(([provider])=>provider!=='decision').sort(compareProviders).flatMap(([provider,routes])=>{
       const rank=new Map(orderedRouteIds(provider).map((id,i)=>[id,i]));
       const routeRank=route=>rank.get(canonicalRouteId(provider,route))??Infinity;
       return Object.entries(routes||{}).sort(([a],[b])=>routeRank(a)-routeRank(b)||a.localeCompare(b))
@@ -202,6 +200,29 @@ function renderHealth() {
       ${callCountCell(item.failure,'red',maxCount)}
     </tr>`).join('');
     html+=`<section class="panel call-stats"><div class="panel-header"><div><h2>${title} · 共 ${Number(calls.sample_size)||0} 次</h2><p>${note}只发布厂商、代理/官方和计数，不包含模型输入、回复或密钥。</p></div><small>更新于 ${time(calls.generated_at_utc)}</small></div><div class="table-scroll"><table><thead><tr><th>厂商</th><th>代理 / 官方</th><th>调用</th><th>成功</th><th>失败</th></tr></thead><tbody>${rows||'<tr><td colspan="5">当前窗口暂无调用</td></tr>'}</tbody></table></div></section>`;
+    const decisionOrder=['perplexity/pplx-decider-v1.3:free','celeris/celeris-1.1-decision','respan/span-02','google/gemini-decision-2'];
+    const decisionRank=slug=>{const index=decisionOrder.indexOf(slug);return index>=0?index:(slug.startsWith('gpt-')?decisionOrder.length:decisionOrder.length+1);};
+    const decisionEntries=Object.entries(calls.providers?.decision||{}).sort(([a],[b])=>decisionRank(a)-decisionRank(b)||a.localeCompare(b));
+    if(decisionEntries.length){
+      const decisionRate=(stats,dim)=>{
+        const detail=stats?.dimensions?.[dim]||{};
+        const total=Number(detail.success)||0;
+        const adopted=Number(detail.adopted)||0;
+        if(!total) return '–';
+        const pct=Math.round(1000*adopted/total)/10;
+        return `<span title="${adopted}/${total}">${pct}% <small>(${adopted}/${total})</small></span>`;
+      };
+      const decisionRows=decisionEntries.map(([model,stats])=>`<tr>
+        <td>${escape(model)}</td>
+        <td>${Number(stats?.calls)||0}</td>
+        <td>${Number(stats?.success)||0}</td>
+        <td>${Number(stats?.failure)||0}</td>
+        <td>${decisionRate(stats,'noul')}</td>
+        <td>${decisionRate(stats,'choice')}</td>
+        <td>${decisionRate(stats,'score')}</td>
+      </tr>`).join('');
+      html+=`<section class="panel decision-stats"><div class="panel-header"><div><h2>决策模型统计</h2><p>按模型统计调用连通/失败次数，以及成功回复中二元判断（noul）、选择（choice）、打分（score）结果的最终被采信率。</p></div></div><div class="table-scroll"><table><thead><tr><th>决策模型</th><th>调用</th><th>成功</th><th>失败</th><th>二元采信率</th><th>选择采信率</th><th>打分采信率</th></tr></thead><tbody>${decisionRows}</tbody></table></div></section>`;
+    }
   }
   html+='<div class="section-heading"><div><h2>模型 × 通路</h2><p>非生成检查 · 只验证可达性、鉴权和模型支持，不代表真实生成质量</p></div><div class="legend"><span><i style="background:var(--ok)"></i>可用</span><span><i style="background:var(--warn-mark)"></i>部分可用 / 告警</span><span><i style="background:var(--bad)"></i>不可用</span><span><i style="background:var(--unknown)"></i>未判定</span></div></div>';
   if (stale || mismatch) html+='<div class="hint">过期结果或与当前模型配置不一致的结果不会用于阻断运行时通路。可触发新探活后再检查。</div>';

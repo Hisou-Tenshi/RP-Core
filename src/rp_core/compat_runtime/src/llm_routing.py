@@ -495,7 +495,7 @@ def build_gpt_paths(
     gpt_base_url: str | None,
     proxy_configs: Iterable[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    """GPT 通路:GPT 代理 → OpenRouter → 官方。"""
+    """GPT 通路:Dragon → OpenRouter → 官方（Codeyu 代理已移除）。"""
     import tenshi_config
 
     return build_provider_paths(

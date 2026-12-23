@@ -1,17 +1,4 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-
-
-
-
-
-
-
-
-
-
-
-
-
 from __future__ import annotations
 
 import json
@@ -19,6 +6,7 @@ import os
 import sys
 import time
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "src")
@@ -30,11 +18,27 @@ os.environ.setdefault("DEEPSEEK_API_KEY", "dummy-for-tests")
 
 IMPORT_ERROR: Exception | None = None
 try:
+    import decision_models
     import grok_modules
+    import provider_health
     import tenshi_config
     from llm_compat import LlmDeadlineExceeded, call_with_deadline
 except Exception as e:
     IMPORT_ERROR = e
+
+
+def _good_answers():
+    return {
+        "nsfw": {"type": "noul", "noul": 0.05, "confidence": 0.95},
+        "low_mood_intervention": {"type": "noul", "noul": 0.05, "confidence": 0.95},
+        "risk_flag": {"type": "noul", "noul": 0.05, "confidence": 0.95},
+        "risk_kind": {"type": "choice", "choice": "none", "confidence": 0.95},
+        "subtext": {"type": "score", "score": 2.0, "confidence": 0.9},
+        "persona_pressure": {"type": "score", "score": 3.0, "confidence": 0.9},
+        "narrative_span": {"type": "score", "score": 2.0, "confidence": 0.9},
+        "staging_craft": {"type": "score", "score": 3.0, "confidence": 0.9},
+        "tactical_logic": {"type": "score", "score": 0.0, "confidence": 0.9},
+    }
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"依赖不可用：{IMPORT_ERROR}")
@@ -74,7 +78,7 @@ class CallWithDeadlineTest(unittest.TestCase):
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"依赖不可用：{IMPORT_ERROR}")
 class PreDialogRoutingTimeoutTest(unittest.TestCase):
-    """2/3/4) 前置路由：单模型超时 → 切下一个；总预算兜底。"""
+    """2/3/4) 前置决策链：单模型超时 → 切下一个；总预算兜底。"""
 
     QUERY = "今天晚饭吃什么好呢？"
 
@@ -93,85 +97,100 @@ class PreDialogRoutingTimeoutTest(unittest.TestCase):
     )
 
     def setUp(self):
-        self._orig_invoke = grok_modules._invoke_pre_dialog_routing_llm
+        self._orig_key = tenshi_config.OPENROUTER_API_KEY
+        self._orig_url = tenshi_config.OPENROUTER_BASE_URL
         self._orig_per = tenshi_config.PRE_ROUTING_PROVIDER_TIMEOUT_SEC
         self._orig_total = tenshi_config.PRE_ROUTING_TOTAL_TIMEOUT_SEC
         self._orig_min = tenshi_config.PRE_ROUTING_MIN_ATTEMPT_SEC
-
+        tenshi_config.OPENROUTER_API_KEY = "fixture-openrouter"
+        tenshi_config.OPENROUTER_BASE_URL = "https://openrouter.example/api/v1"
         self.calls: list[str] = []
+        self.health = mock.patch.object(provider_health, "provider_enabled", return_value=True)
+        self.health.start()
 
     def tearDown(self):
-        grok_modules._invoke_pre_dialog_routing_llm = self._orig_invoke
+        self.health.stop()
+        tenshi_config.OPENROUTER_API_KEY = self._orig_key
+        tenshi_config.OPENROUTER_BASE_URL = self._orig_url
         tenshi_config.PRE_ROUTING_PROVIDER_TIMEOUT_SEC = self._orig_per
         tenshi_config.PRE_ROUTING_TOTAL_TIMEOUT_SEC = self._orig_total
         tenshi_config.PRE_ROUTING_MIN_ATTEMPT_SEC = self._orig_min
 
-    def _set_hang(self, hang_providers, *, good_provider=None, hang_sec=0.8):
-        """挂起指定 provider；其余（或 good_provider）返回一份合法路由 JSON。"""
-
-        def _fake(provider, system_prompt, user_prompt):
-            self.calls.append(provider)
-            if provider in hang_providers:
+    def _patch_decision(self, *, hang_models=(), fail_models=(), hang_sec=0.8):
+        def fake_decision(*, state, questions, model, timeout_sec=None):
+            self.calls.append(model)
+            if model in fail_models:
+                raise RuntimeError(f"{model} upstream 500")
+            if model in hang_models:
                 time.sleep(hang_sec)
-                return self.GOOD_ROUTING_JSON
-            if good_provider is None or provider == good_provider:
-                return self.GOOD_ROUTING_JSON
-            raise AssertionError(f"不该调用 {provider}")
+            return {"answers": _good_answers(), "model": model, "provider": "fixture"}
 
-        grok_modules._invoke_pre_dialog_routing_llm = _fake
+        return mock.patch.object(
+            decision_models, "call_openrouter_decision", side_effect=fake_decision
+        )
 
-    def test_hung_first_provider_falls_through_to_next_model(self):
-        """GPT 卡住 → 到点放弃 → 用 Claude Haiku 的结果，而不是等 GPT 回来。"""
+    def _patch_gpt(self, *, text=None, hang_sec=0.0):
+        def fake_gpt(model_name, system_prompt, messages):
+            self.calls.append("gpt")
+            if hang_sec:
+                time.sleep(hang_sec)
+            return (text if text is not None else self.GOOD_ROUTING_JSON), ""
+
+        return mock.patch.object(grok_modules, "call_gpt", side_effect=fake_gpt)
+
+    def test_hung_first_model_falls_through_to_next_model(self):
+        """pplx 卡住 → 到点放弃 → 用 Celeris 的结果。"""
         tenshi_config.PRE_ROUTING_PROVIDER_TIMEOUT_SEC = 0.2
         tenshi_config.PRE_ROUTING_TOTAL_TIMEOUT_SEC = 30.0
-        self._set_hang({"gpt"}, good_provider="claude")
+        with self._patch_decision(hang_models={"perplexity/pplx-decider-v1.3:free"}):
+            started = time.monotonic()
+            result = grok_modules.run_pre_dialog_routing(self.QUERY)
+            elapsed = time.monotonic() - started
 
-        started = time.monotonic()
-        result = grok_modules.run_pre_dialog_routing(self.QUERY)
-        elapsed = time.monotonic() - started
-
-        self.assertEqual(self.calls[:2], ["gpt", "claude"])
+        self.assertEqual(
+            self.calls[:2],
+            ["perplexity/pplx-decider-v1.3:free", "celeris/celeris-1.1-decision"],
+        )
         self.assertFalse(result["nsfw"])
         self.assertEqual(result["dialog_grade"]["tier"], "low")
-
         self.assertLess(elapsed, 0.7)
 
-    def test_all_providers_hung_stops_at_total_budget(self):
+    def test_all_models_hung_stops_at_total_budget(self):
         """整条链都卡死：总预算用尽即停，回退安全默认（不会逐个等满）。"""
         tenshi_config.PRE_ROUTING_PROVIDER_TIMEOUT_SEC = 0.2
         tenshi_config.PRE_ROUTING_TOTAL_TIMEOUT_SEC = 0.5
-        self._set_hang({"gpt", "claude", "gemini", "grok", "openrouter", "deepseek"}, hang_sec=1.2)
-
-        started = time.monotonic()
-        result = grok_modules.run_pre_dialog_routing(self.QUERY)
-        elapsed = time.monotonic() - started
+        hang = {
+            "perplexity/pplx-decider-v1.3:free",
+            "celeris/celeris-1.1-decision",
+            "google/gemini-decision-2",
+        }
+        with self._patch_decision(hang_models=hang, hang_sec=1.2), self._patch_gpt(hang_sec=1.2):
+            started = time.monotonic()
+            result = grok_modules.run_pre_dialog_routing(self.QUERY)
+            elapsed = time.monotonic() - started
 
         self.assertFalse(result["nsfw"])
         self.assertEqual(result["dialog_grade"]["tier"], "medium")
         self.assertEqual(result["dialog_grade"]["reason"], "routing fallback")
         self.assertLess(elapsed, 1.0)
-
         self.assertLessEqual(len(self.calls), 4)
 
     def test_total_budget_clamps_the_per_model_timeout(self):
-        """总预算比单模型上限还小时，就用剩余预算当该模型的上限（不等满单模型上限）。
-
-        链首拿到的是「剩余预算 0.4s」而不是单模型上限 10s；它挂起后总预算见底，
-        剩余量低于 PRE_ROUTING_MIN_ATTEMPT_SEC（最小可用片），因此直接停链、不再试第二个模型。
-        断言 `calls == ["gpt"]` 依赖的就是这条「不开注定失败的新请求」规则——
-        早先只判 `remaining <= 0` 时，剩下的零点几毫秒可能仍为正数，
-        于是概率性地多起一次 gemini（本用例曾因此 flaky）。
-        """
+        """总预算比单模型上限还小时，用剩余预算当该模型上限。"""
         tenshi_config.PRE_ROUTING_PROVIDER_TIMEOUT_SEC = 10.0
         tenshi_config.PRE_ROUTING_TOTAL_TIMEOUT_SEC = 0.4
         tenshi_config.PRE_ROUTING_MIN_ATTEMPT_SEC = 0.1
-        self._set_hang({"gpt", "gemini", "grok", "openrouter", "deepseek"}, hang_sec=1.5)
+        hang = {
+            "perplexity/pplx-decider-v1.3:free",
+            "celeris/celeris-1.1-decision",
+            "google/gemini-decision-2",
+        }
+        with self._patch_decision(hang_models=hang, hang_sec=1.5), self._patch_gpt(hang_sec=1.5):
+            started = time.monotonic()
+            result = grok_modules.run_pre_dialog_routing(self.QUERY)
+            elapsed = time.monotonic() - started
 
-        started = time.monotonic()
-        result = grok_modules.run_pre_dialog_routing(self.QUERY)
-        elapsed = time.monotonic() - started
-
-        self.assertEqual(self.calls, ["gpt"])
+        self.assertEqual(self.calls, ["perplexity/pplx-decider-v1.3:free"])
         self.assertLess(elapsed, 1.0)
         self.assertEqual(result["dialog_grade"]["reason"], "routing fallback")
 
@@ -180,31 +199,31 @@ class PreDialogRoutingTimeoutTest(unittest.TestCase):
         tenshi_config.PRE_ROUTING_PROVIDER_TIMEOUT_SEC = 10.0
         tenshi_config.PRE_ROUTING_TOTAL_TIMEOUT_SEC = 0.4
         tenshi_config.PRE_ROUTING_MIN_ATTEMPT_SEC = 0.0
-        self._set_hang({"gpt", "gemini", "grok", "openrouter", "deepseek"}, hang_sec=1.5)
-
-        result = grok_modules.run_pre_dialog_routing(self.QUERY)
-
+        hang = {
+            "perplexity/pplx-decider-v1.3:free",
+            "celeris/celeris-1.1-decision",
+            "google/gemini-decision-2",
+        }
+        with self._patch_decision(hang_models=hang, hang_sec=1.5), self._patch_gpt(hang_sec=1.5):
+            result = grok_modules.run_pre_dialog_routing(self.QUERY)
 
         self.assertGreaterEqual(len(self.calls), 1)
-        self.assertEqual(self.calls[0], "gpt")
+        self.assertEqual(self.calls[0], "perplexity/pplx-decider-v1.3:free")
         self.assertEqual(result["dialog_grade"]["reason"], "routing fallback")
 
     def test_fast_failure_within_budget_still_uses_next_provider(self):
         """链首快速报错（不是挂起）时，预算内继续用下一个模型。"""
         tenshi_config.PRE_ROUTING_PROVIDER_TIMEOUT_SEC = 10.0
         tenshi_config.PRE_ROUTING_TOTAL_TIMEOUT_SEC = 5.0
+        with self._patch_decision(
+            fail_models={"perplexity/pplx-decider-v1.3:free"}
+        ):
+            result = grok_modules.run_pre_dialog_routing(self.QUERY)
 
-        def _fake(provider, system_prompt, user_prompt):
-            self.calls.append(provider)
-            if provider == "gpt":
-                raise RuntimeError("upstream 500")
-            return self.GOOD_ROUTING_JSON
-
-        grok_modules._invoke_pre_dialog_routing_llm = _fake
-
-        result = grok_modules.run_pre_dialog_routing(self.QUERY)
-
-        self.assertEqual(self.calls[:2], ["gpt", "claude"])
+        self.assertEqual(
+            self.calls[:2],
+            ["perplexity/pplx-decider-v1.3:free", "celeris/celeris-1.1-decision"],
+        )
         self.assertFalse(result["nsfw"])
 
     def test_config_defaults_are_exposed(self):

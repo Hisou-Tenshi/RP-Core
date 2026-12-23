@@ -123,12 +123,27 @@ def sanitize(raw, instance, run_id, config_bytes):
     }
 
 
+DECISION_MODEL_SLUGS = {
+    "perplexity/pplx-decider-v1.3:free",
+    "celeris/celeris-1.1-decision",
+    "respan/span-02",
+    "google/gemini-decision-2",
+}
+DECISION_DIMENSIONS = ("noul", "choice", "score")
+
+
+def _decision_route_allowed(route: str) -> bool:
+    return route in DECISION_MODEL_SLUGS or bool(
+        re.fullmatch(r"gpt-[A-Za-z0-9._-]{1,60}", route)
+    )
+
+
 def sanitize_call_history(path: Path | None) -> dict:
     """Aggregate the latest 500 allowed attempts across all providers."""
     allowed = {
         "claude": {"dragon", "openrouter", "official"},
         "gemini": {"mumu", "dragon", "codeyu", "official", "openrouter"},
-        "gpt": {"codeyu", "dragon", "openrouter", "official"},
+        "gpt": {"dragon", "openrouter", "official"},
         "grok": {"dragon", "codeyu", "openrouter", "official"},
         "deepseek": {"mumu", "official", "dragon", "fireworks_pro", "openrouter"},
         "glm": {"official", "dragon", "openrouter"},
@@ -145,7 +160,6 @@ def sanitize_call_history(path: Path | None) -> dict:
         rows = []
     legacy = {
         "gemini": {"proxy1": "codeyu"},
-        "gpt": {"proxy1": "codeyu"},
     }
     counts = {}
     accepted = 0
@@ -156,12 +170,39 @@ def sanitize_call_history(path: Path | None) -> dict:
         provider, route, outcome = row.get("provider"), row.get("route"), row.get("outcome")
         if not isinstance(provider, str) or not isinstance(route, str):
             continue
+        if outcome not in ("success", "failure"):
+            continue
+        if provider == "decision":
+            if not _decision_route_allowed(route):
+                continue
+            stats = counts.setdefault("decision", {}).setdefault(
+                route,
+                {
+                    "calls": 0,
+                    "success": 0,
+                    "failure": 0,
+                    "dimensions": {
+                        dim: {"success": 0, "adopted": 0} for dim in DECISION_DIMENSIONS
+                    },
+                },
+            )
+            stats["calls"] += 1
+            stats[outcome] += 1
+            if outcome == "success":
+                dims = row.get("dimensions")
+                dims = dims if isinstance(dims, list) else []
+                adopted = row.get("adopted") is True
+                for dim in DECISION_DIMENSIONS:
+                    if dim in dims:
+                        stats["dimensions"][dim]["success"] += 1
+                        if adopted:
+                            stats["dimensions"][dim]["adopted"] += 1
+            accepted += 1
+            if accepted == CALL_HISTORY_LIMIT:
+                break
+            continue
         route = legacy.get(provider, {}).get(route, route)
-        if (
-            provider not in allowed
-            or route not in allowed[provider]
-            or outcome not in ("success", "failure")
-        ):
+        if provider not in allowed or route not in allowed[provider]:
             continue
         stats = counts.setdefault(provider, {}).setdefault(
             route, {"calls": 0, "success": 0, "failure": 0}

@@ -44,9 +44,6 @@ __all__ = [
     "GEMINI_CODEYU",
     "GEMINI_OPENROUTER",
     "GEMINI_PROXIES",
-    "GPT_CODEYU_BASE_URL",
-    "GPT_CODEYU_API_KEY",
-    "GPT_CODEYU",
     "GPT_PROXIES",
     "GROK_CODEYU_BASE_URL",
     "GROK_CODEYU_API_KEY",
@@ -248,20 +245,6 @@ if GEMINI_CODEYU is not None:
 if GEMINI_DRAGON is not None:
     GEMINI_PROXIES.append(dict(GEMINI_DRAGON))
 
-GPT_CODEYU_BASE_URL = _ensure_openai_v1(
-    _env("GPT_CODEYU_BASE_URL", default="https://codeyu.shop/v1")
-)
-GPT_CODEYU_API_KEY = _env("GPT_CODEYU_API_KEY")
-GPT_CODEYU: dict | None = None
-if GPT_CODEYU_API_KEY and GPT_CODEYU_BASE_URL:
-    GPT_CODEYU = {
-        "name": "Codeyu",
-        "route_id": "codeyu",
-        "api_key": GPT_CODEYU_API_KEY,
-        "base_url": GPT_CODEYU_BASE_URL,
-    }
-
-
 GPT_DRAGON_BASE_URL = _ensure_openai_v1(
     _env("GPT_DRAGON_BASE_URL", default="https://newapi.dragon3api.com")
 )
@@ -277,8 +260,6 @@ if GPT_DRAGON_API_KEY and GPT_DRAGON_BASE_URL:
 
 
 GPT_PROXIES: list[dict] = []
-if GPT_CODEYU is not None:
-    GPT_PROXIES.append(dict(GPT_CODEYU))
 if GPT_DRAGON is not None:
     GPT_PROXIES.append(dict(GPT_DRAGON))
 
@@ -393,7 +374,7 @@ def _sort_proxies_by_name(proxies: list[dict], names: tuple[str, ...]) -> None:
 
 _sort_proxies_by_name(CLAUDE_PROXIES, ("Dragon",))
 _sort_proxies_by_name(GEMINI_PROXIES, ("MUMU", "Dragon", "Codeyu"))
-_sort_proxies_by_name(GPT_PROXIES, ("Codeyu", "Dragon"))
+_sort_proxies_by_name(GPT_PROXIES, ("Dragon",))
 _sort_proxies_by_name(GROK_PROXIES, ("Dragon", "Codeyu"))
 _sort_proxies_by_name(DEEPSEEK_PROXIES, ("MUMU", "Dragon", "Fireworks DeepSeek Pro"))
 _sort_proxies_by_name(GLM_PROXIES, ("Dragon",))
@@ -458,7 +439,7 @@ PROVIDER_PATH_POLICIES: dict[str, ProviderPathPolicy] = {
         "OpenAI",
         "openai/",
         True,
-        "Dragon → Codeyu → OpenRouter → 官方",
+        "Dragon → OpenRouter → 官方",
     ),
     "deepseek": ProviderPathPolicy(
         "deepseek",
@@ -518,7 +499,7 @@ PROVIDER_PATH_ORDER: dict[str, tuple[str, ...]] = {
 PROVIDER_ROUTE_CATALOG = {
     "claude": ("dragon", "openrouter", "official"),
     "gemini": ("mumu", "codeyu", "dragon", "openrouter", "official"),
-    "gpt": ("codeyu", "dragon", "openrouter", "official"),
+    "gpt": ("dragon", "openrouter", "official"),
     "grok": ("codeyu", "dragon", "openrouter", "official"),
     "deepseek": ("mumu", "official", "dragon", "fireworks_pro", "openrouter"),
     "glm": ("official", "dragon", "openrouter"),
@@ -597,20 +578,6 @@ PROXY_ENV_SPECS: list[dict] = [
         "proxy": "Codeyu",
         "role": "key",
         "env": "GEMINI_CODEYU_API_KEY",
-        "default": "",
-    },
-    {
-        "provider": "gpt",
-        "proxy": "Codeyu",
-        "role": "url",
-        "env": "GPT_CODEYU_BASE_URL",
-        "default": "https://codeyu.shop/v1",
-    },
-    {
-        "provider": "gpt",
-        "proxy": "Codeyu",
-        "role": "key",
-        "env": "GPT_CODEYU_API_KEY",
         "default": "",
     },
     {

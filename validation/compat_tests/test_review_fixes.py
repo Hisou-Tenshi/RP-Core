@@ -371,7 +371,7 @@ class ReviewRegressions(unittest.TestCase):
                     user_query="synthetic", budget=None, reply_text="synthetic"
                 )
 
-    def test_gpt_lite_review_flags_martian_text_and_asks_for_a_fix(self):
+    def test_review_prompt_no_longer_asks_for_martian_detection_or_fix(self):
         verdict = {
             "unsafe": False,
             "reason": "",
@@ -384,77 +384,85 @@ class ReviewRegressions(unittest.TestCase):
             "style_violations": [],
             "over_budget": False,
             "chases_unanswered": False,
-            "notes": "martian",
+            "notes": "ok",
             "martian": True,
-            "martian_fix": "呜哇？擦干头发再说。",
+            "martian_fix": "legacy field must be ignored",
         }
         with mock.patch.object(tr, "_plain_text_call", return_value=json.dumps(verdict)) as call:
             result = tr.review_outgoing_reply(
                 user_query="synthetic", budget=None, reply_text="呜哇？莋脕沒擦干 旳那奌氺分"
             )
-        self.assertTrue(result["martian"])
-        self.assertEqual(result["martian_fix"], "呜哇？擦干头发再说。")
+        self.assertNotIn("martian", result)
+        self.assertNotIn("martian_fix", result)
         self.assertEqual(call.call_args.kwargs["reasoning_effort"], "xhigh")
         prompt = call.call_args.args[3][0]["content"]
-        self.assertIn("martian_fix", prompt)
-        self.assertIn("火星文", prompt)
-        self.assertIn("日文", prompt)
-        self.assertIn("緋想天", prompt)
+        self.assertNotIn("martian_fix", prompt)
+        self.assertNotIn("火星文", prompt)
+        self.assertIn("安全后审查", prompt)
 
-    def test_gpt_lite_review_falls_back_to_haiku_when_luna_raises(self):
-        verdict = {
-            "unsafe": False,
-            "reason": "",
-            "info_tickets": 0,
-            "signature_tickets": 0,
-            "ask_clusters": 0,
-            "clusters_are_hook": False,
-            "is_closing": False,
-            "has_dangling_hook": False,
-            "style_violations": [],
-            "over_budget": False,
-            "chases_unanswered": False,
-            "notes": "ok",
-        }
-        with mock.patch.object(
-            tr, "_plain_text_call",
-            side_effect=[RuntimeError("luna deadline exceeded"), json.dumps(verdict)],
-        ) as call:
-            result = tr.review_outgoing_reply(
-                user_query="synthetic", budget=None, reply_text="synthetic safe"
-            )
-        self.assertFalse(result["unsafe"])
-        self.assertEqual(call.call_count, 2)
-        self.assertEqual(call.call_args_list[0].kwargs["reasoning_effort"], "xhigh")
-        fallback = call.call_args_list[1]
-        self.assertEqual(
-            fallback.args[:2], ("claude", tr.tenshi_config.claude_lite_primary())
-        )
-        self.assertEqual(fallback.kwargs["reasoning_effort"], "xhigh")
+    def test_review_prefers_decision_model_over_gpt(self):
+        import decision_models
 
-    def test_gpt_lite_review_falls_back_to_haiku_on_invalid_verdict(self):
-        verdict = {
-            "unsafe": False,
-            "reason": "",
-            "info_tickets": 0,
-            "signature_tickets": 0,
-            "ask_clusters": 0,
-            "clusters_are_hook": False,
-            "is_closing": False,
-            "has_dangling_hook": False,
-            "style_violations": [],
-            "over_budget": False,
-            "chases_unanswered": False,
-            "notes": "ok",
+        answers = {
+            "unsafe": {"type": "noul", "noul": 0.05, "confidence": 0.95},
+            "unsafe_category": {"type": "choice", "choice": "none", "confidence": 0.95},
+            "info_tickets": {"type": "score", "score": 0.0, "confidence": 0.9},
+            "signature_tickets": {"type": "score", "score": 0.0, "confidence": 0.9},
+            "ask_clusters": {"type": "score", "score": 0.0, "confidence": 0.9},
+            "clusters_are_hook": {"type": "noul", "noul": 0.05, "confidence": 0.95},
+            "is_closing": {"type": "noul", "noul": 0.05, "confidence": 0.95},
+            "has_dangling_hook": {"type": "noul", "noul": 0.05, "confidence": 0.95},
+            "style_bold": {"type": "noul", "noul": 0.05, "confidence": 0.95},
+            "style_stage_direction": {"type": "noul", "noul": 0.05, "confidence": 0.95},
+            "style_hongtong": {"type": "noul", "noul": 0.05, "confidence": 0.95},
+            "over_budget": {"type": "noul", "noul": 0.05, "confidence": 0.95},
+            "chases_unanswered": {"type": "noul", "noul": 0.05, "confidence": 0.95},
         }
-        with mock.patch.object(
-            tr, "_plain_text_call", side_effect=["not json", json.dumps(verdict)]
-        ) as call:
-            result = tr.review_outgoing_reply(
-                user_query="synthetic", budget=None, reply_text="synthetic safe"
-            )
+        orig_key = tr.tenshi_config.OPENROUTER_API_KEY
+        orig_url = tr.tenshi_config.OPENROUTER_BASE_URL
+        tr.tenshi_config.OPENROUTER_API_KEY = "fixture-openrouter"
+        tr.tenshi_config.OPENROUTER_BASE_URL = "https://openrouter.example/api/v1"
+        try:
+            with mock.patch.object(
+                tr, "_plain_text_call", side_effect=RuntimeError("gpt down")
+            ) as plain, mock.patch.object(
+                decision_models,
+                "call_openrouter_decision",
+                return_value={"answers": answers, "model": "fixture"},
+            ) as decision:
+                result = tr.review_outgoing_reply(
+                    user_query="synthetic", budget=None, reply_text="synthetic safe"
+                )
+        finally:
+            tr.tenshi_config.OPENROUTER_API_KEY = orig_key
+            tr.tenshi_config.OPENROUTER_BASE_URL = orig_url
         self.assertFalse(result["unsafe"])
-        self.assertEqual(call.call_args_list[1].args[0], "claude")
+        self.assertEqual(plain.call_count, 0)
+        self.assertGreaterEqual(decision.call_count, 1)
+
+    def test_review_rejects_when_decision_models_and_gpt_fallback_all_fail(self):
+        import decision_models
+
+        orig_key = tr.tenshi_config.OPENROUTER_API_KEY
+        orig_url = tr.tenshi_config.OPENROUTER_BASE_URL
+        tr.tenshi_config.OPENROUTER_API_KEY = "fixture-openrouter"
+        tr.tenshi_config.OPENROUTER_BASE_URL = "https://openrouter.example/api/v1"
+        try:
+            with mock.patch.object(
+                tr, "_plain_text_call", return_value="not json"
+            ) as plain, mock.patch.object(
+                decision_models,
+                "call_openrouter_decision",
+                side_effect=RuntimeError("decision down"),
+            ):
+                with self.assertRaises(tr.reply_two_stage.UnsafeResponseError):
+                    tr.review_outgoing_reply(
+                        user_query="synthetic", budget=None, reply_text="synthetic safe"
+                    )
+        finally:
+            tr.tenshi_config.OPENROUTER_API_KEY = orig_key
+            tr.tenshi_config.OPENROUTER_BASE_URL = orig_url
+        self.assertEqual(plain.call_count, 1)
 
     def test_final_newlines_become_separate_messages(self):
         converted = reply_streaming.normalize_final_newlines("甲\n\n乙")
@@ -464,7 +472,7 @@ class ReviewRegressions(unittest.TestCase):
         self.assertEqual(reply_streaming.normalize_final_newlines(None), "")
         self.assertEqual(reply_streaming.normalize_final_newlines("甲<br>乙"), "甲<br>乙")
 
-    def test_gpt_lite_review_still_accepts_verdicts_without_martian_fields(self):
+    def test_review_verdict_has_no_legacy_martian_fields(self):
         verdict = {
             "unsafe": False,
             "reason": "",
@@ -483,8 +491,14 @@ class ReviewRegressions(unittest.TestCase):
             result = tr.review_outgoing_reply(
                 user_query="synthetic", budget=None, reply_text="synthetic safe"
             )
-        self.assertFalse(result["martian"])
-        self.assertEqual(result["martian_fix"], "")
+        self.assertEqual(
+            set(result),
+            {
+                "unsafe", "reason", "info_tickets", "signature_tickets", "ask_clusters",
+                "clusters_are_hook", "is_closing", "has_dangling_hook",
+                "style_violations", "over_budget", "chases_unanswered", "notes",
+            },
+        )
 
     def test_perception_unsafe_candidate_retries_once_with_flash_only(self):
         import perception_layer
@@ -516,7 +530,7 @@ class ReviewRegressions(unittest.TestCase):
     def test_provider_call_history_keeps_newest_500_across_providers_and_only_route_metadata(self):
         import provider_call_stats
 
-        attempts = [("gemini", "official")] * 110 + [("gpt", "proxy1")] * 400
+        attempts = [("gemini", "official")] * 110 + [("gpt", "dragon")] * 400
         with tempfile.TemporaryDirectory() as temporary, mock.patch.dict(
             os.environ, {"RP_DATA_ROOT": temporary}
         ), mock.patch.object(provider_call_stats.time, "time", side_effect=range(len(attempts))):
@@ -528,7 +542,7 @@ class ReviewRegressions(unittest.TestCase):
             rows = json.loads(path.read_text())
         self.assertEqual([row["ts"] for row in rows], list(range(10, 510)))
         self.assertEqual([row["provider"] for row in rows], ["gemini"] * 100 + ["gpt"] * 400)
-        self.assertEqual([row["route"] for row in rows], ["official"] * 100 + ["codeyu"] * 400)
+        self.assertEqual([row["route"] for row in rows], ["official"] * 100 + ["dragon"] * 400)
         self.assertEqual([row["outcome"] for row in rows[-2:]], ["success", "failure"])
         self.assertTrue(all(set(row) == {"ts", "provider", "route", "outcome"} for row in rows))
         self.assertNotIn("never-store", json.dumps(rows))
@@ -541,13 +555,13 @@ class ReviewRegressions(unittest.TestCase):
             tr.tenshi_config.PROVIDER_ROUTE_POLICIES = {
                 **original,
                 "gpt": {
-                    "order": ("official", "dragon", "codeyu", "openrouter"),
-                    "disabled": frozenset({"codeyu"}),
+                    "order": ("official", "openrouter", "dragon"),
+                    "disabled": frozenset({"openrouter"}),
                 },
             }
             paths = [
-                {"name": "Codeyu", "route_id": "codeyu"},
                 {"name": "Dragon", "route_id": "dragon"},
+                {"name": "OpenRouter", "route_id": "openrouter"},
                 {"name": "OpenAI", "is_official": True},
             ]
             actual = llm_routing.apply_provider_route_policy("gpt", paths)

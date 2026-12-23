@@ -492,20 +492,30 @@ class FlashFallbackRuleTest(unittest.TestCase):
             "第三方 deepseek/… 不得顶替官方 DeepSeek Flash 兜底",
         )
 
-    def test_pre_dialog_routing_sequence_already_contains_both_providers(self):
-        """前置路由原序列本就含 Gemini 与 DeepSeek → 按规则不追加任何东西。"""
-        seq = self.tr._pre_dialog_routing_providers()
-        self.assertIn("gpt", seq)
-        self.assertIn("gemini", seq)
-        self.assertIn("deepseek", seq)
+    def test_pre_dialog_routing_uses_dedicated_decision_chain(self):
+        """前置决策层使用专用决策模型链，GPT 仅作最后兜底。"""
+        import decision_models
 
-        self.assertEqual(len(seq), len(set(seq)), seq)
+        chain = decision_models.decision_model_chain("pre_routing")
+        slugs = [spec.slug for spec in chain]
+        self.assertEqual(
+            slugs[:3],
+            [
+                "perplexity/pplx-decider-v1.3:free",
+                "celeris/celeris-1.1-decision",
+                "google/gemini-decision-2",
+            ],
+        )
+        self.assertNotIn("respan/span-02", slugs, "不支持 choice/score 的模型不应配置")
+        self.assertEqual(chain[-1].kind, "generic")
+        self.assertEqual(
+            chain[-1].slug, tenshi_config.task_model_primary("pre_routing")
+        )
 
     def test_pre_dialog_routing_falls_back_to_original_when_a_provider_is_removed(self):
-        """把原序列里的 Gemini/DeepSeek 各抽掉一个时，兜底必须补回来。"""
+        """主对话链的 Flash 双兜底规则保持原样。"""
         orig = tenshi_config.OPENROUTER_API_KEY
         try:
-
             tail = self.tr._flash_fallback_tail(["gpt-5.4"])
             self.assertEqual(tail, [self.ds_flash, self.gem_flash])
         finally:

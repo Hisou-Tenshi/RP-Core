@@ -245,8 +245,6 @@ def test_review_prompt_requests_unsplit_path_timeout(monkeypatch):
         "over_budget": False,
         "chases_unanswered": False,
         "notes": "ok",
-        "martian": False,
-        "martian_fix": "",
     }
     calls = []
 

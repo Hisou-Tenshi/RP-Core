@@ -175,6 +175,14 @@ PRE_ROUTING_TOTAL_TIMEOUT_SEC = float(os.getenv("PRE_ROUTING_TOTAL_TIMEOUT_SEC")
 
 PRE_ROUTING_MIN_ATTEMPT_SEC = float(os.getenv("PRE_ROUTING_MIN_ATTEMPT_SEC") or 0.1)
 
+# OpenRouter Decisions API (Gemini Decision 2) used as the second-priority
+# fallback for pre-dialog routing and post-review.
+OPENROUTER_DECISION_MODEL = os.getenv("OPENROUTER_DECISION_MODEL") or "google/gemini-decision-2"
+DECISION_BOOL_THRESHOLD = float(os.getenv("DECISION_BOOL_THRESHOLD") or 0.5)
+DECISION_CONFIDENCE_NOUL_MIN = float(os.getenv("DECISION_CONFIDENCE_NOUL_MIN") or 0.8)
+DECISION_CONFIDENCE_CHOICE_MIN = float(os.getenv("DECISION_CONFIDENCE_CHOICE_MIN") or 0.7)
+DECISION_CONFIDENCE_SCORE_MIN = float(os.getenv("DECISION_CONFIDENCE_SCORE_MIN") or 0.6)
+
 
 
 
@@ -378,7 +386,6 @@ from config.providers import (
     GEMINI_PROXIES,
     GEMINI_CODEYU,
     GPT_PROXIES,
-    GPT_CODEYU,
     GROK_PROXIES,
 )
 
