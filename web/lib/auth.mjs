@@ -2,7 +2,7 @@
 import {Auth} from '@auth/core';
 import GitHub from '@auth/core/providers/github';
 import {getToken} from '@auth/core/jwt';
-import {settings, requireWriter} from './github.mjs';
+import {settings, requireWriter, normalizeOrigin} from './github.mjs';
 
 // OAuth failures reach the browser as the opaque `error=Configuration`. Keep the
 // sanitised last failure so the console can explain what actually happened.
@@ -39,8 +39,12 @@ export function authReady(env = process.env) {
   return Boolean(env.AUTH_SECRET && env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET && env.RP_ADMIN_IDS && env.RP_APP_ORIGIN);
 }
 
-export function authConfig(env = process.env) {
+export function authConfig(env = process.env, {requestOrigin = null} = {}) {
   const {origin} = settings(env);
+  // Keep the OAuth redirect_uri on the configured origin (the GitHub OAuth App
+  // callback), but let redirects return to the domain the user is actually on.
+  const base = normalizeOrigin(requestOrigin) || origin;
+  const allowedOrigins = new Set([origin, base]);
   const secure = origin.startsWith('https:');
   return {
     secret: env.AUTH_SECRET, basePath: '/api/auth', trustHost: true, useSecureCookies: secure,
@@ -70,10 +74,10 @@ export function authConfig(env = process.env) {
         return {expires: session.expires, user: {login: token.login, githubId: token.githubId}};
       },
       async redirect({url}) {
-        if (typeof url !== 'string') return origin;
-        if (url.startsWith('/') && !url.startsWith('//')) return `${origin}${url}`;
-        try { if (new URL(url).origin === origin) return url; } catch {}
-        return origin;
+        if (typeof url !== 'string') return base;
+        if (url.startsWith('/') && !url.startsWith('//')) return `${base}${url}`;
+        try { if (allowedOrigins.has(new URL(url).origin)) return url; } catch {}
+        return base;
       },
     },
     logger: {
@@ -99,6 +103,6 @@ export async function sessionToken(request, env = process.env) {
   } catch { return null; }
 }
 
-export async function handleAuth(request, env = process.env) {
-  return Auth(request, authConfig(env));
+export async function handleAuth(request, env = process.env, options = {}) {
+  return Auth(request, authConfig(env, options));
 }

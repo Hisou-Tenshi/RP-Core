@@ -5,13 +5,21 @@ import {settings} from '../lib/github.mjs';
 export default async function handler(req, res) {
   try {
     const {origin} = settings();
-    // Vercel keeps the incoming req.url for rewrites; never trust forwarded hosts.
+    const trusted = new URL(origin);
+    // Vercel keeps the incoming req.url for rewrites; never trust forwarded hosts
+    // for Auth.js, but remember the public domain the browser actually visited.
+    const first = (value) => (Array.isArray(value) ? value[0] : value || '').split(',')[0].trim();
+    const host = first(req.headers['x-forwarded-host']) || first(req.headers.host);
+    const proto = first(req.headers['x-forwarded-proto']) || trusted.protocol.slice(0, -1);
+    let requestOrigin = origin;
+    if (host && /^[A-Za-z0-9.-]+(?::\d+)?$/.test(host) && (proto === 'https' || proto === 'http')) {
+      try { requestOrigin = new URL(`${proto}://${host}`).origin; } catch {}
+    }
     const url = new URL(req.url, origin);
     const headers = new Headers();
     for (const [key, value] of Object.entries(req.headers)) {
       if (value !== undefined) headers.set(key, Array.isArray(value) ? value.join(', ') : value);
     }
-    const trusted = new URL(origin);
     headers.delete('forwarded');
     headers.set('host', trusted.host);
     headers.set('x-forwarded-host', trusted.host);
@@ -31,7 +39,7 @@ export default async function handler(req, res) {
         init.body = Buffer.concat(chunks);
       }
     }
-    const response = await handle(new Request(url, init));
+    const response = await handle(new Request(url, init), {requestOrigin});
     res.statusCode = response.status;
     for (const [key, value] of response.headers) {
       if (key !== 'set-cookie') res.setHeader(key, value);

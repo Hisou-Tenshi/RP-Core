@@ -3,42 +3,63 @@ import {authReady, authFacts, handleAuth, lastAuthIssue, sessionToken} from './a
 import {renderAuthError} from './auth-page.mjs';
 import {createHash} from 'node:crypto';
 import {CONFIG_PATH, SCHEMA, validateConfig} from './validation.mjs';
-import {HttpError, settings, readPublic, instances, requireWriter, writeConfig, github} from './github.mjs';
+import {HttpError, normalizeOrigin, settings, readPublic, instances, requireWriter, writeConfig, github} from './github.mjs';
 
 const json = (value, status = 200) => Response.json(value, {status, headers: {'Cache-Control': 'no-store', 'Vary': 'Cookie'}});
-export function checkMutation(request, env = process.env) {
-  if (request.headers.get('origin') !== settings(env).origin) throw new HttpError(403, '请求来源不匹配，请从管理页操作');
+
+// The console may be served on a custom domain while Vercel redirects its
+// default *.vercel.app host. Derive the public origin from the request so
+// same-origin checks and post-login redirects follow the domain the user is on.
+export function publicOrigin(request, fallback = null) {
+  const first = (name) => (request.headers.get(name) || '').split(',')[0].trim();
+  const host = first('x-forwarded-host') || first('host');
+  const proto = first('x-forwarded-proto') || 'https';
+  if (host && /^[A-Za-z0-9.-]+(?::\d+)?$/.test(host) && (proto === 'https' || proto === 'http')) {
+    const origin = normalizeOrigin(`${proto}://${host}`);
+    if (origin) return origin;
+  }
+  return normalizeOrigin(request.url) || fallback;
+}
+
+export function checkMutation(request, env = process.env, requestSource = null) {
+  const {origin} = settings(env);
+  const allowed = new Set([origin]);
+  const actual = normalizeOrigin(requestSource) || publicOrigin(request);
+  if (actual) allowed.add(actual);
+  const source = request.headers.get('origin');
+  if (!source || !allowed.has(source)) throw new HttpError(403, '请求来源不匹配，请从管理页操作');
   if ((request.headers.get('content-type') || '').split(';')[0] !== 'application/json') throw new HttpError(415, '请使用 JSON 请求');
 }
 
-export async function handle(request, {env = process.env, fetcher = fetch, getSession = sessionToken} = {}) {
+export async function handle(request, {env = process.env, fetcher = fetch, getSession = sessionToken, requestOrigin: requestedOrigin = null} = {}) {
   const options = {env, fetcher};
   try {
     const {repository, branch, origin, adminIds} = settings(env);
     const url = new URL(request.url);
     const path = url.pathname;
-    if (url.origin !== origin) throw new HttpError(403, '请使用配置的管理站域名');
+    const requestSource = normalizeOrigin(requestedOrigin) || publicOrigin(request, origin);
+    if (url.origin !== origin && url.origin !== requestSource) throw new HttpError(403, '请使用配置的管理站域名');
     if (path === '/api/auth/error' && request.method === 'GET') {
       // A direct visit cannot be tied to the attempt that failed, so never attribute a
       // recorded cause to it; the inline path below carries the real one.
       return new Response(renderAuthError({error: url.searchParams.get('error') || 'Configuration',
-        facts: authFacts(env)}),
+        facts: {...authFacts(env), requestOrigin: requestSource}}),
         {status: 200, headers: {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Vary': 'Cookie'}});
     }
     if (path === '/api/auth/diagnostics' && request.method === 'GET') {
-      return json({ready: authReady(env), ...authFacts(env), lastIssue: lastAuthIssue()});
+      return json({ready: authReady(env), ...authFacts(env), requestOrigin: requestSource, lastIssue: lastAuthIssue()});
     }
     if (path.startsWith('/api/auth/')) {
       if (!authReady(env)) throw new HttpError(503, 'GitHub OAuth 尚未配置完成');
-      const response = await handleAuth(request, env);
+      const response = await handleAuth(request, env, {requestOrigin: requestSource});
       // Auth.js answers failures with a redirect to its own error page. Render ours
       // in the same invocation so the captured cause survives cold starts.
       const location = response.headers.get('location');
       if (response.status >= 300 && response.status < 400 && location) {
         const target = new URL(location, origin);
-        if (target.origin === origin && target.pathname === '/api/auth/error') {
+        if ((target.origin === origin || target.origin === requestSource) && target.pathname === '/api/auth/error') {
           return new Response(renderAuthError({error: target.searchParams.get('error') || 'Configuration',
-            issue: lastAuthIssue(120_000), facts: authFacts(env), current: true}),
+            issue: lastAuthIssue(120_000), facts: {...authFacts(env), requestOrigin: requestSource}, current: true}),
             {status: 200, headers: {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Vary': 'Cookie'}});
         }
       }
@@ -69,7 +90,7 @@ export async function handle(request, {env = process.env, fetcher = fetch, getSe
         history: history?.data || [], calls: calls?.data || null});
     }
     if (path === '/api/config' && request.method === 'PUT') {
-      checkMutation(request, env);
+      checkMutation(request, env, requestSource);
       const token = await getSession(request, env);
       if (!token) throw new HttpError(401, '请先登录 GitHub');
       const text = await request.text();
@@ -83,7 +104,7 @@ export async function handle(request, {env = process.env, fetcher = fetch, getSe
       return json({saved: true, sha: saved.content.sha, config_hash, commit: saved.commit.sha, url: saved.commit.html_url});
     }
     if (path === '/api/probe' && request.method === 'POST') {
-      checkMutation(request, env);
+      checkMutation(request, env, requestSource);
       const token = await getSession(request, env);
       await requireWriter(token, options);
       const text = await request.text();

@@ -35,6 +35,7 @@ test('auth diagnostics report presence, never values', async () => {
   const data = await (await get('/api/auth/diagnostics')).json();
   assert.equal(data.ready, true);
   assert.equal(data.origin, 'https://console.example');
+  assert.equal(data.requestOrigin, 'https://console.example');
   assert.equal(data.admins, 2);
   assert.deepEqual(data.env, {AUTH_SECRET: true, GITHUB_CLIENT_ID: true, GITHUB_CLIENT_SECRET: true, RP_ADMIN_IDS: true, RP_APP_ORIGIN: true});
   assert.ok(!JSON.stringify(data).includes(env.AUTH_SECRET));
@@ -63,5 +64,18 @@ test('a failing OAuth callback is answered with our page, not Auth.js redirect',
   assert.match(body, /登录未完成/);
   assert.match(body, /诊断（记录于 \d{1,2}:\d{2}:\d{2}）：InvalidCheck/);
   assert.match(body, /登录时写入的 state Cookie/);
+  assert.ok(!body.includes('abc'), 'the authorization code never reaches the page');
+});
+
+test('a failing OAuth callback on a custom domain still renders the inline cause', async () => {
+  const custom = 'https://rp-core.hisoutenshi.uk';
+  const response = await handle(new Request(custom + '/api/auth/callback/github?code=abc&state=bogus',
+    {headers: {'x-forwarded-host': 'rp-core.hisoutenshi.uk', 'x-forwarded-proto': 'https'}}),
+    {env, requestOrigin: custom, fetcher: () => { throw new Error('No network allowed'); }});
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /text\/html/);
+  const body = await response.text();
+  assert.match(body, /登录未完成/);
+  assert.match(body, /InvalidCheck/);
   assert.ok(!body.includes('abc'), 'the authorization code never reaches the page');
 });

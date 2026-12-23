@@ -98,7 +98,12 @@ separate 系统设置 page (nav 08).
    output **`public`**. Keep preview deployment protection enabled.
 2. Add a stable production domain. Configure the values listed in `web/.env.example`
    as Production environment variables. Set your own repository, domain and numeric
-   GitHub administrator IDs. An empty administrator list denies all writes.
+   GitHub administrator IDs. An empty administrator list denies all writes. If the
+   project keeps the default `*.vercel.app` host as a redirect to a custom domain,
+   set `RP_APP_ORIGIN` to the custom domain and register the OAuth callback below on
+   that same domain: config writes and post-login redirects already follow the
+   domain the browser is actually using, but the OAuth callback itself still starts
+   from `RP_APP_ORIGIN`, so a mismatch adds a cross-domain redirect on every login.
 3. Register a GitHub OAuth App with callback
    `https://YOUR-DOMAIN/api/auth/callback/github`. Use exact redirect matching, no
    wildcard, and leave device flow off. Enable expiring OAuth tokens when available.

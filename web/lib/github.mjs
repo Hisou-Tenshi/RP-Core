@@ -6,6 +6,14 @@ export class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
+export function normalizeOrigin(value) {
+  if (typeof value !== 'string' || !value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.origin : null;
+  } catch { return null; }
+}
+
 export function settings(env = process.env) {
   const repository = env.RP_PUBLIC_REPOSITORY || '';
   const branch = env.RP_PUBLIC_BRANCH || 'main';

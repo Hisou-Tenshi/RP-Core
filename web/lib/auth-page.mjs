@@ -81,6 +81,7 @@ a.primary{background:var(--accent);border-color:var(--accent);color:#fff}
     <h2>当前环境</h2>
     <dl>
       <dt>管理站域名</dt><dd>${escape(facts.origin || '未配置')}</dd>
+      ${facts.requestOrigin && facts.requestOrigin !== facts.origin ? `<dt>当前访问域名</dt><dd>${escape(facts.requestOrigin)}</dd>` : ''}
       <dt>公开仓库</dt><dd>${escape(facts.repository || '未配置')}</dd>
       <dt>管理员数量</dt><dd>${escape(facts.admins ?? 0)}</dd>
       <dt>缺少变量</dt><dd>${missing.length ? escape(missing.join(', ')) : '无'}</dd>
@@ -89,7 +90,7 @@ a.primary{background:var(--accent);border-color:var(--accent);color:#fff}
     <ul>
       <li>GitHub OAuth App 的 callback URL 必须与上面的地址完全一致。</li>
       <li><code>GITHUB_CLIENT_ID</code> / <code>GITHUB_CLIENT_SECRET</code> 必须来自同一个 OAuth App，改过 secret 后要在 Vercel 重新部署。</li>
-      <li><code>RP_APP_ORIGIN</code> 必须是登录时访问的域名（例如 <code>${escape(facts.origin || 'https://your-console.vercel.app')}</code>）。</li>
+      <li><code>RP_APP_ORIGIN</code> 与 GitHub OAuth App 的回调地址必须使用同一个域名，并建议与浏览器实际访问的域名一致（当前为 <code>${escape(facts.requestOrigin || facts.origin || 'https://your-console.vercel.app')}</code>）。</li>
       <li>浏览器或隐私插件拦截 Cookie 会丢失 state（诊断显示 InvalidCheck），请换普通窗口再试。</li>
     </ul>
     <div class="actions"><a class="button primary" href="/">返回控制台</a><a class="button" href="/api/auth/diagnostics">诊断 JSON</a></div>

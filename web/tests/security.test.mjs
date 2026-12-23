@@ -51,6 +51,47 @@ test('rejects config writes and dispatches without a signed session',async()=>{ 
   }
 });
 test('denies cross-origin mutations before doing network calls',()=>assert.throws(()=>checkMutation(request('/api/config','PUT',{},'https://evil.example'),env),{status:403}));
+test('mutations are accepted from the custom domain actually serving the console',async()=>{
+  const custom='https://rp-core.hisoutenshi.uk';
+  const forwarded={origin:custom,'x-forwarded-host':'rp-core.hisoutenshi.uk','x-forwarded-proto':'https','content-type':'application/json'};
+  assert.doesNotThrow(()=>checkMutation(new Request(env.RP_APP_ORIGIN+'/api/config',{method:'PUT',headers:forwarded,body:'{}'}),env));
+  assert.throws(()=>checkMutation(new Request(env.RP_APP_ORIGIN+'/api/config',{method:'PUT',headers:{...forwarded,origin:'https://evil.example'},body:'{}'}),env),{status:403});
+  assert.throws(()=>checkMutation(new Request(env.RP_APP_ORIGIN+'/api/config',{method:'PUT',headers:{...forwarded,origin:''},body:'{}'}),env),{status:403});
+  // Configured origin keeps working, e.g. local development or the canonical host.
+  assert.doesNotThrow(()=>checkMutation(request('/api/config','PUT',{}),env));
+  const fetcher=async(url,init)=>{
+    if(url.endsWith('/user'))return Response.json({id:1,login:'owner'});
+    if(url.endsWith('/repos/example/framework'))return Response.json({private:false,permissions:{push:true}});
+    return Response.json({content:{sha:'b'.repeat(40)},commit:{sha:'c'.repeat(40),html_url:'https://github.com/example/framework/commit/test'}});
+  };
+  const saved=await handle(new Request(env.RP_APP_ORIGIN+'/api/config',{method:'PUT',headers:forwarded,body:JSON.stringify({sha:'a'.repeat(40),config})}),
+    {env,fetcher,getSession:async()=>token,requestOrigin:custom});
+  assert.equal(saved.status,200);
+});
+test('OAuth redirects stay on the custom domain that started the login',async()=>{
+  const custom='https://rp-core.hisoutenshi.uk';
+  const callbacks=authConfig(env,{requestOrigin:custom}).callbacks;
+  assert.equal(await callbacks.redirect({url:custom+'/#models',baseUrl:env.RP_APP_ORIGIN}),custom+'/#models');
+  assert.equal(await callbacks.redirect({url:'/models',baseUrl:env.RP_APP_ORIGIN}),custom+'/models');
+  assert.equal(await callbacks.redirect({url:'https://evil.example/x',baseUrl:env.RP_APP_ORIGIN}),custom);
+  assert.equal(await callbacks.redirect({url:env.RP_APP_ORIGIN+'/models',baseUrl:env.RP_APP_ORIGIN}),env.RP_APP_ORIGIN+'/models');
+  assert.equal(await authConfig(env).callbacks.redirect({url:'/models',baseUrl:env.RP_APP_ORIGIN}),env.RP_APP_ORIGIN+'/models');
+});
+test('signin remembers the custom domain callback instead of bouncing through the configured host',async()=>{
+  const custom='https://rp-core.hisoutenshi.uk';
+  const forwarded={'x-forwarded-host':'rp-core.hisoutenshi.uk','x-forwarded-proto':'https'};
+  const csrfResponse=await handle(new Request(env.RP_APP_ORIGIN+'/api/auth/csrf',{headers:forwarded}),{env,requestOrigin:custom});
+  const csrf=await csrfResponse.json();
+  const cookies=csrfResponse.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');
+  const response=await handle(new Request(env.RP_APP_ORIGIN+'/api/auth/signin/github',{method:'POST',
+    headers:{...forwarded,cookie:cookies,origin:custom,'content-type':'application/x-www-form-urlencoded'},
+    body:new URLSearchParams({csrfToken:csrf.csrfToken,callbackUrl:custom+'/#models'}).toString()}),{env,requestOrigin:custom});
+  assert.equal(response.status,302);
+  assert.match(response.headers.get('location'),/^https:\/\/github\.com\/login\/oauth\/authorize/);
+  const callbackCookie=response.headers.getSetCookie().find(c=>c.startsWith('__Secure-authjs.callback-url='));
+  assert.ok(callbackCookie,'callback URL cookie is refreshed for the custom domain');
+  assert.ok(callbackCookie.includes(encodeURIComponent(custom+'/#models')));
+});
 test('OAuth session is encrypted, authenticated and never exposes provider tokens through session JSON',async()=>{
   const cookieName='__Secure-authjs.session-token';
   const jwt=await encode({token,secret:env.AUTH_SECRET,salt:cookieName,maxAge:3600});

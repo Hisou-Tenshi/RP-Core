@@ -47,12 +47,20 @@ function tab(name) {
   updateDirty();
 }
 
+function returnUrl() {
+  // Return to the page the user started from (tab/hash included), minus any
+  // stale login error flag, so signing in stays "in place".
+  const url = new URL(location.href);
+  url.searchParams.delete('error');
+  return url.href;
+}
+
 async function authAction(action) {
   const {csrfToken} = await api('/api/auth/csrf');
   const form = document.createElement('form');
   form.method = 'POST';
   form.action = '/api/auth/' + action;
-  for (const [name, value] of Object.entries({csrfToken, callbackUrl: location.origin})) {
+  for (const [name, value] of Object.entries({csrfToken, callbackUrl: returnUrl()})) {
     const input = document.createElement('input');
     input.type = 'hidden';
     input.name = name;
