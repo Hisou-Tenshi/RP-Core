@@ -1,13 +1,35 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-23T14:38:19+00:00",
+  "generated_at_utc": "2026-12-23T15:01:04+00:00",
   "window": 500,
-  "sample_size": 477,
+  "sample_size": 480,
   "providers": {
+    "gemini": {
+      "mumu": {
+        "calls": 8,
+        "success": 3,
+        "failure": 5
+      },
+      "official": {
+        "calls": 8,
+        "success": 5,
+        "failure": 3
+      },
+      "dragon": {
+        "calls": 121,
+        "success": 84,
+        "failure": 37
+      },
+      "codeyu": {
+        "calls": 35,
+        "success": 29,
+        "failure": 6
+      }
+    },
     "decision": {
       "perplexity/pplx-decider-v1.3:free": {
-        "calls": 15,
-        "success": 5,
+        "calls": 17,
+        "success": 7,
         "failure": 10
       },
       "gpt-6.2-sol": {
@@ -28,36 +50,14 @@
     },
     "openrouter": {
       "decisions": {
-        "calls": 5,
-        "success": 5,
+        "calls": 7,
+        "success": 7,
         "failure": 0
       },
       "native": {
         "calls": 31,
         "success": 21,
         "failure": 10
-      }
-    },
-    "gemini": {
-      "dragon": {
-        "calls": 122,
-        "success": 85,
-        "failure": 37
-      },
-      "codeyu": {
-        "calls": 37,
-        "success": 31,
-        "failure": 6
-      },
-      "official": {
-        "calls": 6,
-        "success": 3,
-        "failure": 3
-      },
-      "mumu": {
-        "calls": 2,
-        "success": 0,
-        "failure": 2
       }
     },
     "qwen": {
@@ -69,21 +69,21 @@
     },
     "deepseek": {
       "mumu": {
-        "calls": 25,
-        "success": 25,
+        "calls": 26,
+        "success": 26,
         "failure": 0
       },
       "official": {
-        "calls": 31,
-        "success": 31,
+        "calls": 28,
+        "success": 28,
         "failure": 0
       }
     },
     "gpt": {
       "dragon": {
-        "calls": 97,
-        "success": 72,
-        "failure": 25
+        "calls": 93,
+        "success": 71,
+        "failure": 22
       }
     },
     "claude": {
