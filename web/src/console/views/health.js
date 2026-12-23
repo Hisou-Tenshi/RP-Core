@@ -16,10 +16,26 @@ function callCountCell(count, kind, maxCount) {
 
 function renderCallStats(calls, compareProviders) {
   const labelsByProvider = Object.fromEntries((state.config?.providers || []).map(provider => [provider.key, provider.label]));
+  labelsByProvider.decision = '决策模型';
+  const decisionOrder = decisionModels(state.config).map(model => model.id);
+  const decisionRank = slug => {
+    const index = decisionOrder.indexOf(slug);
+    return index >= 0 ? index : (slug.startsWith('gpt-') ? decisionOrder.length : decisionOrder.length + 1);
+  };
   const entries = Object.entries(calls.providers || {})
-    .filter(([provider]) => provider !== 'decision')
     .sort(compareProviders)
     .flatMap(([provider, routes]) => {
+      if (provider === 'decision') {
+        return Object.entries(routes || {})
+          .sort(([a], [b]) => decisionRank(a) - decisionRank(b) || a.localeCompare(b))
+          .map(([route, stats]) => ({
+            provider,
+            route,
+            calls: Number(stats?.calls) || 0,
+            success: Number(stats?.success) || 0,
+            failure: Number(stats?.failure) || 0,
+          }));
+      }
       const rank = new Map(orderedRouteIds(state.config, provider).map((id, index) => [id, index]));
       const routeRank = route => rank.get(canonicalRouteId(provider, route)) ?? Infinity;
       return Object.entries(routes || {})
@@ -36,34 +52,16 @@ function renderCallStats(calls, compareProviders) {
   const window = Number(calls.window);
   const title = window > 0 ? `最近 ${window} 次通路调用` : '通路调用（旧统计口径）';
   const note = window > 0
-    ? '所有厂商共用一个统计窗口，按厂商及通路配置顺序显示。'
+    ? '所有厂商与决策模型共用一个统计窗口，按厂商及通路配置顺序、决策模型顺序显示。'
     : '当前快照仍按厂商分别取样，等待下次探活更新。';
   const rows = entries.map(item => `<tr>
       <td>${escape(labelsByProvider[item.provider] || item.provider)}</td>
-      <td>${escape(routeLabel(item.provider, item.route, true))}</td>
+      <td>${escape(item.provider === 'decision' ? item.route : routeLabel(item.provider, item.route, true))}</td>
       ${callCountCell(item.calls, 'total', maxCount)}
       ${callCountCell(item.success, 'green', maxCount)}
       ${callCountCell(item.failure, 'red', maxCount)}
     </tr>`).join('');
-  return `<section class="panel call-stats"><div class="panel-header"><div><h2>${title} · 共 ${Number(calls.sample_size) || 0} 次</h2><p>${note}只发布厂商、代理/官方和计数，不包含模型输入、回复或密钥。</p></div><small>更新于 ${time(calls.generated_at_utc)}</small></div><div class="table-scroll"><table><thead><tr><th>厂商</th><th>代理 / 官方</th><th>调用</th><th>成功</th><th>失败</th></tr></thead><tbody>${rows || '<tr><td colspan="5">当前窗口暂无调用</td></tr>'}</tbody></table></div></section>`;
-}
-
-function renderDecisionStats(calls) {
-  const order = decisionModels(state.config).map(model => model.id);
-  const rank = slug => {
-    const index = order.indexOf(slug);
-    return index >= 0 ? index : (slug.startsWith('gpt-') ? order.length : order.length + 1);
-  };
-  const entries = Object.entries(calls.providers?.decision || {})
-    .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b));
-  if (!entries.length) return '';
-  const rows = entries.map(([model, stats]) => `<tr>
-      <td>${escape(model)}</td>
-      <td>${Number(stats?.calls) || 0}</td>
-      <td>${Number(stats?.success) || 0}</td>
-      <td>${Number(stats?.failure) || 0}</td>
-    </tr>`).join('');
-  return `<section class="panel decision-stats"><div class="panel-header"><div><h2>决策模型统计</h2><p>按模型统计调用、成功与失败次数；返回完整结果并成功解析即视为成功。</p></div></div><div class="table-scroll"><table><thead><tr><th>决策模型</th><th>调用</th><th>成功</th><th>失败</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+  return `<section class="panel call-stats"><div class="panel-header"><div><h2>${title} · 共 ${Number(calls.sample_size) || 0} 次</h2><p>${note}只发布厂商、代理/官方、决策模型和计数，不包含模型输入、回复或密钥。</p></div><small>更新于 ${time(calls.generated_at_utc)}</small></div><div class="table-scroll"><table><thead><tr><th>厂商</th><th>通路 / 模型</th><th>调用</th><th>成功</th><th>失败</th></tr></thead><tbody>${rows || '<tr><td colspan="5">当前窗口暂无调用</td></tr>'}</tbody></table></div></section>`;
 }
 
 export function renderHealth() {
@@ -95,7 +93,6 @@ export function renderHealth() {
   const compareProviders = ([a], [b]) => (providerRank.get(a) ?? Infinity) - (providerRank.get(b) ?? Infinity) || a.localeCompare(b);
   if (calls) {
     html += renderCallStats(calls, compareProviders);
-    html += renderDecisionStats(calls);
   }
 
   html += '<div class="section-heading"><div><h2>模型 × 通路</h2><p>非生成检查 · 只验证可达性、鉴权和模型支持，不代表真实生成质量。OpenRouter 原生与决策专用通路独立显示。</p></div><div class="legend"><span><i style="background:var(--ok)"></i>可用</span><span><i style="background:var(--warn-mark)"></i>部分可用 / 告警</span><span><i style="background:var(--bad)"></i>不可用</span><span><i style="background:var(--unknown)"></i>未判定</span></div></div>';

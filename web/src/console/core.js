@@ -27,8 +27,8 @@ export const ROUTE_CATALOG = {
 };
 
 export const TASK_SPECS = [
-  ['pre_routing', '前置路由模型', ['gpt']],
-  ['review', '后置审查模型', ['gpt']],
+  ['pre_routing', '前置路由 GPT 兜底模型', ['gpt']],
+  ['review', '后置审查 GPT 兜底模型', ['gpt']],
   ['image_description', '图片描述模型', ['gemini']],
   ['intent_analysis', '意图分析模型', ['deepseek']],
   ['auxiliary', '通用辅助模型', ['deepseek']],

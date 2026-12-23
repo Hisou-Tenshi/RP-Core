@@ -49,6 +49,56 @@ def test_record_decision_and_sanitizer_publish_call_counts(tmp_path, monkeypatch
     assert "unknown/model" not in decision
 
 
+def test_decision_calls_share_the_500_attempt_window(tmp_path):
+    history = tmp_path / "history.json"
+    rows = [
+        {"provider": "gpt", "route": "official", "outcome": "success", "ts": index}
+        for index in range(499)
+    ]
+    rows.extend(
+        [
+            {
+                "provider": "decision",
+                "route": "perplexity/pplx-decider-v1.3:free",
+                "outcome": "failure",
+                "ts": 499,
+            },
+            {
+                "provider": "decision",
+                "route": "celeris/celeris-1.1-decision",
+                "outcome": "success",
+                "ts": 500,
+            },
+            {"provider": "gemini", "route": "official", "outcome": "success", "ts": 501},
+        ]
+    )
+    history.write_text(json.dumps(rows))
+
+    result = _probe().sanitize_call_history(history)
+    assert result["window"] == result["sample_size"] == 500
+    assert result["providers"]["gpt"]["official"] == {
+        "calls": 497,
+        "success": 497,
+        "failure": 0,
+    }
+    assert result["providers"]["gemini"]["official"] == {
+        "calls": 1,
+        "success": 1,
+        "failure": 0,
+    }
+    decision = result["providers"]["decision"]
+    assert decision["perplexity/pplx-decider-v1.3:free"] == {
+        "calls": 1,
+        "success": 0,
+        "failure": 1,
+    }
+    assert decision["celeris/celeris-1.1-decision"] == {
+        "calls": 1,
+        "success": 1,
+        "failure": 0,
+    }
+
+
 def test_openrouter_native_and_decisions_call_routes_are_published(tmp_path, monkeypatch):
     from rp_core.compat_runtime.src import provider_call_stats
 

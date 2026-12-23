@@ -45,7 +45,7 @@ The console is organized into eight pages with separate responsibilities:
 
 | Page | Nav | Responsibility |
 | --- | --- | --- |
-| 通路探活 | 01 | Probe matrix, shared call window and decision-model call statistics |
+| 通路探活 | 01 | Probe matrix and shared call window including decision models |
 | 模型注册表 | 02 | Full model catalog grouped by provider, including main-chain, vision and decision flags |
 | 决策模型 | 03 | OpenRouter Decisions path switch, ordered chain, capabilities and dedicated health |
 | 对话路由 | 04 | Five dialog tiers, legacy low-tier pool, provider fallback order and NSFW response group |
@@ -72,19 +72,24 @@ risk intervention note live in the prompt modules.
 
 ## Auxiliary models
 
-The 辅助模型 page (nav 07) opens with two dedicated single-selects for
-`task_models.pre_routing` and `task_models.review`. Both accept GPT models only and
-currently use `gpt-6.2-sol`. Each select shows the effective model and offers a blank
-choice that removes the key and returns to the derived default.
+The 辅助模型 page (nav 07) opens with two dedicated single-selects for the
+`task_models.pre_routing` and `task_models.review` GPT fallback models. Both tasks
+first try the dedicated decision chain configured on the 决策模型 page, and these
+selects only control the GPT model used after the whole chain fails. They accept GPT
+models only and currently use `gpt-6.2-sol` as the fallback. Each select shows the
+effective fallback and offers a blank choice that removes the key and returns to the
+derived default.
 
-Below them, the 辅助模型版本 table lists all thirteen tasks with their Chinese labels.
-Each row shows the current override, or 默认（自动派生） with the derived model ID,
-and a select scoped to that task's required provider. Clearing an override deletes
-the key from `task_models`. The long-term memory summary task is part of this table:
-`summary` derives from DeepSeek Pro (`deepseek-v4-pro`), `summary_merge` derives from
-DeepSeek Flash, and `relationship` derives from the Claude Flash tier head. Embedding
-settings, allowlisted public request parameters and provider display metadata live on
-the separate 系统设置 page (nav 08).
+Below them, the 辅助模型版本 table lists the eleven ordinary auxiliary tasks with
+their Chinese labels (the two GPT fallback tasks are configured in the panel above
+instead of being duplicated as ordinary task rows). Each row shows the current
+override, or 默认（自动派生） with the derived model ID, and a select scoped to that
+task's required provider. Clearing an override deletes the key from `task_models`.
+The long-term memory summary task is part of this table: `summary` derives from
+DeepSeek Pro (`deepseek-v4-pro`), `summary_merge` derives from DeepSeek Flash, and
+`relationship` derives from the Claude Flash tier head. Embedding settings,
+allowlisted public request parameters and provider display metadata live on the
+separate 系统设置 page (nav 08).
 
 ## Deploy your fork
 
@@ -135,8 +140,10 @@ The health strips are 3px wide. Green routes keep the full bar, gold
 is a quarter height. Gray marks inconclusive checks. Each bar reflects the
 result recorded at its timestamp.
 Call statistics aggregate one shared window of up to 500 recorded route attempts
-per instance, displayed in configured provider and route order. Previously
-discarded attempts cannot be recovered when upgrading from the per-provider window.
+per instance, including decision-model attempts, and display them together in one
+table in configured provider and route order followed by decision models in chain
+order. Previously discarded attempts cannot be recovered when upgrading from the
+per-provider window.
 
 ### OpenRouter's two roles
 

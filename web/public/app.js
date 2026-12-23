@@ -193,8 +193,8 @@ const ROUTE_CATALOG = {
 };
 
 const TASK_SPECS = [
-  ['pre_routing', '前置路由模型', ['gpt']],
-  ['review', '后置审查模型', ['gpt']],
+  ['pre_routing', '前置路由 GPT 兜底模型', ['gpt']],
+  ['review', '后置审查 GPT 兜底模型', ['gpt']],
   ['image_description', '图片描述模型', ['gemini']],
   ['intent_analysis', '意图分析模型', ['deepseek']],
   ['auxiliary', '通用辅助模型', ['deepseek']],
@@ -686,10 +686,26 @@ function callCountCell(count, kind, maxCount) {
 
 function renderCallStats(calls, compareProviders) {
   const labelsByProvider = Object.fromEntries((state.config?.providers || []).map(provider => [provider.key, provider.label]));
+  labelsByProvider.decision = '决策模型';
+  const decisionOrder = decisionModels(state.config).map(model => model.id);
+  const decisionRank = slug => {
+    const index = decisionOrder.indexOf(slug);
+    return index >= 0 ? index : (slug.startsWith('gpt-') ? decisionOrder.length : decisionOrder.length + 1);
+  };
   const entries = Object.entries(calls.providers || {})
-    .filter(([provider]) => provider !== 'decision')
     .sort(compareProviders)
     .flatMap(([provider, routes]) => {
+      if (provider === 'decision') {
+        return Object.entries(routes || {})
+          .sort(([a], [b]) => decisionRank(a) - decisionRank(b) || a.localeCompare(b))
+          .map(([route, stats]) => ({
+            provider,
+            route,
+            calls: Number(stats?.calls) || 0,
+            success: Number(stats?.success) || 0,
+            failure: Number(stats?.failure) || 0,
+          }));
+      }
       const rank = new Map(orderedRouteIds(state.config, provider).map((id, index) => [id, index]));
       const routeRank = route => rank.get(canonicalRouteId(provider, route)) ?? Infinity;
       return Object.entries(routes || {})
@@ -706,34 +722,16 @@ function renderCallStats(calls, compareProviders) {
   const window = Number(calls.window);
   const title = window > 0 ? `最近 ${window} 次通路调用` : '通路调用（旧统计口径）';
   const note = window > 0
-    ? '所有厂商共用一个统计窗口，按厂商及通路配置顺序显示。'
+    ? '所有厂商与决策模型共用一个统计窗口，按厂商及通路配置顺序、决策模型顺序显示。'
     : '当前快照仍按厂商分别取样，等待下次探活更新。';
   const rows = entries.map(item => `<tr>
       <td>${escape(labelsByProvider[item.provider] || item.provider)}</td>
-      <td>${escape(routeLabel(item.provider, item.route, true))}</td>
+      <td>${escape(item.provider === 'decision' ? item.route : routeLabel(item.provider, item.route, true))}</td>
       ${callCountCell(item.calls, 'total', maxCount)}
       ${callCountCell(item.success, 'green', maxCount)}
       ${callCountCell(item.failure, 'red', maxCount)}
     </tr>`).join('');
-  return `<section class="panel call-stats"><div class="panel-header"><div><h2>${title} · 共 ${Number(calls.sample_size) || 0} 次</h2><p>${note}只发布厂商、代理/官方和计数，不包含模型输入、回复或密钥。</p></div><small>更新于 ${time(calls.generated_at_utc)}</small></div><div class="table-scroll"><table><thead><tr><th>厂商</th><th>代理 / 官方</th><th>调用</th><th>成功</th><th>失败</th></tr></thead><tbody>${rows || '<tr><td colspan="5">当前窗口暂无调用</td></tr>'}</tbody></table></div></section>`;
-}
-
-function renderDecisionStats(calls) {
-  const order = decisionModels(state.config).map(model => model.id);
-  const rank = slug => {
-    const index = order.indexOf(slug);
-    return index >= 0 ? index : (slug.startsWith('gpt-') ? order.length : order.length + 1);
-  };
-  const entries = Object.entries(calls.providers?.decision || {})
-    .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b));
-  if (!entries.length) return '';
-  const rows = entries.map(([model, stats]) => `<tr>
-      <td>${escape(model)}</td>
-      <td>${Number(stats?.calls) || 0}</td>
-      <td>${Number(stats?.success) || 0}</td>
-      <td>${Number(stats?.failure) || 0}</td>
-    </tr>`).join('');
-  return `<section class="panel decision-stats"><div class="panel-header"><div><h2>决策模型统计</h2><p>按模型统计调用、成功与失败次数；返回完整结果并成功解析即视为成功。</p></div></div><div class="table-scroll"><table><thead><tr><th>决策模型</th><th>调用</th><th>成功</th><th>失败</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+  return `<section class="panel call-stats"><div class="panel-header"><div><h2>${title} · 共 ${Number(calls.sample_size) || 0} 次</h2><p>${note}只发布厂商、代理/官方、决策模型和计数，不包含模型输入、回复或密钥。</p></div><small>更新于 ${time(calls.generated_at_utc)}</small></div><div class="table-scroll"><table><thead><tr><th>厂商</th><th>通路 / 模型</th><th>调用</th><th>成功</th><th>失败</th></tr></thead><tbody>${rows || '<tr><td colspan="5">当前窗口暂无调用</td></tr>'}</tbody></table></div></section>`;
 }
 
 function renderHealth() {
@@ -765,7 +763,6 @@ function renderHealth() {
   const compareProviders = ([a], [b]) => (providerRank.get(a) ?? Infinity) - (providerRank.get(b) ?? Infinity) || a.localeCompare(b);
   if (calls) {
     html += renderCallStats(calls, compareProviders);
-    html += renderDecisionStats(calls);
   }
 
   html += '<div class="section-heading"><div><h2>模型 × 通路</h2><p>非生成检查 · 只验证可达性、鉴权和模型支持，不代表真实生成质量。OpenRouter 原生与决策专用通路独立显示。</p></div><div class="legend"><span><i style="background:var(--ok)"></i>可用</span><span><i style="background:var(--warn-mark)"></i>部分可用 / 告警</span><span><i style="background:var(--bad)"></i>不可用</span><span><i style="background:var(--unknown)"></i>未判定</span></div></div>';
@@ -1538,15 +1535,18 @@ function renderTasks() {
   const disabled = editable() ? '' : ' disabled';
   const overrides = config.task_models || (config.task_models = {});
 
+  const gptFallbackTasks = new Set(['pre_routing', 'review']);
   const primary = TASK_SPECS
-    .filter(([key]) => key === 'pre_routing' || key === 'review')
+    .filter(([key]) => gptFallbackTasks.has(key))
     .map(([key, label]) => {
       const derived = derivedTaskModel(config, key);
       const current = overrides[key];
-      return `<label class="field">${label}<select data-task-primary="${key}" aria-label="${label}"${disabled}><option value="">默认（自动派生）· ${escape(derived)}</option>${taskChoices(config, key).map(model => taskOption(model, current)).join('')}</select><small>当前生效：${escape(current || derived)}${current ? '（显式覆盖）' : '（自动派生）'}</small></label>`;
+      return `<label class="field">${label}<select data-task-primary="${key}" aria-label="${label}"${disabled}><option value="">默认（自动派生）· ${escape(derived)}</option>${taskChoices(config, key).map(model => taskOption(model, current)).join('')}</select><small>当前 GPT 兜底：${escape(current || derived)}${current ? '（显式覆盖）' : '（自动派生）'}</small></label>`;
     }).join('');
 
-  const taskRows = TASK_SPECS.map(([key, label]) => {
+  const taskRows = TASK_SPECS
+    .filter(([key]) => !gptFallbackTasks.has(key))
+    .map(([key, label]) => {
     const derived = derivedTaskModel(config, key);
     const current = overrides[key];
     const multi = taskProviders(key).length > 1;
@@ -1560,9 +1560,9 @@ function renderTasks() {
   const nsfwPanel = `<div class="panel" data-nsfw-group><div class="panel-header"><div><h2>NSFW 响应组（独立于主对话链）</h2><p>NSFW 回合先按此组逐模型尝试，每个模型轮转完自己的全部启用通路后才换下一个模型。这里只取 MagmaRouter、OpenRouter 原生普通模型（例如 Dolphin）与 Grok；决策模型绝不会进入此组。组内三者平等，整组失败后才回落同档位主对话链。</p></div></div><div class="chain">${nsfwModels.length ? nsfwModels.map((model, index) => `<div class="chain-item"><span class="chain-index">${String(index + 1).padStart(2, '0')}</span><code>${escape(model.id)}</code><span class="provider-tag">${escape(providerLabel(config, model.provider))}</span></div>`).join('') : '<div class="chain-empty">当前没有 MagmaRouter / OpenRouter / Grok 普通模型。</div>'}</div><p class="route-description">NSFW 改写辅助链：<code>${escape(rewritePrimary)}</code>（MagmaRouter）与 OpenRouter 原生模型 <code>${escape(openrouterPrimary)}</code> 相互独立；与 Grok 无关，仅用于 NSFW 内容处理。</p></div>`;
 
   $('tasks').innerHTML = `<div class="identity-banner"><div><strong>辅助任务与 NSFW 响应组</strong><p>这里管理的是普通生成/辅助模型覆盖与 NSFW 普通模型组；OpenRouter Decisions 专用决策链在「决策模型」页单独控制，不会出现在这些下拉列表中。</p></div></div>
-    <div class="panel"><div class="panel-header"><div><h2>前置路由与后置审查</h2><p>两项任务只接受 GPT 模型；留空表示默认（自动派生），保存时移除对应键。决策专用模型由独立决策链处理，不作为普通任务模型。</p></div></div><div class="field-grid">${primary}</div></div>
+    <div class="panel"><div class="panel-header"><div><h2>前置路由与后置审查（GPT 兜底）</h2><p>两项任务先按「决策模型」页的专用决策链尝试（Perplexity → Celeris → Gemini 等）；这里只控制专用链全部失败后的 GPT 兜底模型，且只接受 GPT 模型。留空表示默认（自动派生），保存时移除对应键。</p></div></div><div class="field-grid">${primary}</div></div>
     ${nsfwPanel}
-    <div class="panel"><div class="panel-header"><div><h2>辅助模型版本</h2><p>覆盖各辅助任务的首选模型；未覆盖时按运行时规则自动派生（长期记忆总结派生自 DeepSeek Pro，长期记忆整理派生自 DeepSeek Flash，关系反思派生自 Claude Flash）。NSFW 响应组首选可从 MagmaRouter / OpenRouter 原生 / Grok 普通模型中任选。</p></div></div><div class="table-scroll"><table class="task-table"><thead><tr><th>任务</th><th>当前版本</th><th>覆盖模型</th></tr></thead><tbody>${taskRows}</tbody></table></div></div>`;
+    <div class="panel"><div class="panel-header"><div><h2>辅助模型版本</h2><p>覆盖各普通辅助任务的首选模型；未覆盖时按运行时规则自动派生（长期记忆总结派生自 DeepSeek Pro，长期记忆整理派生自 DeepSeek Flash，关系反思派生自 Claude Flash）。前置路由与后置审查的 GPT 兜底模型在上方单独设置；NSFW 响应组首选可从 MagmaRouter / OpenRouter 原生 / Grok 普通模型中任选。</p></div></div><div class="table-scroll"><table class="task-table"><thead><tr><th>任务</th><th>当前版本</th><th>覆盖模型</th></tr></thead><tbody>${taskRows}</tbody></table></div></div>`;
 
   $('tasks').querySelectorAll('[data-task-primary],[data-task-select]').forEach(select => {
     select.onchange = () => {

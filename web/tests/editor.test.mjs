@@ -286,27 +286,38 @@ test('health panel orders the shared call window by configured provider and rout
   }finally{result.dom.window.close();}
 });
 
-test('decision model stats show per-model call success and failure counts',async()=>{
-  const callStats={generated_at_utc:'2026-11-16T00:00:00Z',window:500,sample_size:5,providers:{
+test('decision model calls are merged into the shared call window table',async()=>{
+  const callStats={generated_at_utc:'2026-11-16T00:00:00Z',window:500,sample_size:9,providers:{
+    claude:{official:{calls:3,success:2,failure:1}},
     decision:{
-      'perplexity/pplx-decider-v1.3:free':{calls:2,success:1,failure:1},
-      'celeris/celeris-1.1-decision':{calls:2,success:2,failure:0},
       'gpt-6.2-sol':{calls:1,success:1,failure:0},
+      'google/gemini-decision-2':{calls:1,success:1,failure:0},
+      'celeris/celeris-1.1-decision':{calls:2,success:2,failure:0},
+      'perplexity/pplx-decider-v1.3:free':{calls:2,success:1,failure:1},
     },
   }};
   const latest={instance_id:'example',generated_at_utc:'2026-11-16T00:00:00Z',run_id:'1',config_sha256:'d'.repeat(64),providers:{}};
   const {dom}=await page({healthResult:{available:true,latest,history:[],calls:callStats}});
   try{
     const {document}=dom.window;
-    const panel=document.querySelector('.decision-stats');
+    assert.equal(document.querySelector('.decision-stats'),null);
+    const panel=document.querySelector('.call-stats');
     assert.ok(panel);
-    assert.deepEqual([...panel.querySelectorAll('thead th')].map(cell=>cell.textContent.trim()),['决策模型','调用','成功','失败']);
-    const rows=[...panel.querySelectorAll('tbody tr')].map(row=>[...row.cells].map(cell=>cell.textContent.trim()));
-    assert.deepEqual(rows,[
-      ['perplexity/pplx-decider-v1.3:free','2','1','1'],
-      ['celeris/celeris-1.1-decision','2','2','0'],
-      ['gpt-6.2-sol','1','1','0'],
+    assert.match(panel.querySelector('h2').textContent,/最近 500 次通路调用 · 共 9 次/);
+    assert.match(panel.textContent,/决策模型/);
+    assert.deepEqual([...panel.querySelectorAll('thead th')].map(cell=>cell.textContent.trim()),['厂商','通路 / 模型','调用','成功','失败']);
+    const rows=[...panel.querySelectorAll('tbody tr')];
+    assert.deepEqual(rows.map(row=>[...row.cells].map(cell=>cell.textContent.trim())),[
+      ['Claude','Official','3','2','1'],
+      ['决策模型','perplexity/pplx-decider-v1.3:free','2','1','1'],
+      ['决策模型','celeris/celeris-1.1-decision','2','2','0'],
+      ['决策模型','google/gemini-decision-2','1','1','0'],
+      ['决策模型','gpt-6.2-sol','1','1','0'],
     ]);
+    const width=cell=>parseFloat(cell.querySelector('.call-count-bar').style.width);
+    assert.equal(width(rows[0].cells[2]),100);
+    assert.equal(width(rows[1].cells[2]),100*2/3);
+    assert.equal(width(rows[3].cells[2]),100/3);
     assert.doesNotMatch(panel.textContent,/采信/);
   }finally{dom.window.close();}
 });
@@ -441,21 +452,25 @@ test('the model registry sorts all models without changing edit or save indices'
   } finally {dom.window.close();}
 });
 
-test('the auxiliary page lists all thirteen task models and saves a gpt review override',async()=>{
+test('the auxiliary page lists eleven ordinary task models and saves a gpt fallback override',async()=>{
   const {dom,writes}=await page();
   try {
     const {document,Event}=dom.window;
     document.querySelector('[data-tab="tasks"]').click();
-    const labels=['前置路由模型','后置审查模型','图片描述模型','意图分析模型','通用辅助模型','NSFW 响应组首选模型','NSFW 改写模型','感知层模型','消息评分模型','长期记忆总结模型','长期记忆整理模型','上下文压缩模型','关系反思模型'];
+    const labels=['图片描述模型','意图分析模型','通用辅助模型','NSFW 响应组首选模型','NSFW 改写模型','感知层模型','消息评分模型','长期记忆总结模型','长期记忆整理模型','上下文压缩模型','关系反思模型'];
     const rows=[...document.querySelectorAll('#tasks [data-task-row]')];
-    assert.deepEqual(rows.map(row=>row.dataset.taskRow),['pre_routing','review','image_description','intent_analysis','auxiliary','nsfw','nsfw_rewrite','perception','scoring','summary','summary_merge','context_compression','relationship']);
+    assert.deepEqual(rows.map(row=>row.dataset.taskRow),['image_description','intent_analysis','auxiliary','nsfw','nsfw_rewrite','perception','scoring','summary','summary_merge','context_compression','relationship']);
     assert.deepEqual(rows.map(row=>row.querySelector('td').textContent.replace(row.dataset.taskRow,'')),labels);
+    assert.equal(document.querySelector('#tasks [data-task-row="pre_routing"]'),null);
+    assert.equal(document.querySelector('#tasks [data-task-row="review"]'),null);
+    assert.match(document.querySelector('#tasks').textContent,/GPT 兜底/);
+    assert.match(document.querySelector('#tasks').textContent,/专用决策链/);
     const gptOnly=select=>[...select.options].filter(option=>option.value).every(option=>config.models.find(model=>model.id===option.value).provider==='gpt');
     assert.ok(gptOnly(document.querySelector('[data-task-primary="pre_routing"]')));
     assert.ok(gptOnly(document.querySelector('[data-task-primary="review"]')));
     const currentReview=config.task_models.review;
     const reviewPrimary=document.querySelector('[data-task-primary="review"]');
-    assert.match(reviewPrimary.parentElement.querySelector('small').textContent,new RegExp('当前生效：'+currentReview.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
+    assert.match(reviewPrimary.parentElement.querySelector('small').textContent,new RegExp('当前 GPT 兜底：'+currentReview.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
     assert.equal(reviewPrimary.value,currentReview);
     const imageRow=rows.find(row=>row.dataset.taskRow==='image_description');
     assert.match(imageRow.querySelector('td:nth-child(2)').textContent,/默认（自动派生）/);
@@ -467,11 +482,11 @@ test('the auxiliary page lists all thirteen task models and saves a gpt review o
     const deepseekOnly=select=>[...select.options].filter(option=>option.value).every(option=>config.models.find(model=>model.id===option.value).provider==='deepseek');
     assert.ok(deepseekOnly(document.querySelector('[data-task-select="summary"]')));
     assert.ok(deepseekOnly(document.querySelector('[data-task-select="summary_merge"]')));
-    const select=document.querySelector('[data-task-select="review"]');
+    const select=document.querySelector('[data-task-primary="review"]');
     const override=[...select.options].map(option=>option.value).find(value=>value&&value!==currentReview);
     assert.ok(override,'expected another GPT model to override the review task');
     select.value=override;select.dispatchEvent(new Event('change',{bubbles:true}));
-    assert.equal(document.querySelector('[data-task-select="review"]').value,override);
+    assert.equal(document.querySelector('[data-task-primary="review"]').value,override);
     assert.equal(document.querySelector('#save').disabled,false);
     await document.querySelector('#save').onclick();
     assert.equal(writes.length,1);
