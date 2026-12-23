@@ -82,7 +82,8 @@
           "note",
           "in_chain",
           "vision",
-          "order"
+          "order",
+          "decision"
         ],
         "properties": {
           "id": {
@@ -135,6 +136,22 @@
             ],
             "minimum": 0,
             "maximum": 10000
+          },
+          "decision": {
+            "type": "boolean"
+          },
+          "decision_types": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "noul",
+                "choice",
+                "score"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 3
           }
         }
       }
@@ -548,9 +565,16 @@
           "uniqueItems": true,
           "maxItems": 12,
           "items": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 32
+            "enum": [
+              "official",
+              "native",
+              "decisions",
+              "dragon",
+              "openrouter",
+              "mumu",
+              "codeyu",
+              "fireworks_pro"
+            ]
           }
         },
         "disabled": {
@@ -558,9 +582,16 @@
           "uniqueItems": true,
           "maxItems": 12,
           "items": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 32
+            "enum": [
+              "official",
+              "native",
+              "decisions",
+              "dragon",
+              "openrouter",
+              "mumu",
+              "codeyu",
+              "fireworks_pro"
+            ]
           }
         }
       }

@@ -53,13 +53,13 @@ test('editing a visible note enables save immediately and persists exactly the e
   } finally {dom.window.close();}
 });
 
-test('request settings and embedding edits are included without requiring a blur event',async()=>{
+test('system settings and embedding edits are included without requiring a blur event',async()=>{
   const {dom,writes}=await page();
   try {
     const {document,Event}=dom.window;
     document.querySelector('[data-tab="settings"]').click();
-    assert.equal(document.querySelector('#page-title').textContent,'辅助模型');
-    assert.match(document.querySelector('#page-description').textContent,/辅助模型与向量/);
+    assert.equal(document.querySelector('#page-title').textContent,'系统设置');
+    assert.match(document.querySelector('#page-description').textContent,/嵌入模型/);
     assert.equal(document.querySelector('#settings').hidden,false);
     const embedding=document.querySelector('#embedding-max');
     embedding.value='8500';embedding.dispatchEvent(new Event('input',{bubbles:true}));
@@ -89,7 +89,7 @@ test('all model route selectors start blank with a left label and disabled add b
   try {
     const {document}=dom.window;
     const selectors=[...document.querySelectorAll('[data-chain-select]')];
-    assert.equal(selectors.length,5);
+    assert.equal(selectors.length,6);
     for(const select of selectors){
       assert.equal(select.value,'');
       assert.match(select.options[0].textContent,/请选择/);
@@ -443,9 +443,9 @@ test('the auxiliary page lists all thirteen task models and saves a gpt review o
   const {dom,writes}=await page();
   try {
     const {document,Event}=dom.window;
-    document.querySelector('[data-tab="settings"]').click();
+    document.querySelector('[data-tab="tasks"]').click();
     const labels=['前置路由模型','后置审查模型','图片描述模型','意图分析模型','通用辅助模型','NSFW 响应组首选模型','NSFW 改写模型','感知层模型','消息评分模型','长期记忆总结模型','长期记忆整理模型','上下文压缩模型','关系反思模型'];
-    const rows=[...document.querySelectorAll('#settings [data-task-row]')];
+    const rows=[...document.querySelectorAll('#tasks [data-task-row]')];
     assert.deepEqual(rows.map(row=>row.dataset.taskRow),['pre_routing','review','image_description','intent_analysis','auxiliary','nsfw','nsfw_rewrite','perception','scoring','summary','summary_merge','context_compression','relationship']);
     assert.deepEqual(rows.map(row=>row.querySelector('td').textContent.replace(row.dataset.taskRow,'')),labels);
     const gptOnly=select=>[...select.options].filter(option=>option.value).every(option=>config.models.find(model=>model.id===option.value).provider==='gpt');
@@ -482,7 +482,7 @@ test('clearing a task model override removes the key from the saved config',asyn
   const {dom,writes}=await page();
   try {
     const {document,Event}=dom.window;
-    document.querySelector('[data-tab="settings"]').click();
+    document.querySelector('[data-tab="tasks"]').click();
     const select=document.querySelector('[data-task-primary="review"]');
     select.value='';select.dispatchEvent(new Event('change',{bubbles:true}));
     assert.equal(document.querySelector('#save').disabled,false);
@@ -497,11 +497,11 @@ test('the long-term memory summary model is managed inside the auxiliary task ta
   const {dom}=await page();
   try {
     const {document}=dom.window;
-    document.querySelector('[data-tab="settings"]').click();
+    document.querySelector('[data-tab="tasks"]').click();
     assert.equal(document.querySelector('[data-chain-select="summary_models"]'),null);
     assert.equal(document.querySelector('[data-add-chain="summary_models"]'),null);
-    assert.doesNotMatch(document.querySelector('#settings').textContent,/总结模型链/);
-    const table=document.querySelector('#settings .task-table');
+    assert.doesNotMatch(document.querySelector('#tasks').textContent,/总结模型链/);
+    const table=document.querySelector('#tasks .task-table');
     assert.ok(table.querySelector('[data-task-row="summary"]'));
     assert.ok(table.querySelector('[data-task-select="summary"]'));
     assert.ok(table.querySelector('[data-task-row="summary_merge"]'));
@@ -519,7 +519,7 @@ test('routing overview and settings explain the independent nsfw response group 
     const routingGroup=document.querySelector('#routing [data-nsfw-response-group]');
     const expectedProviders=[
       ...config.models.filter(m=>m.provider==='magmarouter').map(()=>'MagmaRouter'),
-      ...config.models.filter(m=>m.provider==='openrouter').map(()=>'OpenRouter'),
+      ...config.models.filter(m=>m.provider==='openrouter'&&!m.decision).map(()=>'OpenRouter'),
       ...config.models.filter(m=>m.provider==='grok').map(()=>'Grok'),
     ];
     assert.deepEqual([...routingGroup.querySelectorAll('.chain-item .provider-tag')].map(tag=>tag.textContent),expectedProviders);
@@ -527,13 +527,13 @@ test('routing overview and settings explain the independent nsfw response group 
     assert.equal(routingGroup.querySelector('.chain-item code').textContent,nsfwPrimary);
     assert.match(overview.textContent,/deepseek-v4-pro/);
     assert.match(overview.textContent,/deepseek-flash/);
-    document.querySelector('[data-tab="settings"]').click();
-    const group=document.querySelector('#settings [data-nsfw-group]');
+    document.querySelector('[data-tab="tasks"]').click();
+    const group=document.querySelector('#tasks [data-nsfw-group]');
     assert.ok(group);
     assert.deepEqual([...group.querySelectorAll('.chain-item .provider-tag')].map(tag=>tag.textContent),expectedProviders);
     assert.match(group.textContent,/NSFW 改写辅助链/);
     assert.match(group.textContent,/与 Grok 无关/);
-    const nsfwRow=document.querySelector('#settings [data-task-row="nsfw"]');
+    const nsfwRow=document.querySelector('#tasks [data-task-row="nsfw"]');
     assert.match(nsfwRow.querySelector('td:nth-child(2)').textContent,new RegExp(nsfwPrimary.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
   } finally {dom.window.close();}
 });
@@ -542,7 +542,7 @@ test('nsfw response group primary override accepts models from all three ordinar
   const {dom,writes}=await page();
   try {
     const {document,Event}=dom.window;
-    document.querySelector('[data-tab="settings"]').click();
+    document.querySelector('[data-tab="tasks"]').click();
     const select=document.querySelector('[data-task-select="nsfw"]');
     const providers=new Set([...select.options].filter(option=>option.value).map(option=>config.models.find(model=>model.id===option.value).provider));
     assert.deepEqual([...providers].sort(),['grok','magmarouter','openrouter']);
@@ -557,5 +557,163 @@ test('nsfw response group primary override accepts models from all three ordinar
     assert.equal(writes.length,1);
     assert.equal(writes[0].config.task_models.nsfw,override);
     assert.deepEqual(validateConfig(writes[0].config),[]);
+  } finally {dom.window.close();}
+});
+
+test('OpenRouter vendor paths and proxy failover are independent controls',async()=>{
+  const catalog=structuredClone(config);
+  catalog.path_policies.openrouter={order:['native','decisions'],disabled:['native']};
+  catalog.path_policies.claude={order:['dragon','openrouter','official'],disabled:[]};
+  const {dom,writes}=await page({catalog});
+  try{
+    const {document,Event}=dom.window;
+    document.querySelector('[data-tab="paths"]').click();
+    const vendor=document.querySelector('[data-openrouter-vendor-paths]');
+    const proxy=document.querySelector('[data-openrouter-proxy-paths]');
+    assert.ok(vendor);
+    assert.ok(proxy);
+    const native=vendor.querySelector('[data-route-enabled="native"]');
+    const decisions=vendor.querySelector('[data-route-enabled="decisions"]');
+    assert.equal(native.checked,false);
+    assert.equal(decisions.checked,true);
+    const claudeProxy=proxy.querySelector('[data-or-proxy-enabled="claude"]');
+    assert.equal(claudeProxy.checked,true);
+
+    decisions.checked=false;
+    decisions.dispatchEvent(new Event('change',{bubbles:true}));
+    // Raw config on disk is not required to be the same object as the editor
+    // state; the important contract is what gets saved.
+    await document.querySelector('#save').onclick();
+    assert.equal(writes.length,1);
+    assert.deepEqual(writes[0].config.path_policies.openrouter.disabled.sort(),['decisions','native']);
+    assert.deepEqual(writes[0].config.path_policies.claude.disabled,[]);
+    assert.deepEqual(validateConfig(writes[0].config),[]);
+  } finally {dom.window.close();}
+});
+
+test('decision page manages order, capabilities and new decision models without touching proxy paths',async()=>{
+  const {dom,writes}=await page();
+  try{
+    const {document,Event}=dom.window;
+    document.querySelector('[data-tab="decisions"]').click();
+    const rows=()=>[...document.querySelectorAll('#decisions [data-decision-row]')];
+    const initialIds=rows().map(row=>row.dataset.decisionId);
+    assert.deepEqual(initialIds,config.models.filter(model=>model.decision).sort((a,b)=>(a.order??999)-(b.order??999)||a.id.localeCompare(b.id)).map(model=>model.id));
+
+    document.querySelector('#decisions [data-decision-move="0"][data-direction="1"]').click();
+    assert.equal(rows()[1].dataset.decisionId,initialIds[0]);
+
+    document.querySelector('#add-decision-model').click();
+    const added=rows().find(row=>row.dataset.decisionId==='new-decision-model-5');
+    assert.ok(added);
+    const respan=rows().find(row=>row.dataset.decisionId==='respan/span-02');
+    const choice=respan.querySelector('[data-decision-type="choice"]');
+    choice.checked=true;
+    choice.dispatchEvent(new Event('change',{bubbles:true}));
+
+    const toggle=document.querySelector('#decision-path-enabled');
+    assert.equal(toggle.checked,true);
+    toggle.checked=false;
+    toggle.dispatchEvent(new Event('change',{bubbles:true}));
+
+    await document.querySelector('#save').onclick();
+    const saved=writes[0].config;
+    const respanSaved=saved.models.find(model=>model.id==='respan/span-02');
+    assert.deepEqual(respanSaved.decision_types,['noul','choice']);
+    const addedSaved=saved.models.find(model=>model.id==='new-decision-model-5');
+    assert.equal(addedSaved.provider,'openrouter');
+    assert.equal(addedSaved.decision,true);
+    assert.equal(addedSaved.in_chain,false);
+    assert.equal(addedSaved.vision,false);
+    assert.deepEqual(validateConfig(saved),[]);
+    assert.ok(saved.path_policies.openrouter.disabled.includes('decisions'));
+    assert.ok(saved.path_policies.openrouter.disabled.includes('native'));
+    assert.deepEqual(saved.path_policies.claude.disabled,config.path_policies.claude.disabled);
+  } finally {dom.window.close();}
+});
+
+test('checking decision in the model registry forces OpenRouter and detaches ordinary references',async()=>{
+  const catalog=structuredClone(config);
+  const index=catalog.models.findIndex(model=>model.id==='claude-sonnet-5');
+  assert.ok(index>=0);
+  catalog.dialog_tiers.low=[...catalog.dialog_tiers.low,'claude-sonnet-5'];
+  catalog.provider_model_routes.openrouter['claude-sonnet-5']='anthropic/claude-sonnet-5';
+  const {dom,writes}=await page({catalog});
+  try{
+    const {document,Event}=dom.window;
+    const checkbox=document.querySelector(`[aria-label="决策模型 ${index+1}"]`);
+    checkbox.checked=true;
+    checkbox.dispatchEvent(new Event('change',{bubbles:true}));
+    const row=document.querySelector('#models [data-model-id="claude-sonnet-5"]');
+    assert.equal(row.querySelector('[data-field="provider"]').value,'openrouter');
+    assert.equal(row.querySelector('[data-field="provider"]').disabled,true);
+    assert.equal(row.querySelector('[data-field="in_chain"]').checked,false);
+    assert.equal(row.querySelector('[data-field="vision"]').checked,false);
+    assert.ok(document.querySelector('#decisions [data-decision-id="claude-sonnet-5"]'));
+
+    await document.querySelector('#save').onclick();
+    const saved=writes[0].config;
+    const model=saved.models.find(candidate=>candidate.id==='claude-sonnet-5');
+    assert.equal(model.decision,true);
+    assert.equal(model.provider,'openrouter');
+    assert.deepEqual(model.decision_types,['noul','choice','score']);
+    assert.ok(!Object.values(saved.dialog_tiers).flat().includes('claude-sonnet-5'));
+    assert.ok(!('claude-sonnet-5' in saved.provider_model_routes.openrouter));
+    assert.deepEqual(validateConfig(saved),[]);
+  } finally {dom.window.close();}
+});
+
+test('OpenRouter proxy mapping excludes native and decision models',async()=>{
+  const {dom,writes}=await page();
+  try{
+    const {document}=dom.window;
+    document.querySelector('[data-tab="model_routes"]').click();
+    const card=document.querySelector('[data-model-route-card="openrouter"]');
+    const optionValues=[...card.querySelectorAll('[data-route-field="source"]')].flatMap(select=>[...select.options].map(option=>option.value));
+    assert.ok(!optionValues.includes('cognitivecomputations/dolphin-mistral-24b-venice-edition'));
+    assert.ok(!optionValues.includes('perplexity/pplx-decider-v1.3:free'));
+    assert.ok(optionValues.includes('claude-opus-5-5'));
+
+    document.querySelector('[data-add-route="openrouter"]').click();
+    const sources=[...document.querySelectorAll('[data-model-route-card="openrouter"] [data-route-field="source"]')].map(select=>select.value);
+    for(const id of sources){
+      const model=config.models.find(candidate=>candidate.id===id);
+      assert.ok(model && !model.decision && model.provider!=='openrouter',`unexpected proxy source ${id}`);
+    }
+    const mumu=document.querySelector('[data-model-route-card="mumu"]');
+    const mumuOptions=[...mumu.querySelectorAll('[data-route-field="source"]')].flatMap(select=>[...select.options].map(option=>option.value));
+    for(const id of mumuOptions){
+      const model=config.models.find(candidate=>candidate.id===id);
+      assert.ok(['deepseek','gemini'].includes(model?.provider),`unexpected MUMU proxy source ${id}`);
+    }
+    await document.querySelector('#save').onclick();
+    assert.deepEqual(validateConfig(writes[0].config),[]);
+  } finally {dom.window.close();}
+});
+
+test('health matrix uses stable route ids for renamed OpenRouter native and decisions paths',async()=>{
+  const timestamp='2026-11-16T00:00:00Z';
+  const latest={
+    instance_id:'example',generated_at_utc:timestamp,run_id:'1',config_sha256:'d'.repeat(64),
+    providers:{openrouter:{models_ok:1,models_total:2,enabled:true,paths:{
+      'Renamed Native Label':{route_id:'native',display_name:'OpenRouter Native',ok:true,verdict:'ok',severity:'green',latency_ms:10,models:{'cognitivecomputations/dolphin-mistral-24b-venice-edition':{ok:true,verdict:'ok',severity:'green'}}},
+      'Renamed Decisions Label':{route_id:'decisions',display_name:'OpenRouter Decisions',ok:false,verdict:'auth_denied',severity:'red',latency_ms:20,models:{'perplexity/pplx-decider-v1.3:free':{ok:false,verdict:'auth_denied',severity:'red'}}},
+    }}},
+  };
+  const history=[{generated_at_utc:timestamp,run_id:'1',providers:{openrouter:{paths:{
+    'OpenRouter':{route_id:'native',ok:true,verdict:'ok',severity:'green'},
+    'OpenRouter Decisions':{route_id:'decisions',ok:false,verdict:'auth_denied',severity:'red'},
+  }}}}];
+  const {dom}=await page({healthResult:{available:true,latest,history,calls:null}});
+  try{
+    const {document}=dom.window;
+    const names=[...document.querySelectorAll('#health .path-name')].map(node=>node.textContent);
+    assert.ok(names.some(name=>name.includes('OpenRouter Native')));
+    assert.ok(names.some(name=>name.includes('OpenRouter Decisions')));
+    const cells=[...document.querySelectorAll('#health .history-cell')];
+    assert.ok(cells.some(cell=>cell.classList.contains('green')));
+    assert.ok(cells.some(cell=>cell.classList.contains('red')));
+    document.querySelector('[data-tab="decisions"]').click();
+    assert.match(document.querySelector('#decisions .identity-health').textContent,/鉴权拒绝/);
   } finally {dom.window.close();}
 });

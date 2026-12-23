@@ -1,38 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 from __future__ import annotations
 
 import json
@@ -45,12 +13,10 @@ from typing import Iterable
 from _rp_model_config import CONFIG as MODEL_CONFIG
 
 __all__ = [
-
     "ModelSpec",
     "ProviderSpec",
     "PROVIDERS",
     "MODELS",
-
     "MODEL_REGISTRY",
     "MODEL_TIER_RANK",
     "MODEL_TIER_LABELS",
@@ -65,7 +31,6 @@ __all__ = [
     "provider_ranked_models",
     "disaster_recovery_models",
     "provider_for_model",
-
     "CLAUDE_MAX_MODELS",
     "CLAUDE_PRO_MODELS",
     "CLAUDE_FLASH_MODELS",
@@ -79,6 +44,7 @@ __all__ = [
     "GEMINI_ALL_MODELS",
     "MAGMAROUTER_MODELS",
     "OPENROUTER_MODELS",
+    "DECISION_MODELS",
     "GROK_MODELS",
     "GPT_FLASH_MODELS",
     "GPT_MODELS",
@@ -89,12 +55,10 @@ __all__ = [
     "EMBEDDING_MODEL",
     "EMBEDDING_DIM",
     "EMBEDDING_MAX_INPUT_CHARS",
-
     "PROVIDER_MODEL_ROUTES",
     "provider_model_name",
     "OPENROUTER_FALLBACK_MAP",
     "openrouter_fallback_slug",
-
     "DIALOG_TIER_MAX_MODELS",
     "DIALOG_TIER_HIGH_MODELS",
     "DIALOG_TIER_MEDIUM_MODELS",
@@ -111,7 +75,6 @@ __all__ = [
     "dialog_tier_models",
     "dialog_chain_from_tier",
     "dialog_model_chain",
-
     "TASK_MODEL_PRIMARY",
     "task_model_primary",
     "task_model_override",
@@ -158,30 +121,6 @@ __all__ = [
 ]
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 MODEL_TIER_RANK: dict[str, int] = {"max": 0, "pro": 1, "flash": 2, "lite": 3}
 MODEL_TIER_LABELS: dict[str, str] = {"max": "Max", "pro": "Pro", "flash": "Flash", "lite": "Lite"}
 
@@ -208,6 +147,19 @@ class ModelSpec:
     in_chain: bool = True
     vision: bool = False
     order: int | None = None
+    decision: bool = False
+    decision_types: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "decision_types", tuple(self.decision_types))
+        if self.decision and self.provider != "openrouter":
+            raise ValueError("Decision API models must be registered under OpenRouter.")
+        if self.decision and not self.decision_types:
+            raise ValueError("Decision models must declare supported answer types.")
+        if self.decision and self.vision:
+            raise ValueError("Decision models cannot join the vision model pool.")
+        if not self.decision and self.decision_types:
+            raise ValueError("Only decision models can declare decision answer types.")
 
     @property
     def sort_key(self) -> tuple[float, int, str]:
@@ -229,11 +181,16 @@ class ProviderSpec:
     model_prefixes: tuple[str, ...] = ()
 
 
+PROVIDERS: tuple[ProviderSpec, ...] = tuple(
+    ProviderSpec(**{**item, "model_prefixes": tuple(item["model_prefixes"])})
+    for item in MODEL_CONFIG["providers"]
+)
 
-PROVIDERS: tuple[ProviderSpec, ...] = tuple(ProviderSpec(**{**item, "model_prefixes": tuple(item["model_prefixes"])}) for item in MODEL_CONFIG["providers"])
 
-
-MODELS: tuple[ModelSpec, ...] = tuple(ModelSpec(**item) for item in MODEL_CONFIG["models"])
+MODELS: tuple[ModelSpec, ...] = tuple(
+    ModelSpec(**{**item, "decision_types": tuple(item.get("decision_types", ()))})
+    for item in MODEL_CONFIG["models"]
+)
 
 MODEL_REGISTRY: dict[str, ModelSpec] = {spec.id: spec for spec in MODELS}
 
@@ -275,16 +232,10 @@ def model_tier(model_id: str) -> str:
     return spec.tier if spec else "pro"
 
 
-
-
-
-
 _PROVIDER_BY_KEY: dict[str, ProviderSpec] = {spec.key: spec for spec in PROVIDERS}
 
 
 PROVIDER_LABELS: dict[str, str] = {spec.key: spec.label for spec in PROVIDERS}
-
-
 
 
 FALLBACK_PROVIDER_ORDER: tuple[str, ...] = tuple(
@@ -305,12 +256,13 @@ def provider_models(
     tier: str | tuple[str, ...] | None = None,
     *,
     vision: bool | None = None,
+    decision: bool = False,
 ) -> list[str]:
     """某厂商的模型列表(新 → 旧;厂商内 order 优先,其次代际/等级)。
 
     tier / vision 为筛选条件;不传 = 该厂商全部模型。tier 传元组 = 同时取多档。
     """
-    specs = [spec for spec in MODELS if spec.provider == provider]
+    specs = [spec for spec in MODELS if spec.provider == provider and spec.decision is decision]
     if tier is not None:
         tiers = (tier,) if isinstance(tier, str) else tuple(tier)
         specs = [spec for spec in specs if spec.tier in tiers]
@@ -318,7 +270,6 @@ def provider_models(
         specs = [spec for spec in specs if spec.vision is vision]
     specs.sort(key=_provider_list_sort_key)
     return [spec.id for spec in specs]
-
 
 
 CLAUDE_MAX_MODELS = provider_models("claude", "max")
@@ -338,10 +289,8 @@ GEMINI_ALL_MODELS = provider_models("gemini")
 
 MAGMAROUTER_MODELS = provider_models("magmarouter")
 OPENROUTER_MODELS = provider_models("openrouter")
+DECISION_MODELS = provider_models("openrouter", decision=True)
 GROK_MODELS = provider_models("grok")
-
-
-
 
 
 GPT_MODELS = provider_models("gpt")
@@ -358,7 +307,9 @@ KIMI_PRO_MODELS = provider_models("kimi", "pro")
 
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL") or MODEL_CONFIG["embedding"]["model"]
 EMBEDDING_DIM = int(os.getenv("EMBEDDING_DIM") or MODEL_CONFIG["embedding"]["dimensions"])
-EMBEDDING_MAX_INPUT_CHARS = int(os.getenv("EMBEDDING_MAX_INPUT_CHARS") or MODEL_CONFIG["embedding"]["max_input_chars"])
+EMBEDDING_MAX_INPUT_CHARS = int(
+    os.getenv("EMBEDDING_MAX_INPUT_CHARS") or MODEL_CONFIG["embedding"]["max_input_chars"]
+)
 
 
 def dedupe_models(*parts: Iterable[str] | None) -> list[str]:
@@ -373,11 +324,6 @@ def dedupe_models(*parts: Iterable[str] | None) -> list[str]:
     return out
 
 
-
-
-
-
-
 def _provider_pool(provider: str) -> list[str]:
     """该厂商在容灾组里的全部模型 id(去重;按注册表声明顺序)。
 
@@ -386,11 +332,7 @@ def _provider_pool(provider: str) -> list[str]:
     provider_spec = _PROVIDER_BY_KEY.get(provider)
     if provider_spec is None or not provider_spec.in_fallback_chain:
         return []
-    return [
-        spec.id
-        for spec in MODELS
-        if spec.provider == provider and spec.in_chain
-    ]
+    return [spec.id for spec in MODELS if spec.provider == provider and spec.in_chain]
 
 
 def sort_models_by_generation(models: Iterable[str]) -> list[str]:
@@ -462,12 +404,10 @@ def disaster_recovery_models(
     order = tuple(provider_order or FALLBACK_PROVIDER_ORDER)
     heads = set(tier_head_models or [])
 
-
     ranked = [
         _demote_leading_lite([m for m in provider_ranked_models(p) if m not in heads])
         for p in order
     ]
-
 
     first_round: list[str] = []
     rest: list[list[str]] = []
@@ -486,18 +426,6 @@ def disaster_recovery_models(
             if index < len(q):
                 interleaved.append(q[index])
     return dedupe_models(interleaved)
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 OPENROUTER_FALLBACK_MAP: dict[str, str] = dict(PROVIDER_MODEL_ROUTES.get("openrouter", {}))
@@ -561,18 +489,6 @@ def openrouter_fallback_slug(native_model_id: str) -> str | None:
     return provider_model_name("openrouter", native_model_id)
 
 
-
-
-
-
-
-
-
-
-
-
-
-
 DIALOG_TIER_MAX_MODELS = list(MODEL_CONFIG["dialog_tiers"]["max"])
 DIALOG_TIER_HIGH_MODELS = list(MODEL_CONFIG["dialog_tiers"]["high"])
 DIALOG_TIER_MEDIUM_MODELS = list(MODEL_CONFIG["dialog_tiers"]["medium"])
@@ -593,7 +509,6 @@ DIALOG_TIER_HEAD_MODELS = dedupe_models(*DIALOG_TIER_MODELS.values())
 
 
 DIALOG_FALLBACK_MODELS: list[str] = disaster_recovery_models(DIALOG_TIER_HEAD_MODELS)
-
 
 
 LOW_TIER_FLASH_POOL = list(MODEL_CONFIG["low_tier_pool"])
@@ -654,14 +569,6 @@ def dialog_model_chain() -> list[str]:
     return dialog_chain_from_tier("max")
 
 
-
-
-
-
-
-
-
-
 _TASK_MODEL_OVERRIDES: dict[str, str] = {
     str(_task).strip(): str(_model).strip()
     for _task, _model in (MODEL_CONFIG.get("task_models") or {}).items()
@@ -680,14 +587,11 @@ def task_model_override(task: str) -> str | None:
 
 
 TASK_MODEL_PRIMARY: dict[str, str] = {
-
     "dialog_max": DIALOG_TIER_MAX_MODELS[0],
     "dialog_high": DIALOG_TIER_HIGH_MODELS[0],
     "dialog_medium": DIALOG_TIER_MEDIUM_MODELS[0],
     "dialog_low": DIALOG_TIER_LOW_MODELS[0],
     "dialog_minimal": DIALOG_TIER_MINIMAL_MODELS[0],
-
-
     "image_description": _task_primary("image_description", GEMINI_IMAGE_MODELS[0]),
     "pre_routing": _task_primary("pre_routing", GPT_FLASH_MODELS[0]),
     "review": _task_primary("review", GPT_FLASH_MODELS[0]),
@@ -695,15 +599,12 @@ TASK_MODEL_PRIMARY: dict[str, str] = {
     "auxiliary": _task_primary("auxiliary", DEEPSEEK_FLASH_MODELS[0]),
     "nsfw": _task_primary("nsfw", MAGMAROUTER_MODELS[0]),
     "nsfw_rewrite": _task_primary("nsfw_rewrite", MAGMAROUTER_MODELS[0]),
-
     "perception": _task_primary("perception", DIALOG_TIER_LOW_MODELS[0]),
-
     "summary": _task_primary("summary", DEEPSEEK_PRO_MODELS[0]),
     "summary_merge": _task_primary("summary_merge", DEEPSEEK_FLASH_MODELS[0]),
     "scoring": _task_primary("scoring", DEEPSEEK_FLASH_MODELS[0]),
     "context_compression": _task_primary("context_compression", DEEPSEEK_FLASH_MODELS[0]),
     "relationship": _task_primary("relationship", CLAUDE_FLASH_MODELS[0]),
-
     "embedding": EMBEDDING_MODEL,
 }
 
@@ -730,7 +631,9 @@ def task_model_chain(task: str) -> list[str]:
     if key == "dialog_minimal":
         return dialog_chain_from_tier("minimal")
     if key in ("auxiliary", "intent_analysis"):
-        return dedupe_models(DEEPSEEK_FLASH_MODELS, MAGMAROUTER_MODELS, OPENROUTER_MODELS, GROK_MODELS)
+        return dedupe_models(
+            DEEPSEEK_FLASH_MODELS, MAGMAROUTER_MODELS, OPENROUTER_MODELS, GROK_MODELS
+        )
     if key == "summary":
         return summary_model_chain()
     if key == "summary_merge":
@@ -757,11 +660,6 @@ def task_model_chain(task: str) -> list[str]:
     if key == "perception":
         return dialog_chain_from_tier("low")
     return [task_model_primary(key)]
-
-
-
-
-
 
 
 def deepseek_dialog_models() -> list[str]:
@@ -947,11 +845,6 @@ def kimi_models() -> list[str]:
 
 def kimi_primary() -> str:
     return KIMI_MODELS[0]
-
-
-
-
-
 
 
 def provider_for_model(model_id: str) -> str:

@@ -1,21 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 from __future__ import annotations
 
 import contextlib
@@ -47,11 +32,6 @@ mod = _load_probe_module()
 MODEL_ENTRY_FIELDS = {"ok", "verdict", "severity", "detail", "method", "status", "latency_ms"}
 
 
-
-
-
-
-
 def _target(models: list[str] | None = None, **overrides) -> dict:
     models = list(models or ["claude-haiku-4-5", "claude-opus-5-5"])
     target = {
@@ -69,7 +49,13 @@ def _target(models: list[str] | None = None, **overrides) -> dict:
     return target
 
 
-def _http_result(status: int = 200, body: str = "", json_body=None, latency_ms: float = 1.0, error: str | None = None) -> dict:
+def _http_result(
+    status: int = 200,
+    body: str = "",
+    json_body=None,
+    latency_ms: float = 1.0,
+    error: str | None = None,
+) -> dict:
     payload = json_body
     if payload is None and body:
         try:
@@ -118,9 +104,11 @@ def _fake_network(*, dns_ok: bool = True):
             "latency_ms": 1.0,
         }
 
-    with mock.patch.object(mod, "probe_dns", _dns), mock.patch.object(
-        mod, "probe_tcp", _tcp
-    ), mock.patch.object(mod, "probe_tls", _tls):
+    with (
+        mock.patch.object(mod, "probe_dns", _dns),
+        mock.patch.object(mod, "probe_tcp", _tcp),
+        mock.patch.object(mod, "probe_tls", _tls),
+    ):
         yield
 
 
@@ -141,14 +129,20 @@ def _fake_endpoints(protocol: str, auth_result: dict, count_fn=None, detail_fn=N
         yield
 
 
-def _probe(target: dict, auth_result: dict, count_fn=None, *, detail_fn=None, all_models: bool = True, dns_ok: bool = True) -> dict:
-    with _fake_network(dns_ok=dns_ok), _fake_endpoints(target["protocol"], auth_result, count_fn, detail_fn):
+def _probe(
+    target: dict,
+    auth_result: dict,
+    count_fn=None,
+    *,
+    detail_fn=None,
+    all_models: bool = True,
+    dns_ok: bool = True,
+) -> dict:
+    with (
+        _fake_network(dns_ok=dns_ok),
+        _fake_endpoints(target["protocol"], auth_result, count_fn, detail_fn),
+    ):
         return mod.probe_target(target, timeout=1.0, all_models=all_models)
-
-
-
-
-
 
 
 class ProviderModelRegistryTest(unittest.TestCase):
@@ -191,7 +185,9 @@ class ProviderModelRegistryTest(unittest.TestCase):
 
         self.assertIsNone(tenant.openrouter_fallback_slug("claude-haiku-4-5-20251001"))
         self.assertEqual(
-            mod._path_model_id("claude-haiku-4-5-20251001", openrouter=True, vendor_prefix="anthropic/"),
+            mod._path_model_id(
+                "claude-haiku-4-5-20251001", openrouter=True, vendor_prefix="anthropic/"
+            ),
             "anthropic/claude-haiku-4-5-20251001",
         )
 
@@ -223,13 +219,49 @@ class ProviderModelRegistryTest(unittest.TestCase):
         self.assertIn("fireworks", mod._path_model_id("deepseek-v4-pro", fireworks=True))
 
     def test_with_all_models_keeps_representative_model(self):
-        target = mod._target("gemini", "Official", "https://g.example", "k", "gemini", "gemini-3.5-flash-lite")
+        target = mod._target(
+            "gemini", "Official", "https://g.example", "k", "gemini", "gemini-3.5-flash-lite"
+        )
         before = target["model"]
         mod._with_all_models(target)
         self.assertEqual(target["model"], before)
         self.assertEqual(len(target["models"]), 4)
         self.assertEqual(set(target["path_models"]), set(target["models"]))
         self.assertEqual(target["path_models"]["gemini-3.5-flash-lite"], "gemini-3.5-flash-lite")
+
+    def test_decisions_target_has_separate_stable_route_and_model_matrix(self):
+        cfg = _load_tenshi_config()
+        patches = [
+            mock.patch.object(cfg, "OPENROUTER_API_KEY", "fixture-openrouter"),
+            mock.patch.object(cfg, "OPENROUTER_BASE_URL", "https://openrouter.example/api/v1"),
+            mock.patch.object(
+                cfg,
+                "DECISION_MODELS",
+                ["perplexity/pplx-decider-v1.3:free", "google/gemini-decision-2"],
+            ),
+            mock.patch.object(
+                cfg,
+                "PROVIDER_ROUTE_POLICIES",
+                {"openrouter": {"disabled": frozenset(), "order": ()}},
+            ),
+        ]
+        for patch in patches:
+            patch.start()
+        try:
+            targets = mod.collect_targets(["openrouter"])
+            target = next(item for item in targets if item.get("route_id") == "decisions")
+            native = next(item for item in targets if item.get("route_id") == "native")
+        finally:
+            for patch in reversed(patches):
+                patch.stop()
+        self.assertEqual(target["name"], "OpenRouter Decisions")
+        self.assertEqual(target["route_id"], "decisions")
+        self.assertEqual(target["models"], target["model_candidates"])
+        self.assertEqual(target["path_models"], {model: model for model in target["models"]})
+
+        self.assertEqual(native["name"], "OpenRouter Native")
+        self.assertNotIn("perplexity/pplx-decider-v1.3:free", native["models"])
+        self.assertNotIn("google/gemini-decision-2", native["models"])
 
 
 def _load_tenshi_config():
@@ -249,14 +281,23 @@ class CollectTargetsTest(unittest.TestCase):
                 mod,
                 "build_claude_proxy_configs_for_model",
                 lambda model_id: [
-                    {"name": "Codeyu Base", "base_url": "https://p1.example/v1", "api_key": "sk-p1"},
+                    {
+                        "name": "Codeyu Base",
+                        "base_url": "https://p1.example/v1",
+                        "api_key": "sk-p1",
+                    },
                 ],
             ),
             mock.patch.object(
                 mod,
                 "build_gemini_paths",
                 lambda api_key, proxies: [
-                    {"name": "Codeyu", "base_url": "https://g.example", "api_key": "sk-g", "protocol": "gemini"},
+                    {
+                        "name": "Codeyu",
+                        "base_url": "https://g.example",
+                        "api_key": "sk-g",
+                        "protocol": "gemini",
+                    },
                     {
                         "name": "OpenRouter",
                         "base_url": "https://openrouter.ai/api/v1",
@@ -271,7 +312,11 @@ class CollectTargetsTest(unittest.TestCase):
                 mod,
                 "build_deepseek_paths",
                 lambda api_key, base_url, proxies: [
-                    {"name": "Official", "base_url": "https://api.deepseek.com", "api_key": "sk-ds"},
+                    {
+                        "name": "Official",
+                        "base_url": "https://api.deepseek.com",
+                        "api_key": "sk-ds",
+                    },
                     {
                         "name": "Fireworks DeepSeek Pro",
                         "base_url": "https://api.fireworks.ai/inference/v1",
@@ -289,7 +334,11 @@ class CollectTargetsTest(unittest.TestCase):
                 mod,
                 "build_gpt_paths",
                 lambda api_key, base_url, proxies: [
-                    {"name": "OpenAI", "base_url": "https://api.openai.com/v1", "api_key": "sk-gpt"},
+                    {
+                        "name": "OpenAI",
+                        "base_url": "https://api.openai.com/v1",
+                        "api_key": "sk-gpt",
+                    },
                 ],
             ),
             mock.patch.object(
@@ -303,21 +352,34 @@ class CollectTargetsTest(unittest.TestCase):
                 mod,
                 "build_glm_paths",
                 lambda api_key, base_url: [
-                    {"name": "OpenRouter", "base_url": "https://openrouter.ai/api/v1", "api_key": "sk-or", "openrouter": True},
+                    {
+                        "name": "OpenRouter",
+                        "base_url": "https://openrouter.ai/api/v1",
+                        "api_key": "sk-or",
+                        "openrouter": True,
+                    },
                 ],
             ),
             mock.patch.object(
                 mod,
                 "build_magmarouter_paths",
                 lambda api_key, base_url: [
-                    {"name": "MagmaRouter", "base_url": "https://api.magmarouter.com/v1", "api_key": "sk-mr"},
+                    {
+                        "name": "MagmaRouter",
+                        "base_url": "https://api.magmarouter.com/v1",
+                        "api_key": "sk-mr",
+                    },
                 ],
             ),
             mock.patch.object(
                 mod,
                 "build_openrouter_paths",
                 lambda api_key, base_url: [
-                    {"name": "OpenRouter", "base_url": "https://openrouter.ai/api/v1", "api_key": "sk-or"},
+                    {
+                        "name": "OpenRouter",
+                        "base_url": "https://openrouter.ai/api/v1",
+                        "api_key": "sk-or",
+                    },
                 ],
             ),
         ]
@@ -360,17 +422,16 @@ class CollectTargetsTest(unittest.TestCase):
 
         fireworks = self._by("deepseek", "Fireworks DeepSeek Pro")
         tenant = self.tenant
-        self.assertEqual(fireworks["path_models"]["deepseek-v4-pro"], tenant.FIREWORKS_DEEPSEEK_V4_PRO_MODEL)
-        self.assertEqual(fireworks["path_models"]["deepseek-flash"], tenant.FIREWORKS_DEEPSEEK_V4_FLASH_MODEL)
+        self.assertEqual(
+            fireworks["path_models"]["deepseek-v4-pro"], tenant.FIREWORKS_DEEPSEEK_V4_PRO_MODEL
+        )
+        self.assertEqual(
+            fireworks["path_models"]["deepseek-flash"], tenant.FIREWORKS_DEEPSEEK_V4_FLASH_MODEL
+        )
 
         openrouter = self._by("deepseek", "OpenRouter")
         for native, slug in openrouter["path_models"].items():
             self.assertEqual(slug, tenant.openrouter_fallback_slug(native))
-
-
-
-
-
 
 
 class ProbeModelsTest(unittest.TestCase):
@@ -406,15 +467,20 @@ class ProbeModelsTest(unittest.TestCase):
         self.assertEqual(item["models"]["claude-opus-5-5"]["method"], "count_tokens")
         self.assertIs(item["models"]["claude-opus-5-5"]["ok"], True)
         self.assertEqual(item["models"]["claude-haiku-4-5"]["method"], "models_list")
-        self.assertEqual(item["model_check_method"], "models_list", "有 ok 的模型时取产出结论的 method")
+        self.assertEqual(
+            item["model_check_method"], "models_list", "有 ok 的模型时取产出结论的 method"
+        )
         self.assertIs(item["ok"], True)
 
     def test_all_models_missing_makes_path_red(self):
         """2026-10-29 起：全部模型 model_not_found → 整条通路红（没有任何可用模型）。"""
+
         def _count(target, timeout):
             return _http_result(
                 404,
-                body=json.dumps({"type": "not_found_error", "error": {"message": "model: nope not found"}}),
+                body=json.dumps(
+                    {"type": "not_found_error", "error": {"message": "model: nope not found"}}
+                ),
             )
 
         item = _probe(_target(self.MODELS), _ok_model_list([]), _count)
@@ -431,15 +497,20 @@ class ProbeModelsTest(unittest.TestCase):
 
     def test_partial_model_missing_keeps_path_green_but_bans_models(self):
         """部分模型不可用：通路仍绿（还有模型可用），但被 ban 的模型逐个记红。"""
+
         def _count(target, timeout):
             return _http_result(
                 404,
-                body=json.dumps({"type": "not_found_error", "error": {"message": "model: nope not found"}}),
+                body=json.dumps(
+                    {"type": "not_found_error", "error": {"message": "model: nope not found"}}
+                ),
             )
 
         item = _probe(_target(self.MODELS), _ok_model_list(["claude-haiku-4-5"]), _count)
         self.assertIs(item["models"]["claude-haiku-4-5"]["ok"], True)
-        self.assertIs(item["models"]["claude-opus-5-5"]["ok"], False, "model_not_found 按模型级红处理")
+        self.assertIs(
+            item["models"]["claude-opus-5-5"]["ok"], False, "model_not_found 按模型级红处理"
+        )
         self.assertEqual(item["models"]["claude-opus-5-5"]["severity"], "red")
         self.assertIs(item["ok"], True, "任一模型 ok → 通路绿（gate 仍是通路级）")
         self.assertEqual(item["severity"], "green")
@@ -448,6 +519,7 @@ class ProbeModelsTest(unittest.TestCase):
 
     def test_rate_limited_models_still_warn_not_ban(self):
         """429 仍属黄档：限流是瞬时的，不能因此 ban 通路或模型。"""
+
         def _count(target, timeout):
             return _http_result(429, body=json.dumps({"error": {"message": "rate limit"}}))
 
@@ -510,12 +582,25 @@ class ProbeModelsTest(unittest.TestCase):
 
     def test_account_checks_classify_budget_and_only_use_official_account_endpoints(self):
         scenarios = [
-            (mod.OPENROUTER_DEFAULT_BASE, {"data": {"limit_remaining": 0}}, "key_budget_exhausted", True),
+            (
+                mod.OPENROUTER_DEFAULT_BASE,
+                {"data": {"limit_remaining": 0}},
+                "key_budget_exhausted",
+                True,
+            ),
             (mod.DEEPSEEK_DEFAULT_BASE, {"is_available": False}, "quota_exhausted", False),
         ]
         for base, payload, verdict, allowed in scenarios:
-            with self.subTest(base=base), mock.patch.object(mod, "http_json", return_value=_http_result(200, json_body=payload)) as request:
-                item = _probe(_target(self.MODELS, protocol="openai", base_url=base), _ok_model_list(self.MODELS))
+            with (
+                self.subTest(base=base),
+                mock.patch.object(
+                    mod, "http_json", return_value=_http_result(200, json_body=payload)
+                ) as request,
+            ):
+                item = _probe(
+                    _target(self.MODELS, protocol="openai", base_url=base),
+                    _ok_model_list(self.MODELS),
+                )
                 self.assertEqual(item["checks"]["account"]["verdict"], verdict)
                 self.assertEqual(item["verdict"], verdict)
                 self.assertIs(item["ok"], allowed)
@@ -523,12 +608,24 @@ class ProbeModelsTest(unittest.TestCase):
 
     def test_only_native_openai_uses_input_token_count(self):
         for base in (mod.OPENAI_DEFAULT_BASE, "https://example.invalid/v1"):
-            with self.subTest(base=base), mock.patch.object(mod, "http_json", return_value=_http_result(200, json_body={"input_tokens": 1})) as request:
-                item = _probe(_target(self.MODELS, protocol="openai", base_url=base), _http_result(404))
+            with (
+                self.subTest(base=base),
+                mock.patch.object(
+                    mod, "http_json", return_value=_http_result(200, json_body={"input_tokens": 1})
+                ) as request,
+            ):
+                item = _probe(
+                    _target(self.MODELS, protocol="openai", base_url=base), _http_result(404)
+                )
                 if base == mod.OPENAI_DEFAULT_BASE:
                     self.assertEqual(item["models_ok"], len(self.MODELS))
                     self.assertEqual(request.call_count, len(self.MODELS))
-                    self.assertTrue(all(call.args[0].endswith("/responses/input_tokens") for call in request.call_args_list))
+                    self.assertTrue(
+                        all(
+                            call.args[0].endswith("/responses/input_tokens")
+                            for call in request.call_args_list
+                        )
+                    )
                 else:
                     request.assert_not_called()
                     self.assertEqual(item["severity"], "unknown")
@@ -578,7 +675,9 @@ class ProbeModelsTest(unittest.TestCase):
         self.assertEqual(item["models_total"], 1)
 
     def test_key_masked_keeps_prefix_only(self):
-        item = _probe(_target(self.MODELS, api_key="sk-ant-0123456789abcdef"), _ok_model_list(self.MODELS))
+        item = _probe(
+            _target(self.MODELS, api_key="sk-ant-0123456789abcdef"), _ok_model_list(self.MODELS)
+        )
         self.assertEqual(item["key_masked"], "sk-a…")
         self.assertNotIn("cdef", item["key_masked"], "公共仓库里不能暴露 key 末 4 位")
 
@@ -602,9 +701,14 @@ class ProbeModelsTest(unittest.TestCase):
     def test_gemini_metadata_can_confirm_model_does_not_support_chat(self):
         model = "gemini-4-neon"
         target = _target([model], provider="gemini", protocol="gemini")
-        result = _http_result(200, json_body={
-            "models": [{"name": f"models/{model}", "supportedGenerationMethods": ["embedContent"]}],
-        })
+        result = _http_result(
+            200,
+            json_body={
+                "models": [
+                    {"name": f"models/{model}", "supportedGenerationMethods": ["embedContent"]}
+                ],
+            },
+        )
         item = _probe(target, result)
         self.assertEqual(item["verdict"], "model_method_unsupported")
         self.assertIs(item["models"][model]["ok"], False)
@@ -646,11 +750,6 @@ class AggregateModelsTest(unittest.TestCase):
         self.assertEqual(mod._aggregate_model_method({}), "none")
 
 
-
-
-
-
-
 def _context(**overrides) -> dict:
     context = {
         "generated_at_utc": "2026-10-28T12:00:00+00:00",
@@ -681,10 +780,19 @@ class OutputsSchemaTest(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_schema4_fields(self):
-        payload = mod.write_outputs(self.tmp / "provider_health.json", None, self.context, [self.item])
+        payload = mod.write_outputs(
+            self.tmp / "provider_health.json", None, self.context, [self.item]
+        )
 
         self.assertEqual(payload["schema"], 4)
-        for key in ("deployment", "deployment_label", "coverage", "generated_at_utc", "generated_at_bj", "providers"):
+        for key in (
+            "deployment",
+            "deployment_label",
+            "coverage",
+            "generated_at_utc",
+            "generated_at_bj",
+            "providers",
+        ):
             self.assertIn(key, payload)
         self.assertEqual(payload["deployment"], "tenshi")
         self.assertEqual(payload["deployment_label"], "Tenshi 备用运行时（Tenshi secrets）")
@@ -705,7 +813,6 @@ class OutputsSchemaTest(unittest.TestCase):
             self.assertEqual(set(entry), MODEL_ENTRY_FIELDS)
         self.assertEqual(path["key_masked"], "sk-a…")
 
-
         on_disk = json.loads((self.tmp / "provider_health.json").read_text(encoding="utf-8"))
         self.assertEqual(on_disk["schema"], 4)
         self.assertEqual(on_disk["providers"]["claude"]["paths"]["Codeyu Base"]["models_ok"], 2)
@@ -723,7 +830,9 @@ class OutputsSchemaTest(unittest.TestCase):
         self.assertIn("Tenshi 备用运行时", text)
 
     def test_history_entry_fields_and_trim(self):
-        payload = mod.write_outputs(self.tmp / "provider_health.json", None, self.context, [self.item])
+        payload = mod.write_outputs(
+            self.tmp / "provider_health.json", None, self.context, [self.item]
+        )
         entry = mod.build_history_entry(self.context, payload)
         self.assertEqual(
             set(entry),
@@ -741,12 +850,17 @@ class OutputsSchemaTest(unittest.TestCase):
         )
         path_entry = entry["paths"]["claude/Codeyu Base"]
         self.assertEqual(
-            set(path_entry), {"severity", "ok", "verdict", "latency_ms", "models_ok", "models_total"}
+            set(path_entry),
+            {"severity", "ok", "verdict", "latency_ms", "models_ok", "models_total"},
         )
-        self.assertEqual(entry["providers"]["claude"], {"ok": 1, "total": 1, "models_ok": 2, "models_total": 8})
+        self.assertEqual(
+            entry["providers"]["claude"], {"ok": 1, "total": 1, "models_ok": 2, "models_total": 8}
+        )
 
         history = self.tmp / "history.jsonl"
-        history.write_text("\n".join(json.dumps({"run": i}) for i in range(400)) + "\n", encoding="utf-8")
+        history.write_text(
+            "\n".join(json.dumps({"run": i}) for i in range(400)) + "\n", encoding="utf-8"
+        )
         kept = mod.append_history(history, entry)
         self.assertEqual(kept, 400)
         lines = history.read_text(encoding="utf-8").splitlines()
@@ -795,7 +909,9 @@ class OutputsSchemaTest(unittest.TestCase):
         def _count(target, timeout):
             return _http_result(
                 404,
-                body=json.dumps({"type": "not_found_error", "error": {"message": "model: nope not found"}}),
+                body=json.dumps(
+                    {"type": "not_found_error", "error": {"message": "model: nope not found"}}
+                ),
             )
 
         item = _probe(_target(["claude-haiku-4-5", "claude-opus-5-5"]), _ok_model_list([]), _count)
@@ -814,8 +930,12 @@ class OutputsSchemaTest(unittest.TestCase):
 
     def test_history_creates_parent_and_tolerates_missing_file(self):
         history = self.tmp / "reports" / "provider_health" / "history.jsonl"
-        payload = mod.write_outputs(self.tmp / "provider_health.json", None, self.context, [self.item])
-        self.assertEqual(mod.append_history(history, mod.build_history_entry(self.context, payload)), 1)
+        payload = mod.write_outputs(
+            self.tmp / "provider_health.json", None, self.context, [self.item]
+        )
+        self.assertEqual(
+            mod.append_history(history, mod.build_history_entry(self.context, payload)), 1
+        )
         self.assertTrue(history.exists())
         self.assertEqual(len(history.read_text(encoding="utf-8").splitlines()), 1)
 
@@ -823,12 +943,7 @@ class OutputsSchemaTest(unittest.TestCase):
         """历史文件被写进冲突标记 / 半截内容时，下一次 append 要能自动清洗。"""
         history = self.tmp / "history.jsonl"
         history.write_text(
-            "<<<<<<< HEAD\n"
-            '{"run": 1}\n'
-            "=======\n"
-            '{"run": 2}\n'
-            ">>>>>>> other\n"
-            "not-json\n",
+            '<<<<<<< HEAD\n{"run": 1}\n=======\n{"run": 2}\n>>>>>>> other\nnot-json\n',
             encoding="utf-8",
         )
         payload = mod.write_outputs(self.tmp / "ph.json", None, self.context, [self.item])
@@ -840,11 +955,6 @@ class OutputsSchemaTest(unittest.TestCase):
             self.assertNotIn("<<<<<<<", line)
             self.assertNotIn(">>>>>>>", line)
             json.loads(line)
-
-
-
-
-
 
 
 class CliTest(unittest.TestCase):
@@ -889,9 +999,12 @@ class CliTest(unittest.TestCase):
             json_path = tmpdir / "provider_health.json"
             report_path = tmpdir / "latest.md"
             history_path = tmpdir / "history.jsonl"
-            with _fake_network(), _fake_endpoints("anthropic", _ok_model_list(["claude-haiku-4-5"])), mock.patch.object(
-                mod, "collect_targets", lambda providers: [target]
-            ), contextlib.redirect_stdout(io.StringIO()) as out:
+            with (
+                _fake_network(),
+                _fake_endpoints("anthropic", _ok_model_list(["claude-haiku-4-5"])),
+                mock.patch.object(mod, "collect_targets", lambda providers: [target]),
+                contextlib.redirect_stdout(io.StringIO()) as out,
+            ):
                 rc = mod.main(
                     [
                         "--providers",

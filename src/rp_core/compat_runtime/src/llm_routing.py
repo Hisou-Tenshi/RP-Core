@@ -151,11 +151,7 @@ def claude_model_chain(
     """Claude 降级列表：preferred 置顶，再按 base_list（默认 claude_dialog_models）去重。"""
     import tenshi_config
 
-    base = list(
-        base_list
-        if base_list is not None
-        else tenshi_config.claude_dialog_models()
-    )
+    base = list(base_list if base_list is not None else tenshi_config.claude_dialog_models())
     if preferred and preferred.strip():
         pref = preferred.strip()
         base = [pref] + [m for m in base if m != pref]
@@ -179,8 +175,6 @@ def try_openrouter_fallback_path(
     返回 None 表示没有可用 OR 通路(未配置 key / 无同款 slug / 探活红 / 全部失败),
     调用方据此继续原有降级逻辑。
     """
-    import provider_health
-
     import tenshi_config
 
     slug = tenshi_config.openrouter_fallback_slug(model_id)
@@ -189,13 +183,15 @@ def try_openrouter_fallback_path(
     api_key = getattr(tenshi_config, "OPENROUTER_API_KEY", None)
     if not api_key:
         return None
-    paths = provider_health.filter_paths(
-        "openrouter",
-        build_openrouter_paths(api_key, tenshi_config.OPENROUTER_BASE_URL),
-    )
+    source_provider = tenshi_config.model_provider(model_id)
+    if not source_provider or source_provider == "openrouter":
+        return None
+    paths = build_openrouter_proxy_paths(source_provider, model=model_id)
     if not paths:
         if log is not None:
-            log.warning(f"[openrouter-fallback] {model_id} 没有可用 OpenRouter 通路（探活红/未配置）。")
+            log.warning(
+                f"[openrouter-fallback] {model_id} 没有可用 OpenRouter 通路（探活红/未配置）。"
+            )
         return None
     last_err: BaseException | None = None
     for path in paths:
@@ -256,9 +252,7 @@ def run_claude_model_fallback(
                     break
                 if attempt < max_attempts_per_model:
                     sleep(base_sleep * (2 ** (attempt - 1)))
-    raise RuntimeError(
-        f"claude failed across all models: {format_errors(failures)}"
-    ) from last_err
+    raise RuntimeError(f"claude failed across all models: {format_errors(failures)}") from last_err
 
 
 def build_llm_paths(
@@ -298,8 +292,6 @@ def build_llm_paths(
                 "api_key": proxy.get("api_key"),
                 "base_url": proxy.get("base_url"),
                 "is_official": False,
-
-
                 **{
                     k: v
                     for k, v in proxy.items()
@@ -335,11 +327,14 @@ def _proxy_entries(proxy_configs: Iterable[dict[str, Any]] | None) -> list[dict[
         }
 
         entry.update(
-            {k: v for k, v in proxy.items() if k not in ("name", "api_key", "base_url", "is_official")}
+            {
+                k: v
+                for k, v in proxy.items()
+                if k not in ("name", "api_key", "base_url", "is_official")
+            }
         )
         paths.append(entry)
     return paths
-
 
 
 def _provider_route_id(provider: str, path: dict[str, Any]) -> str:
@@ -348,7 +343,9 @@ def _provider_route_id(provider: str, path: dict[str, Any]) -> str:
     return route_id(provider, path)
 
 
-def apply_provider_route_policy(provider: str, paths: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+def apply_provider_route_policy(
+    provider: str, paths: Iterable[dict[str, Any]]
+) -> list[dict[str, Any]]:
     """Apply the console's per-route ordering and disable switches to configured paths."""
     import tenshi_config
 
@@ -390,6 +387,7 @@ def _official_path(
         "api_key": official_key,
         "base_url": official_base_url or None,
         "is_official": True,
+        "route_id": "native" if provider == "openrouter" else "official",
     }
 
 
@@ -418,6 +416,7 @@ def _openrouter_path(
         "vendor_prefix": policy.openrouter_vendor_prefix or "",
         "model_route": "openrouter",
         "openrouter": True,
+        "route_id": "openrouter",
     }
 
 
@@ -440,7 +439,6 @@ def build_provider_paths(
 
     policy = getattr(tenshi_config, "PROVIDER_PATH_POLICIES", {}).get(provider)
     if policy is None:
-
         return build_llm_paths(official_key, official_base_url, proxy_configs)
 
     paths: list[dict[str, Any]] = []
@@ -448,7 +446,6 @@ def build_provider_paths(
         if token == "proxies":
             paths.extend(_proxy_entries(proxy_configs))
         elif token == "openrouter":
-
             if any(str(p.get("name") or "") == "OpenRouter" or p.get("openrouter") for p in paths):
                 continue
             or_path = _openrouter_path(
@@ -462,7 +459,6 @@ def build_provider_paths(
             )
             if off is not None:
                 paths.append(off)
-
 
     seen: set[tuple[str, str]] = set()
     unique: list[dict[str, Any]] = []
@@ -535,6 +531,34 @@ def build_openrouter_paths(
         official_name="OpenRouter",
         proxy_configs=proxy_configs,
     )
+
+
+def build_openrouter_proxy_paths(
+    source_provider: str,
+    *,
+    model: str | None = None,
+) -> list[dict[str, Any]]:
+    """OpenRouter 作为代理供应商时的通路，只受源厂商自己的策略约束。"""
+    import provider_health
+    import tenshi_config
+
+    source = str(source_provider or "").strip().lower()
+    if not source or source == "openrouter":
+        return []
+    policy = tenshi_config.PROVIDER_ROUTE_POLICIES.get(source, {})
+    if "openrouter" in policy.get("disabled", ()):
+        return []
+    api_key = getattr(tenshi_config, "OPENROUTER_API_KEY", None)
+    if not api_key:
+        return []
+    path = _openrouter_path(
+        source,
+        api_key=api_key,
+        base_url=tenshi_config.OPENROUTER_BASE_URL,
+    )
+    if path is None:
+        return []
+    return provider_health.filter_paths(source, [path], model=model)
 
 
 def build_magmarouter_paths(

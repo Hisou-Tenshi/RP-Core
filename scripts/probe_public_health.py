@@ -81,7 +81,13 @@ def sanitize(raw, instance, run_id, config_bytes):
             # Names are public routing labels, not hostnames or arbitrary upstream text.
             if not re.fullmatch(r"[A-Za-z0-9 _()/.-]{1,80}", name):
                 raise ValueError("Unexpected public path label.")
-            paths[name] = {
+            route_id = str(item.get("route_id") or "").strip()
+            if route_id and not re.fullmatch(r"[a-z0-9_]{1,32}", route_id):
+                raise ValueError("Unexpected public route id.")
+            display_name = str(item.get("display_name") or name).strip()
+            if display_name and not re.fullmatch(r"[A-Za-z0-9 _()/.-]{1,80}", display_name):
+                raise ValueError("Unexpected public path display name.")
+            entry = {
                 **status(item),
                 "models_total": number(item.get("models_total")),
                 "models_ok": number(item.get("models_ok")),
@@ -102,6 +108,11 @@ def sanitize(raw, instance, run_id, config_bytes):
                     if key in ids and isinstance(value, dict)
                 },
             }
+            if route_id:
+                entry["route_id"] = route_id
+            if display_name:
+                entry["display_name"] = display_name
+            paths[name] = entry
         providers[provider] = {
             "enabled": any(p["ok"] for p in paths.values()),
             "models_total": number(source.get("models_total")),
@@ -123,17 +134,20 @@ def sanitize(raw, instance, run_id, config_bytes):
     }
 
 
-DECISION_MODEL_SLUGS = {
-    "perplexity/pplx-decider-v1.3:free",
-    "celeris/celeris-1.1-decision",
-    "respan/span-02",
-    "google/gemini-decision-2",
-}
 DECISION_DIMENSIONS = ("noul", "choice", "score")
 
 
 def _decision_route_allowed(route: str) -> bool:
-    return route in DECISION_MODEL_SLUGS or bool(re.fullmatch(r"gpt-[A-Za-z0-9._-]{1,60}", route))
+    try:
+        config = json.loads(
+            (
+                Path(__file__).resolve().parents[1] / "src/rp_core/compat_runtime/model-config.json"
+            ).read_text()
+        )
+        registered = {model["id"] for model in config["models"] if model.get("decision")}
+    except (OSError, ValueError, KeyError):
+        registered = set()
+    return route in registered or bool(re.fullmatch(r"gpt-[A-Za-z0-9._-]{1,60}", route))
 
 
 def sanitize_call_history(path: Path | None) -> dict:
@@ -148,7 +162,7 @@ def sanitize_call_history(path: Path | None) -> dict:
         "kimi": {"dragon", "official"},
         "qwen": {"official"},
         "magmarouter": {"official"},
-        "openrouter": {"official"},
+        "openrouter": {"native", "decisions"},
     }
     try:
         rows = json.loads(path.read_text(encoding="utf-8")) if path and path.is_file() else []
@@ -158,6 +172,7 @@ def sanitize_call_history(path: Path | None) -> dict:
         rows = []
     legacy = {
         "gemini": {"proxy1": "codeyu"},
+        "openrouter": {"official": "native"},
     }
     counts = {}
     accepted = 0
@@ -278,15 +293,18 @@ def main():
         provider: {
             "paths": {
                 name: {
-                    key: path[key]
-                    for key in (
-                        "ok",
-                        "verdict",
-                        "severity",
-                        "latency_ms",
-                        "models_total",
-                        "models_ok",
-                    )
+                    **{
+                        key: path[key]
+                        for key in (
+                            "ok",
+                            "verdict",
+                            "severity",
+                            "latency_ms",
+                            "models_total",
+                            "models_ok",
+                        )
+                    },
+                    **{key: path[key] for key in ("route_id", "display_name") if key in path},
                 }
                 for name, path in item["paths"].items()
             }

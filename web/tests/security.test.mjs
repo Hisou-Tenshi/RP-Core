@@ -126,3 +126,31 @@ test('health endpoint publishes only the allowlisted call-count artifact',async(
   assert.deepEqual(body.calls.providers.gemini.proxy3,{calls:7,success:6,failure:1});
   assert.ok(calls.some(url=>url.includes('/health/tenshi/calls.json?')));
 });
+
+test('validation keeps OpenRouter native, decisions and proxy mappings isolated',()=>{
+  const invalidDecision=structuredClone(config);
+  const decisionId=invalidDecision.models.find(model=>model.decision).id;
+  invalidDecision.dialog_tiers.low=[...invalidDecision.dialog_tiers.low,decisionId];
+  assert.ok(validateConfig(invalidDecision).some(error=>error.includes('决策模型不能进入对话主链')));
+
+  const invalidTask=structuredClone(config);
+  invalidTask.task_models.review=decisionId;
+  assert.ok(validateConfig(invalidTask).some(error=>error.includes('决策模型不能作为普通任务模型')));
+
+  const invalidProxy=structuredClone(config);
+  invalidProxy.provider_model_routes.mumu[decisionId]='decision';
+  assert.ok(validateConfig(invalidProxy).some(error=>error.includes('决策模型不能进入代理映射表')));
+
+  const invalidNativeProxy=structuredClone(config);
+  const nativeId=invalidNativeProxy.models.find(model=>model.provider==='openrouter'&&!model.decision).id;
+  invalidNativeProxy.provider_model_routes.openrouter[nativeId]=nativeId;
+  assert.ok(validateConfig(invalidNativeProxy).some(error=>error.includes('OpenRouter 原生模型')));
+
+  const invalidTypes=structuredClone(config);
+  invalidTypes.models.find(model=>!model.decision).decision_types=['noul'];
+  assert.ok(validateConfig(invalidTypes).some(error=>error.includes('普通模型不能配置决策类型')));
+
+  const noNative=structuredClone(config);
+  noNative.models=noNative.models.filter(model=>!(model.provider==='openrouter'&&!model.decision));
+  assert.ok(validateConfig(noNative).some(error=>error.includes('openrouter')));
+});

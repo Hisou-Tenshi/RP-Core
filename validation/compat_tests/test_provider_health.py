@@ -1,22 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 from __future__ import annotations
 
 import contextlib
@@ -80,13 +64,15 @@ class ProviderHealthGateTest(unittest.TestCase):
                         "Official": {"ok": False, "verdict": "auth_denied"},
                     },
                 },
-                "gemini": {"enabled": False, "paths": {"Official": {"ok": False, "verdict": "dns_fail"}}},
+                "gemini": {
+                    "enabled": False,
+                    "paths": {"Official": {"ok": False, "verdict": "dns_fail"}},
+                },
                 "gpt": {"enabled": True, "paths": {"OpenAI": {"ok": True, "verdict": "ok"}}},
             },
             age_hours=age_hours,
         )
         provider_health.reset_cache()
-
 
     def test_green_red_and_unknown(self):
         self._healthy()
@@ -96,12 +82,70 @@ class ProviderHealthGateTest(unittest.TestCase):
         self.assertIsNone(provider_health.path_state("claude", "CoderPlan"))
         self.assertIsNone(provider_health.path_state("grok", "Official"))
 
+    def test_route_id_lookup_survives_display_name_changes(self):
+        _write_health(
+            self.path,
+            {
+                "openrouter": {
+                    "enabled": True,
+                    "paths": {
+                        "OpenRouter Decisions": {
+                            "route_id": "decisions",
+                            "ok": False,
+                            "verdict": "auth_denied",
+                            "models": {
+                                "perplexity/pplx-decider-v1.3:free": {
+                                    "ok": False,
+                                    "verdict": "model_not_found",
+                                }
+                            },
+                        },
+                        "OpenRouter": {"route_id": "openrouter", "ok": True, "verdict": "ok"},
+                    },
+                }
+            },
+        )
+        provider_health.reset_cache()
+        self.assertIs(provider_health.path_state("openrouter", "decisions"), False)
+        self.assertIs(provider_health.path_state("openrouter", "openrouter"), True)
+        self.assertIs(
+            provider_health.model_path_state(
+                "openrouter", "decisions", "perplexity/pplx-decider-v1.3:free"
+            ),
+            False,
+        )
+
+    def test_native_and_decisions_health_are_independent(self):
+        _write_health(
+            self.path,
+            {
+                "openrouter": {
+                    "enabled": True,
+                    "paths": {
+                        "OpenRouter Native": {
+                            "route_id": "native",
+                            "ok": False,
+                            "verdict": "dns_fail",
+                        },
+                        "OpenRouter Decisions": {
+                            "route_id": "decisions",
+                            "ok": True,
+                            "verdict": "ok",
+                        },
+                    },
+                }
+            },
+        )
+        provider_health.reset_cache()
+        self.assertIs(provider_health.path_state("openrouter", "native"), False)
+        self.assertIs(provider_health.path_state("openrouter", "OpenRouter"), False)
+        self.assertIs(provider_health.path_state("openrouter", "decisions"), True)
+
     def test_provider_enabled_reflects_category(self):
         self._healthy()
         self.assertTrue(provider_health.provider_enabled("claude"))
         self.assertFalse(provider_health.provider_enabled("gemini"))
         self.assertTrue(provider_health.provider_enabled("unknown-provider"))
-
 
     def test_filter_paths_drops_red(self):
         self._healthy()
@@ -116,15 +160,18 @@ class ProviderHealthGateTest(unittest.TestCase):
     def test_key_or_blank_blanks_red_only(self):
         self._healthy()
         self.assertEqual(provider_health.key_or_blank("claude", "Official", "sk-real"), "")
-        self.assertEqual(provider_health.key_or_blank("claude", "Codeyu Base", "sk-real"), "sk-real")
+        self.assertEqual(
+            provider_health.key_or_blank("claude", "Codeyu Base", "sk-real"), "sk-real"
+        )
         self.assertEqual(provider_health.key_or_blank("claude", "没探过", "sk-real"), "sk-real")
-
 
     def test_missing_file_is_fail_open(self):
         provider_health.reset_cache()
         self.assertIsNone(provider_health.path_state("claude", "Official"))
         self.assertTrue(provider_health.provider_enabled("claude"))
-        self.assertEqual(provider_health.filter_paths("claude", [{"name": "Official"}])[0]["name"], "Official")
+        self.assertEqual(
+            provider_health.filter_paths("claude", [{"name": "Official"}])[0]["name"], "Official"
+        )
 
     def test_broken_json_is_fail_open(self):
         self.path.write_text("{ not json", encoding="utf-8")
@@ -135,15 +182,18 @@ class ProviderHealthGateTest(unittest.TestCase):
     def test_stale_result_is_fail_open(self):
         self._healthy(age_hours=provider_health.MAX_AGE_HOURS + 1)
         self.assertIsNone(provider_health.path_state("claude", "Official"))
-        self.assertEqual(provider_health.filter_paths("claude", [{"name": "Official"}])[0]["name"], "Official")
+        self.assertEqual(
+            provider_health.filter_paths("claude", [{"name": "Official"}])[0]["name"], "Official"
+        )
 
     def test_disabled_by_env(self):
         self._healthy()
         provider_health.ENABLED = False
         provider_health.reset_cache()
         self.assertIsNone(provider_health.path_state("claude", "Official"))
-        self.assertEqual(provider_health.filter_paths("claude", [{"name": "Official"}])[0]["name"], "Official")
-
+        self.assertEqual(
+            provider_health.filter_paths("claude", [{"name": "Official"}])[0]["name"], "Official"
+        )
 
     def test_describe_mentions_green_and_red(self):
         self._healthy()
@@ -197,10 +247,13 @@ class ProviderHealthModelLevelTest(unittest.TestCase):
                                     "verdict": "model_not_found",
                                     "severity": "red",
                                 },
-                                "claude-haiku-5-5": {"ok": None, "verdict": "unknown", "severity": "unknown"},
+                                "claude-haiku-5-5": {
+                                    "ok": None,
+                                    "verdict": "unknown",
+                                    "severity": "unknown",
+                                },
                             },
                         },
-
                         "CoderPlan": {"ok": True, "verdict": "ok"},
                     },
                 },
@@ -211,13 +264,23 @@ class ProviderHealthModelLevelTest(unittest.TestCase):
 
     def test_model_path_state_three_states(self):
         self._with_models()
-        self.assertIs(provider_health.model_path_state("claude", "Codeyu Base", "claude-sonnet-5-5"), False)
-        self.assertIs(provider_health.model_path_state("claude", "Codeyu Base", "claude-opus-5"), True)
+        self.assertIs(
+            provider_health.model_path_state("claude", "Codeyu Base", "claude-sonnet-5-5"), False
+        )
+        self.assertIs(
+            provider_health.model_path_state("claude", "Codeyu Base", "claude-opus-5"), True
+        )
 
-        self.assertIsNone(provider_health.model_path_state("claude", "Codeyu Base", "claude-haiku-5-5"))
+        self.assertIsNone(
+            provider_health.model_path_state("claude", "Codeyu Base", "claude-haiku-5-5")
+        )
 
-        self.assertIsNone(provider_health.model_path_state("claude", "Codeyu Base", "claude-opus-5-5"))
-        self.assertIsNone(provider_health.model_path_state("claude", "CoderPlan", "claude-sonnet-5-5"))
+        self.assertIsNone(
+            provider_health.model_path_state("claude", "Codeyu Base", "claude-opus-5-5")
+        )
+        self.assertIsNone(
+            provider_health.model_path_state("claude", "CoderPlan", "claude-sonnet-5-5")
+        )
         self.assertIsNone(provider_health.model_path_state("claude", "CoderPlan", None))
 
     def test_filter_paths_with_model_drops_only_banned_combo(self):
@@ -226,7 +289,9 @@ class ProviderHealthModelLevelTest(unittest.TestCase):
         kept = provider_health.filter_paths("claude", paths, model="claude-sonnet-5-5")
         self.assertEqual([p["name"] for p in kept], ["CoderPlan"])
 
-        kept_opus = provider_health.filter_paths("claude", [dict(p) for p in paths], model="claude-opus-5")
+        kept_opus = provider_health.filter_paths(
+            "claude", [dict(p) for p in paths], model="claude-opus-5"
+        )
         self.assertEqual([p["name"] for p in kept_opus], ["Codeyu Base", "CoderPlan"])
 
     def test_filter_paths_without_model_keeps_banned_model_paths(self):
@@ -237,15 +302,24 @@ class ProviderHealthModelLevelTest(unittest.TestCase):
 
     def test_model_level_stale_and_missing_are_fail_open(self):
         self._with_models(age_hours=provider_health.MAX_AGE_HOURS + 1)
-        self.assertIsNone(provider_health.model_path_state("claude", "Codeyu Base", "claude-sonnet-5-5"))
+        self.assertIsNone(
+            provider_health.model_path_state("claude", "Codeyu Base", "claude-sonnet-5-5")
+        )
         self.assertEqual(
-            [p["name"] for p in provider_health.filter_paths("claude", [{"name": "Codeyu Base"}], model="claude-sonnet-5-5")],
+            [
+                p["name"]
+                for p in provider_health.filter_paths(
+                    "claude", [{"name": "Codeyu Base"}], model="claude-sonnet-5-5"
+                )
+            ],
             ["Codeyu Base"],
         )
         provider_health.reset_cache()
         self.path.unlink()
         provider_health.reset_cache()
-        self.assertIsNone(provider_health.model_path_state("claude", "Codeyu Base", "claude-sonnet-5-5"))
+        self.assertIsNone(
+            provider_health.model_path_state("claude", "Codeyu Base", "claude-sonnet-5-5")
+        )
 
 
 class ProviderHealthWiringTest(unittest.TestCase):
@@ -274,17 +348,12 @@ class ProviderHealthWiringTest(unittest.TestCase):
         import tenshi_reply
         import tenshi_config
 
-
-
         orig_or_key = tenshi_config.OPENROUTER_API_KEY
         tenshi_config.OPENROUTER_API_KEY = "dummy-for-tests"
         try:
             from llm_routing import build_gemini_paths
 
-
-            paths = build_gemini_paths(
-                "official-key-for-test", tenshi_config.GEMINI_PROXIES
-            )
+            paths = build_gemini_paths("official-key-for-test", tenshi_config.GEMINI_PROXIES)
             names = [str(p.get("name")) for p in paths]
 
             self.assertIn("OpenRouter", names)
@@ -295,9 +364,7 @@ class ProviderHealthWiringTest(unittest.TestCase):
                 {
                     "gemini": {
                         "enabled": False,
-                        "paths": {
-                            name: {"ok": False, "verdict": "dns_fail"} for name in names
-                        },
+                        "paths": {name: {"ok": False, "verdict": "dns_fail"} for name in names},
                     }
                 },
             )
@@ -328,14 +395,17 @@ class ProviderHealthWiringTest(unittest.TestCase):
         try:
             from llm_routing import build_gemini_paths
 
-            paths = build_gemini_paths(
-                tenshi_reply.GEMINI_API_KEY, tenshi_config.GEMINI_PROXIES
-            )
+            paths = build_gemini_paths(tenshi_reply.GEMINI_API_KEY, tenshi_config.GEMINI_PROXIES)
             or_path = next(p for p in paths if p.get("name") == "OpenRouter")
             self.assertIsNotNone(or_path)
             _write_health(
                 self.path,
-                {"gemini": {"enabled": True, "paths": {"OpenRouter": {"ok": False, "verdict": "auth_denied"}}}},
+                {
+                    "gemini": {
+                        "enabled": True,
+                        "paths": {"OpenRouter": {"ok": False, "verdict": "auth_denied"}},
+                    }
+                },
             )
         finally:
             tenshi_config.OPENROUTER_API_KEY = orig_or_key
@@ -385,9 +455,10 @@ class ProbeNonCallTest(unittest.TestCase):
         target.update(overrides)
         return target
 
-
     def test_script_contains_no_generation_endpoints(self):
-        source = (pathlib.Path(ROOT) / "scripts" / "probe_provider_paths.py").read_text(encoding="utf-8")
+        source = (pathlib.Path(ROOT) / "scripts" / "probe_provider_paths.py").read_text(
+            encoding="utf-8"
+        )
         for forbidden in ("/chat/completions", ":generateContent", "max_completion_tokens"):
             self.assertNotIn(forbidden, source, f"探活脚本不应再出现生成式端点 {forbidden}")
         self.assertFalse(hasattr(self.mod, "CALLERS"))
@@ -402,10 +473,11 @@ class ProbeNonCallTest(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 self.mod.parse_args(["--mode", "full"])
 
-
     def test_extract_model_ids_supports_openai_and_gemini_shapes(self):
         mod = self.mod
-        openai_body = json.dumps({"object": "list", "data": [{"id": "gpt-6-luna"}, {"id": "openai/gpt-6-luna"}]})
+        openai_body = json.dumps(
+            {"object": "list", "data": [{"id": "gpt-6-luna"}, {"id": "openai/gpt-6-luna"}]}
+        )
         self.assertEqual(mod._extract_model_ids(openai_body), ["gpt-6-luna", "openai/gpt-6-luna"])
         gemini_body = json.dumps({"models": [{"name": "models/gemini-3.8-flash"}]})
         self.assertEqual(mod._extract_model_ids(gemini_body), ["gemini-3.8-flash"])
@@ -423,11 +495,15 @@ class ProbeNonCallTest(unittest.TestCase):
     def test_classify_model_list(self):
         mod = self.mod
         body = json.dumps({"data": [{"id": "gpt-6-luna"}]})
-        self.assertEqual(mod.classify_model_list(self._target(), {"ok": True, "status": 200, "body": body})[0], "ok")
+        self.assertEqual(
+            mod.classify_model_list(self._target(), {"ok": True, "status": 200, "body": body})[0],
+            "ok",
+        )
 
         self.assertEqual(
             mod.classify_model_list(
-                self._target(), {"ok": True, "status": 200, "body": "{…", "json": {"data": [{"id": "gpt-6-luna"}]}}
+                self._target(),
+                {"ok": True, "status": 200, "body": "{…", "json": {"data": [{"id": "gpt-6-luna"}]}},
             )[0],
             "ok",
         )
@@ -436,10 +512,17 @@ class ProbeNonCallTest(unittest.TestCase):
             mod.classify_model_list(self._target(), {"ok": True, "status": 200, "body": miss})[0],
             "model_not_found",
         )
-        self.assertEqual(mod.classify_model_list(self._target(), {"ok": True, "status": 200, "body": "{}"})[0], "invalid_probe_response")
-        self.assertEqual(mod.classify_model_list(self._target(), {"ok": False, "status": 401, "body": ""})[0], "unknown")
-        self.assertEqual(mod.classify_model_list(self._target(api_key=""), None)[0], "not_configured")
-
+        self.assertEqual(
+            mod.classify_model_list(self._target(), {"ok": True, "status": 200, "body": "{}"})[0],
+            "invalid_probe_response",
+        )
+        self.assertEqual(
+            mod.classify_model_list(self._target(), {"ok": False, "status": 401, "body": ""})[0],
+            "unknown",
+        )
+        self.assertEqual(
+            mod.classify_model_list(self._target(api_key=""), None)[0], "not_configured"
+        )
 
     @staticmethod
     def _result(status=None, ok=False, body="", error=None) -> dict:
@@ -448,25 +531,41 @@ class ProbeNonCallTest(unittest.TestCase):
     def test_classify_count_tokens(self):
         mod = self.mod
         target = self._target()
-        self.assertEqual(mod.classify_count_tokens(target, self._result(200, True, '{"input_tokens": 1}'))[0], "ok")
+        self.assertEqual(
+            mod.classify_count_tokens(target, self._result(200, True, '{"input_tokens": 1}'))[0],
+            "ok",
+        )
         self.assertEqual(mod.classify_count_tokens(target, self._result(401))[0], "auth_denied")
         self.assertEqual(
             mod.classify_count_tokens(
-                target, self._result(404, body='{"type": "not_found_error", "error": {"message": "model: nope"}}')
+                target,
+                self._result(
+                    404, body='{"type": "not_found_error", "error": {"message": "model: nope"}}'
+                ),
             )[0],
             "model_not_found",
         )
-        self.assertEqual(mod.classify_count_tokens(target, self._result(404, body="<html>404 Not Found</html>"))[0], "probe_endpoint_unsupported")
-        self.assertEqual(mod.classify_count_tokens(target, self._result(400))[0], "probe_request_rejected")
+        self.assertEqual(
+            mod.classify_count_tokens(target, self._result(404, body="<html>404 Not Found</html>"))[
+                0
+            ],
+            "probe_endpoint_unsupported",
+        )
+        self.assertEqual(
+            mod.classify_count_tokens(target, self._result(400))[0], "probe_request_rejected"
+        )
         self.assertEqual(mod.classify_count_tokens(target, self._result(429))[0], "rate_limited")
         quota = self._result(429, body='{"error":{"code":"insufficient_quota"}}')
         self.assertEqual(mod.classify_count_tokens(target, quota)[0], "quota_exhausted")
-        invalid_count = self._result(200, True, '<html>OK</html>')
-        self.assertEqual(mod.classify_count_tokens(target, invalid_count)[0], "invalid_probe_response")
+        invalid_count = self._result(200, True, "<html>OK</html>")
+        self.assertEqual(
+            mod.classify_count_tokens(target, invalid_count)[0], "invalid_probe_response"
+        )
         self.assertEqual(mod.classify_count_tokens(target, self._result(504))[0], "timeout")
         self.assertEqual(mod.classify_count_tokens(target, self._result(502))[0], "upstream_error")
-        self.assertEqual(mod.classify_count_tokens(target, self._result(None, error="timeout"))[0], "timeout")
-
+        self.assertEqual(
+            mod.classify_count_tokens(target, self._result(None, error="timeout"))[0], "timeout"
+        )
 
     def test_probe_target_without_key_does_not_conclude(self):
         item = self.mod.probe_target(self._target(api_key=""), timeout=0.5)
@@ -476,9 +575,13 @@ class ProbeNonCallTest(unittest.TestCase):
 
     def test_unreachable_path_keeps_model_layer_fail_open(self):
 
-
         def _dns_fail(host, port):
-            return {"ok": False, "addresses": [], "error": "gaierror: Name or service not known", "latency_ms": 1.0}
+            return {
+                "ok": False,
+                "addresses": [],
+                "error": "gaierror: Name or service not known",
+                "latency_ms": 1.0,
+            }
 
         with mock.patch.object(self.mod, "probe_dns", _dns_fail):
             item = self.mod.probe_target(self._target(), timeout=0.5)
@@ -511,3 +614,65 @@ class ProbeNonCallTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProviderHealthRouteIdFilterTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.path = pathlib.Path(self._tmp.name) / "provider_health.json"
+        self._orig_path = provider_health.HEALTH_PATH
+        self._orig_enabled = provider_health.ENABLED
+        provider_health.HEALTH_PATH = self.path
+        provider_health.ENABLED = True
+        provider_health.reset_cache()
+
+    def tearDown(self):
+        provider_health.HEALTH_PATH = self._orig_path
+        provider_health.ENABLED = self._orig_enabled
+        provider_health.reset_cache()
+        self._tmp.cleanup()
+
+    def test_filter_paths_prefers_stable_route_id_over_renamed_label(self):
+        _write_health(
+            self.path,
+            {
+                "openrouter": {
+                    "enabled": True,
+                    "paths": {
+                        "Renamed Native Label": {
+                            "route_id": "native",
+                            "ok": False,
+                            "verdict": "dns_fail",
+                            "models": {
+                                "cognitivecomputations/dolphin-mistral-24b-venice-edition": {
+                                    "ok": False,
+                                    "verdict": "model_not_found",
+                                }
+                            },
+                        },
+                        "Renamed Decisions Label": {
+                            "route_id": "decisions",
+                            "ok": True,
+                            "verdict": "ok",
+                        },
+                    },
+                }
+            },
+        )
+        provider_health.reset_cache()
+        kept = provider_health.filter_paths(
+            "openrouter",
+            [
+                {"name": "Any Native Name", "route_id": "native"},
+                {"name": "Any Decisions Name", "route_id": "decisions"},
+            ],
+        )
+        self.assertEqual([path["route_id"] for path in kept], ["decisions"])
+        self.assertEqual(
+            provider_health.filter_paths(
+                "openrouter",
+                [{"name": "Any Decisions Name", "route_id": "decisions"}],
+                model="perplexity/pplx-decider-v1.3:free",
+            ),
+            [{"name": "Any Decisions Name", "route_id": "decisions"}],
+        )

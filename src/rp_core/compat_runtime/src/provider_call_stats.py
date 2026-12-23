@@ -35,35 +35,47 @@ _ROUTES_BY_PROVIDER = {
     "kimi": {"dragon", "official"},
     "qwen": {"official"},
     "magmarouter": {"official"},
-    "openrouter": {"official"},
+    "openrouter": {"native", "decisions"},
 }
 _LEGACY_ROUTE_IDS = {
     "gemini": {"proxy1": "codeyu"},
 }
 _DECISION_DIMENSIONS = ("noul", "choice", "score")
-_DECISION_MODEL_SLUGS = {
-    "perplexity/pplx-decider-v1.3:free",
-    "celeris/celeris-1.1-decision",
-    "respan/span-02",
-    "google/gemini-decision-2",
-}
 _GPT_DECISION_MODEL_RE = re.compile(r"^gpt-[A-Za-z0-9._-]{1,60}$")
 
 
 def decision_model_allowed(model: str) -> bool:
     slug = str(model or "").strip()
-    return slug in _DECISION_MODEL_SLUGS or bool(_GPT_DECISION_MODEL_RE.fullmatch(slug))
+    configured = set()
+    try:
+        from config.models import DECISION_MODELS
+
+        configured.update(DECISION_MODELS)
+    except Exception:
+        # The public runtime is also imported as ``rp_core.compat_runtime.src``
+        # by local tests.  In that package form, the historical top-level
+        # ``config`` import is unavailable, so read the same canonical catalog
+        # directly instead of maintaining a second allowlist here.
+        try:
+            catalog = Path(__file__).resolve().parents[1] / "model-config.json"
+            value = json.loads(catalog.read_text(encoding="utf-8"))
+            configured.update(
+                item["id"] for item in value.get("models", []) if item.get("decision")
+            )
+        except (OSError, ValueError, TypeError, KeyError):
+            pass
+    return slug in configured or bool(_GPT_DECISION_MODEL_RE.fullmatch(slug))
 
 
 def route_id(provider: str, path: dict) -> str:
-    if provider == "openrouter":
-        return "official"
     explicit = path.get("route_id")
     allowed_routes = _ROUTES_BY_PROVIDER.get(provider, set())
     explicit = _LEGACY_ROUTE_IDS.get(provider, {}).get(explicit, explicit)
     if explicit in allowed_routes:
         return explicit
     name = str(path.get("name") or "").strip().lower()
+    if provider == "openrouter" and (path.get("is_official") or name in ("official", "openrouter")):
+        return "native"
     if (
         path.get("openrouter")
         or name == "openrouter"

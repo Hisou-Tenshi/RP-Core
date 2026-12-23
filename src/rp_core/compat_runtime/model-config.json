@@ -87,7 +87,9 @@
       "note": "Opus5.6拉完了不用",
       "in_chain": true,
       "vision": false,
-      "order": null
+      "order": null,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "claude-opus-5",
@@ -97,7 +99,9 @@
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": null
+      "order": null,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "claude-fable-5-2",
@@ -107,7 +111,9 @@
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": null
+      "order": null,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "claude-sonnet-5-5",
@@ -117,7 +123,9 @@
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": null
+      "order": null,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "claude-sonnet-5",
@@ -127,7 +135,9 @@
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": null
+      "order": null,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "claude-haiku-5-5",
@@ -137,7 +147,9 @@
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": null
+      "order": null,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "claude-haiku-4-5",
@@ -147,7 +159,9 @@
       "note": "Haiku 4.5(代理普遍支持)",
       "in_chain": true,
       "vision": false,
-      "order": null
+      "order": null,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "gemini-4-argon",
@@ -157,7 +171,9 @@
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": null
+      "order": null,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "gemini-4-carbon",
@@ -167,7 +183,9 @@
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": null
+      "order": null,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "gemini-3.8-flash",
@@ -177,7 +195,9 @@
       "note": "",
       "in_chain": true,
       "vision": true,
-      "order": null
+      "order": null,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "gemini-4-hydrogen",
@@ -187,7 +207,9 @@
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": null
+      "order": null,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "gemini-3.5-flash-lite",
@@ -197,7 +219,9 @@
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": null
+      "order": null,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "grok-4.7",
@@ -207,7 +231,9 @@
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": null
+      "order": null,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "grok-4.6",
@@ -217,7 +243,9 @@
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": null
+      "order": null,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "deepseek-v4-pro",
@@ -227,7 +255,9 @@
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": null
+      "order": null,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "deepseek-flash",
@@ -237,7 +267,9 @@
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": null
+      "order": null,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "glm-5.3-flash-xploded",
@@ -247,7 +279,9 @@
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": 0
+      "order": 0,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "mimo-v2.6-flash-xploded",
@@ -257,7 +291,9 @@
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": 1
+      "order": 1,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "inkling-2-mini-xploded",
@@ -267,7 +303,9 @@
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": 2
+      "order": 2,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "ling-3.2-flash-xploded",
@@ -277,7 +315,9 @@
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": 3
+      "order": 3,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "glm-5.3-lite-xploded",
@@ -287,7 +327,9 @@
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": 4
+      "order": 4,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "gpt-6-luna",
@@ -297,7 +339,9 @@
       "note": "基本上就是被路由给6.2sol",
       "in_chain": true,
       "vision": false,
-      "order": null
+      "order": null,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "gpt-6.3-astra",
@@ -307,7 +351,9 @@
       "note": "仅注册，暂不安排调用",
       "in_chain": false,
       "vision": false,
-      "order": null
+      "order": null,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "gpt-6.2-sol",
@@ -317,7 +363,9 @@
       "note": "GPT-6.2 Sol(前置路由首选)",
       "in_chain": true,
       "vision": false,
-      "order": null
+      "order": null,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "gpt-6.1-terra",
@@ -327,7 +375,9 @@
       "note": "仅注册，暂不安排调用",
       "in_chain": false,
       "vision": false,
-      "order": null
+      "order": null,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "glm-5.4",
@@ -337,7 +387,9 @@
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": null
+      "order": null,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "glm-5.3-flash",
@@ -347,7 +399,9 @@
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": null
+      "order": null,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "kimi-k3.1-pro",
@@ -357,7 +411,9 @@
       "note": "超级贵",
       "in_chain": true,
       "vision": false,
-      "order": null
+      "order": null,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "cognitivecomputations/dolphin-mistral-24b-venice-edition",
@@ -365,9 +421,11 @@
       "tier": "pro",
       "generation": 0,
       "note": "dolphin(NSFW专用)",
-      "in_chain": true,
+      "in_chain": false,
       "vision": false,
-      "order": null
+      "order": null,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "gemini-4-neon",
@@ -377,7 +435,9 @@
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": null
+      "order": null,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "kimi-k3.1-pro-lite-xploded",
@@ -387,7 +447,9 @@
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": 5
+      "order": 5,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "gemini-helium",
@@ -397,7 +459,9 @@
       "note": "",
       "in_chain": false,
       "vision": false,
-      "order": null
+      "order": null,
+      "decision": false,
+      "decision_types": []
     },
     {
       "id": "claude-sonnet-5-6",
@@ -407,7 +471,71 @@
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": null
+      "order": null,
+      "decision": false,
+      "decision_types": []
+    },
+    {
+      "id": "perplexity/pplx-decider-v1.3:free",
+      "provider": "openrouter",
+      "tier": "pro",
+      "generation": 0,
+      "note": "Perplexity Decider V1.3",
+      "in_chain": false,
+      "vision": false,
+      "order": 0,
+      "decision": true,
+      "decision_types": [
+        "noul",
+        "choice",
+        "score"
+      ]
+    },
+    {
+      "id": "celeris/celeris-1.1-decision",
+      "provider": "openrouter",
+      "tier": "pro",
+      "generation": 0,
+      "note": "Celeris 1.1 Decision",
+      "in_chain": false,
+      "vision": false,
+      "order": 1,
+      "decision": true,
+      "decision_types": [
+        "noul",
+        "choice",
+        "score"
+      ]
+    },
+    {
+      "id": "respan/span-02",
+      "provider": "openrouter",
+      "tier": "pro",
+      "generation": 0,
+      "note": "Respan Span-02",
+      "in_chain": false,
+      "vision": false,
+      "order": 2,
+      "decision": true,
+      "decision_types": [
+        "noul"
+      ]
+    },
+    {
+      "id": "google/gemini-decision-2",
+      "provider": "openrouter",
+      "tier": "pro",
+      "generation": 0,
+      "note": "Gemini Decision 2",
+      "in_chain": false,
+      "vision": false,
+      "order": 3,
+      "decision": true,
+      "decision_types": [
+        "noul",
+        "choice",
+        "score"
+      ]
     }
   ],
   "dialog_tiers": {
@@ -562,9 +690,12 @@
       "disabled": []
     },
     "openrouter": {
-      "order": [],
+      "order": [
+        "native",
+        "decisions"
+      ],
       "disabled": [
-        "official"
+        "native"
       ]
     },
     "kimi": {

@@ -1,26 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 from __future__ import annotations
 
 import os
@@ -161,9 +141,18 @@ class OpenRouterPathInsertionTest(unittest.TestCase):
     def test_proxy_first_providers_put_openrouter_between_proxy_and_official(self):
         builders = {
             # 2026-11 口径：Gemini 是 proxies → official → OpenRouter；GPT/Grok 仍在官方之前插 OR。
-            "gemini": (lambda: build_gemini_paths("k", [self.PROXY]), ["Relay", "Official", "OpenRouter"]),
-            "grok": (lambda: build_grok_paths("k", "https://api.x.ai/v1", [self.PROXY]), ["Relay", "OpenRouter", "Official"]),
-            "gpt": (lambda: build_gpt_paths("k", "https://api.openai.com/v1", [self.PROXY]), ["Relay", "OpenRouter", "OpenAI"]),
+            "gemini": (
+                lambda: build_gemini_paths("k", [self.PROXY]),
+                ["Relay", "Official", "OpenRouter"],
+            ),
+            "grok": (
+                lambda: build_grok_paths("k", "https://api.x.ai/v1", [self.PROXY]),
+                ["Relay", "OpenRouter", "Official"],
+            ),
+            "gpt": (
+                lambda: build_gpt_paths("k", "https://api.openai.com/v1", [self.PROXY]),
+                ["Relay", "OpenRouter", "OpenAI"],
+            ),
         }
         for provider, (build, expected) in builders.items():
             names = [p["name"] for p in build()]
@@ -172,7 +161,9 @@ class OpenRouterPathInsertionTest(unittest.TestCase):
     def test_official_first_providers_put_openrouter_last(self):
         gemini = [p["name"] for p in build_gemini_paths("k", [self.PROXY])]
         self.assertEqual(gemini, ["Relay", "Official", "OpenRouter"])
-        deepseek = [p["name"] for p in build_deepseek_paths("k", "https://api.deepseek.com", [self.PROXY])]
+        deepseek = [
+            p["name"] for p in build_deepseek_paths("k", "https://api.deepseek.com", [self.PROXY])
+        ]
         self.assertEqual(deepseek, ["Official", "Relay", "OpenRouter"])
         glm = [p["name"] for p in build_glm_paths("k", "https://open.bigmodel.cn/api/paas/v4")]
         self.assertEqual(glm, ["Official", "OpenRouter"])
@@ -182,7 +173,10 @@ class OpenRouterPathInsertionTest(unittest.TestCase):
             "gemini": (build_gemini_paths("k", [self.PROXY]), "google/"),
             "grok": (build_grok_paths("k", "https://api.x.ai/v1", [self.PROXY]), "x-ai/"),
             "gpt": (build_gpt_paths("k", "https://api.openai.com/v1", [self.PROXY]), "openai/"),
-            "deepseek": (build_deepseek_paths("k", "https://api.deepseek.com", [self.PROXY]), "deepseek/"),
+            "deepseek": (
+                build_deepseek_paths("k", "https://api.deepseek.com", [self.PROXY]),
+                "deepseek/",
+            ),
             "glm": (build_glm_paths("k", "https://open.bigmodel.cn/api/paas/v4"), "z-ai/"),
         }
         for provider, (paths, prefix) in cases.items():
@@ -201,7 +195,10 @@ class OpenRouterPathInsertionTest(unittest.TestCase):
             ["Relay", "Official"],
         )
         self.assertEqual(
-            [p["name"] for p in build_deepseek_paths("k", "https://api.deepseek.com", [self.PROXY])],
+            [
+                p["name"]
+                for p in build_deepseek_paths("k", "https://api.deepseek.com", [self.PROXY])
+            ],
             ["Official", "Relay"],
         )
         self.assertEqual(
@@ -230,7 +227,6 @@ class TryOpenRouterFallbackRetiredTest(unittest.TestCase):
     这些 provider 的 OR 已经由 path-first 真正试过；再兜一次等于同一轮多打一次 OR。
     """
 
-
     MODEL_IDS = [
         "claude-sonnet-5-5",
         "gemini-3.8-flash",
@@ -255,10 +251,7 @@ class TryOpenRouterFallbackRetiredTest(unittest.TestCase):
 
     def test_registered_providers_are_short_circuited(self):
         for model_id in self.MODEL_IDS:
-
-            self.assertIsNotNone(
-                tenshi_config.openrouter_fallback_slug(model_id), model_id
-            )
+            self.assertIsNotNone(tenshi_config.openrouter_fallback_slug(model_id), model_id)
             self.assertIsNone(
                 tenshi_reply._try_openrouter_fallback(
                     model_id=model_id,
@@ -363,9 +356,7 @@ class CallClaudeAttemptOrderTest(unittest.TestCase):
             {"name": "Codeyu Base", "api_key": "k1", "base_url": "https://p1.example"},
             {"name": "CoderPlan", "api_key": "k2", "base_url": "https://p2.example"},
         ]
-        tenshi_reply.anthropic.Anthropic = (
-            lambda *a, **k: p1 if k.get("api_key") == "k1" else p2
-        )
+        tenshi_reply.anthropic.Anthropic = lambda *a, **k: p1 if k.get("api_key") == "k1" else p2
 
         def fake_impl(client, model_name, *a, **k):
             order.append({p1: "Codeyu", p2: "CoderPlan", self._official: "Official"}[client])
@@ -378,9 +369,7 @@ class CallClaudeAttemptOrderTest(unittest.TestCase):
         tenshi_reply._call_claude_impl = fake_impl
         tenshi_reply.call_openrouter = fake_openrouter
         self._call()
-        self.assertEqual(
-            order, ["Codeyu", "CoderPlan", "OpenRouter", "Official"], "官方必须最后"
-        )
+        self.assertEqual(order, ["Codeyu", "CoderPlan", "OpenRouter", "Official"], "官方必须最后")
 
     def test_without_openrouter_key_proxy_then_official(self):
         tenshi_reply.OPENROUTER_API_KEY = None
@@ -461,7 +450,6 @@ class DialogChainOpenRouterPositionTest(unittest.TestCase):
         )
         self.assertEqual(out, ("gpt-native-reply", "", False))
 
-
         self.assertEqual(
             order,
             ["native:deepseek:deepseek-flash", "native:gpt:gpt-6-luna"],
@@ -471,3 +459,66 @@ class DialogChainOpenRouterPositionTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipIf(REPLY_IMPORT_ERROR is not None, f"依赖不可用：{REPLY_IMPORT_ERROR}")
+class OpenRouterProxyIdentityTest(unittest.TestCase):
+    """其他厂商的 OpenRouter 代理容灾不读取 OpenRouter 厂商自有通路策略。"""
+
+    def test_proxy_path_is_independent_from_openrouter_vendor_path_switch(self):
+        import llm_routing
+        import provider_health
+
+        policies = {
+            "openrouter": {"disabled": frozenset({"native"}), "order": ()},
+            "deepseek": {"disabled": frozenset(), "order": ()},
+            "claude": {"disabled": frozenset({"openrouter"}), "order": ()},
+        }
+        with (
+            mock.patch.object(tenshi_config, "OPENROUTER_API_KEY", "fixture-openrouter"),
+            mock.patch.object(
+                tenshi_config, "OPENROUTER_BASE_URL", "https://openrouter.example/api/v1"
+            ),
+            mock.patch.object(tenshi_config, "PROVIDER_ROUTE_POLICIES", policies),
+            mock.patch.object(
+                provider_health,
+                "filter_paths",
+                side_effect=lambda provider, paths, name_key="name", model=None: paths,
+            ),
+        ):
+            paths = llm_routing.build_openrouter_proxy_paths("deepseek", model="deepseek-flash")
+            self.assertEqual([path["route_id"] for path in paths], ["openrouter"])
+            self.assertEqual(paths[0]["name"], "OpenRouter")
+            self.assertNotIn(
+                "native",
+                {path.get("route_id") for path in paths},
+            )
+            self.assertEqual(llm_routing.build_openrouter_proxy_paths("claude"), [])
+
+    def test_fallback_entry_uses_source_provider_proxy_path(self):
+        import llm_routing
+
+        calls = []
+
+        def invoke(slug, path):
+            calls.append((slug, path["route_id"]))
+            return slug
+
+        proxy_path = {"name": "OpenRouter", "route_id": "openrouter"}
+        with (
+            mock.patch.object(tenshi_config, "OPENROUTER_API_KEY", "fixture-openrouter"),
+            mock.patch.object(
+                tenshi_config,
+                "PROVIDER_ROUTE_POLICIES",
+                {"deepseek": {"disabled": frozenset(), "order": ()}},
+            ),
+            mock.patch.object(
+                llm_routing,
+                "build_openrouter_proxy_paths",
+                return_value=[proxy_path],
+            ) as build_proxy,
+        ):
+            result = llm_routing.try_openrouter_fallback_path("deepseek-flash", invoke)
+        self.assertEqual(result, "deepseek/deepseek-v4.1-flash-1017")
+        self.assertEqual(calls, [("deepseek/deepseek-v4.1-flash-1017", "openrouter")])
+        build_proxy.assert_called_once_with("deepseek", model="deepseek-flash")

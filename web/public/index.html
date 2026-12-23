@@ -18,9 +18,12 @@
   <nav aria-label="控制台导航">
     <button data-tab="health" class="nav-item active"><span>◉</span>通路探活<small>01</small></button>
     <button data-tab="models" class="nav-item"><span>▦</span>模型注册表<small>02</small></button>
-    <button data-tab="model_routes" class="nav-item"><span>⇢</span>模型名路由表<small>03</small></button>
-    <button data-tab="routing" class="nav-item"><span>⇄</span>路由配置<small>04</small></button>
-    <button data-tab="settings" class="nav-item"><span>⚙</span>辅助模型<small>05</small></button>
+    <button data-tab="decisions" class="nav-item"><span>◇</span>决策模型<small>03</small></button>
+    <button data-tab="routing" class="nav-item"><span>⇄</span>对话路由<small>04</small></button>
+    <button data-tab="paths" class="nav-item"><span>⇧</span>供应商通路<small>05</small></button>
+    <button data-tab="model_routes" class="nav-item"><span>⇢</span>代理映射<small>06</small></button>
+    <button data-tab="tasks" class="nav-item"><span>⚙</span>辅助模型<small>07</small></button>
+    <button data-tab="settings" class="nav-item"><span>⌘</span>系统设置<small>08</small></button>
   </nav>
   <div class="sidebar-note"><span class="status-dot"></span> 一个框架，所有角色共用<small>公共逻辑与配置统一维护。<br>角色卡、历史和记忆留在私密仓。</small></div>
   <a id="source-link" class="source-link" href="https://github.com/Hisou-Tenshi/RP-Core" target="_blank" rel="noreferrer">查看框架源码 <span>↗</span></a>
@@ -33,8 +36,11 @@
     <div id="notification" role="status" aria-live="polite" hidden></div>
     <section id="health" class="tab-content"><div class="empty-state">正在读取 RP-Core 探活结果…</div></section>
     <section id="models" class="tab-content" hidden></section>
-    <section id="model_routes" class="tab-content" hidden></section>
+    <section id="decisions" class="tab-content" hidden></section>
     <section id="routing" class="tab-content" hidden></section>
+    <section id="paths" class="tab-content" hidden></section>
+    <section id="model_routes" class="tab-content" hidden></section>
+    <section id="tasks" class="tab-content" hidden></section>
     <section id="settings" class="tab-content" hidden></section>
     <footer class="page-footer"><span id="repository">公开配置 · 私密数据</span><span>密钥仅在 Actions 环境中使用 <span class="tiny-lock">▣</span></span></footer>
   </main>

@@ -41,38 +41,31 @@ logger = logging.getLogger("DecisionModels")
 
 DECISION_PROVIDER = "decision"
 DECISION_TYPES = ("noul", "choice", "score")
-DECISION_MODEL_SLUG = "google/gemini-decision-2"
 DEFAULT_GPT_FALLBACK = "gpt-6.2-sol"
+
 
 # Requested order. ``supported_types`` reflects each model's OpenRouter
 # Decisions API capability; models lacking a required type are filtered out.
-REQUESTED_DECISION_MODELS: tuple[dict[str, Any], ...] = (
-    {
-        "slug": "perplexity/pplx-decider-v1.3:free",
-        "label": "Perplexity Decider V1.3",
-        "kind": "decisions",
-        "supported_types": ("noul", "choice", "score"),
-    },
-    {
-        "slug": "celeris/celeris-1.1-decision",
-        "label": "Celeris 1.1 Decision",
-        "kind": "decisions",
-        "supported_types": ("noul", "choice", "score"),
-    },
-    {
-        "slug": "respan/span-02",
-        "label": "Respan Span-02",
-        "kind": "decisions",
-        # OpenRouter: "This model rejects choice and score questions."
-        "supported_types": ("noul",),
-    },
-    {
-        "slug": "google/gemini-decision-2",
-        "label": "Gemini Decision 2",
-        "kind": "decisions",
-        "supported_types": ("noul", "choice", "score"),
-    },
-)
+def _registered_decision_models() -> tuple[dict[str, Any], ...]:
+    """Decision API chain comes from the public model registry and its ordering."""
+    from config.models import MODELS
+
+    models = sorted(
+        (model for model in MODELS if model.decision),
+        key=lambda model: (model.order if model.order is not None else 999, model.id),
+    )
+    return tuple(
+        {
+            "slug": model.id,
+            "label": model.note or model.id,
+            "kind": "decisions",
+            "supported_types": model.decision_types,
+        }
+        for model in models
+    )
+
+
+REQUESTED_DECISION_MODELS = _registered_decision_models()
 
 
 class DecisionModelError(RuntimeError):
@@ -114,12 +107,6 @@ def _bool_threshold() -> float:
         return float(getattr(tenshi_config, "DECISION_BOOL_THRESHOLD", 0.5) or 0.5)
     except (TypeError, ValueError):
         return 0.5
-
-
-def decision_model_slug() -> str:
-    return str(
-        getattr(tenshi_config, "OPENROUTER_DECISION_MODEL", "") or DECISION_MODEL_SLUG
-    ).strip() or DECISION_MODEL_SLUG
 
 
 def generic_decision_model(layer: str) -> str:
@@ -211,7 +198,7 @@ def _record_provider_call(success: bool) -> None:
 
         provider_call_stats.record(
             "openrouter",
-            {"name": "OpenRouter", "is_official": True},
+            {"name": "OpenRouter Decisions", "route_id": "decisions", "is_official": True},
             success=success,
         )
     except Exception:
@@ -381,9 +368,7 @@ def _choice_answer(
     return value, confidence
 
 
-def _score_answer(
-    answers: dict, key: str, *, max_level: int
-) -> tuple[float, float | None]:
+def _score_answer(answers: dict, key: str, *, max_level: int) -> tuple[float, float | None]:
     ans = _answer(answers, key)
     if ans.get("type") != "score":
         raise DecisionAnswerError(f"{key}: expected score, got {ans.get('type')!r}")
@@ -452,7 +437,9 @@ def _dimension_confidences(
     return out
 
 
-def confidence_insufficient(confidences: dict[str, float | None]) -> list[tuple[str, float | None, float]]:
+def confidence_insufficient(
+    confidences: dict[str, float | None],
+) -> list[tuple[str, float | None, float]]:
     """Return dimensions whose confidence failed the escalation threshold."""
     failures: list[tuple[str, float | None, float]] = []
     for qtype in DECISION_TYPES:
@@ -903,7 +890,27 @@ def _openrouter_decision_models_allowed() -> bool:
     try:
         import provider_health
 
-        return bool(provider_health.provider_enabled("openrouter"))
+        policy = tenshi_config.PROVIDER_ROUTE_POLICIES.get("openrouter", {})
+        if "decisions" in policy.get("disabled", ()):
+            return False
+        # A red dedicated path disables only the native Decisions channel. A
+        # missing or stale health result remains fail-open in provider_health.
+        return provider_health.path_state("openrouter", "decisions") is not False
+    except Exception:
+        return True
+
+
+def _decision_model_allowed(slug: str) -> bool:
+    """Apply model-level health only to the native Decisions channel."""
+    if not _openrouter_decision_models_allowed():
+        return False
+    try:
+        import provider_health
+
+        # Missing model-level data is deliberately fail-open. A red result is
+        # specific to this model × Decisions path and must not affect Dolphin
+        # or ordinary vendor OpenRouter fallback paths.
+        return provider_health.model_path_state("openrouter", "decisions", slug) is not False
     except Exception:
         return True
 
@@ -936,13 +943,12 @@ def run_decision_chain(
         )
     )
     chain = decision_model_chain(layer)
-    openrouter_ok = _openrouter_decision_models_allowed()
     chain_deadline = time.monotonic() + total_budget if total_budget > 0 else None
     log = log or logger
 
     for spec in chain:
-        if spec.kind == "decisions" and not openrouter_ok:
-            log.info(f"[decision] 跳过专用决策模型 {spec.slug}（OpenRouter 未配置/不可用）")
+        if spec.kind == "decisions" and not _decision_model_allowed(spec.slug):
+            log.info(f"[decision] 跳过专用决策模型 {spec.slug}（Decisions 通路或模型探活不可用）")
             continue
 
         attempt_timeout = per_attempt_timeout
@@ -959,6 +965,7 @@ def run_decision_chain(
         log.info(f"[decision] 正在调用 {spec.label}（{spec.slug}）...")
 
         if spec.kind == "decisions":
+
             def _attempt():
                 data = call_openrouter_decision(
                     state=request["state"],
@@ -969,6 +976,7 @@ def run_decision_chain(
                 parsed, confidences = normalize_answers(data["answers"], questions)
                 return parsed, confidences
         else:
+
             def _attempt():
                 parsed = generic_call(spec.slug, attempt_timeout if attempt_timeout > 0 else None)
                 if not isinstance(parsed, dict):
@@ -1005,9 +1013,7 @@ def run_decision_chain(
                 )
                 continue
 
-        _record_decision_stats(
-            spec.slug, success=True, adopted=True, dimensions=dimensions
-        )
+        _record_decision_stats(spec.slug, success=True, adopted=True, dimensions=dimensions)
         return DecisionResult(
             model=spec.slug,
             label=spec.label,

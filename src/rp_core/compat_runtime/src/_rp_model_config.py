@@ -25,6 +25,16 @@ def validate_config(value):
     if len(set(providers)) != len(providers):
         raise ValueError("Provider keys must be unique.")
     ids = [m["id"] for m in value["models"]]
+    for model in value["models"]:
+        decision = bool(model.get("decision", False))
+        if decision and (model["provider"] != "openrouter" or not model.get("decision_types")):
+            raise ValueError(
+                "Decision API models must be OpenRouter models with declared capabilities."
+            )
+        if not decision and model.get("decision_types"):
+            raise ValueError("Only decision models can declare decision capabilities.")
+        if decision and (model.get("in_chain") or model.get("vision")):
+            raise ValueError("Decision API models cannot enter the dialog chain or vision pool.")
     if len(set(ids)) != len(ids):
         raise ValueError("Model IDs must be unique.")
     referenced = list(value["low_tier_pool"])
@@ -32,6 +42,8 @@ def validate_config(value):
         referenced += chain
     if any(model not in ids for model in referenced):
         raise ValueError("Routing chains must reference registered models.")
+    by_id = {m["id"]: m for m in value["models"]}
+    decision_ids = {m["id"] for m in value["models"] if m.get("decision")}
     required = {
         "claude": {"pro", "flash", "lite"},
         "gemini": {"pro", "flash", "lite"},
@@ -46,7 +58,9 @@ def validate_config(value):
         for tier in tiers:
             group = None if tier is None else ({"max", "pro"} if tier == "pro" else {tier})
             if not any(
-                m["provider"] == provider and (group is None or m["tier"] in group)
+                m["provider"] == provider
+                and not m.get("decision")
+                and (group is None or m["tier"] in group)
                 for m in value["models"]
             ):
                 raise ValueError(f"Required runtime pool is empty: {provider}/{tier}.")
@@ -56,11 +70,27 @@ def validate_config(value):
         unknown = [model_id for model_id in mapping if model_id not in ids]
         if unknown:
             raise ValueError(
-                "Provider model name routes must reference registered models: "
-                + route_provider
+                "Provider model name routes must reference registered models: " + route_provider
             )
+        if route_provider == "openrouter" and any(
+            by_id[model_id].get("provider") == "openrouter"
+            for model_id in mapping
+            if model_id in by_id
+        ):
+            raise ValueError("Native OpenRouter models cannot use vendor proxy mappings.")
+        if any(model_id in decision_ids for model_id in mapping):
+            raise ValueError("Decision models cannot use provider model-name proxy mappings.")
     task_models = value.get("task_models") or {}
-    by_id = {m["id"]: m for m in value["models"]}
+    if any(model_id in decision_ids for model_id in value.get("low_tier_pool", ())):
+        raise ValueError("Decision models cannot enter the low-tier dialog chain.")
+    if any(
+        model_id in decision_ids
+        for chain in (value.get("dialog_tiers") or {}).values()
+        for model_id in chain
+    ):
+        raise ValueError("Decision models cannot enter dialog tier chains.")
+    if any(model_id in decision_ids for model_id in task_models.values()):
+        raise ValueError("Decision models cannot be ordinary task models.")
     task_providers = {
         "pre_routing": {"gpt"},
         "review": {"gpt"},
@@ -99,9 +129,14 @@ ROUTE_CATALOG = {
     "kimi": {"dragon", "official"},
     "qwen": {"official"},
     "magmarouter": {"official"},
-    "openrouter": {"official"},
+    "openrouter": {"native", "decisions"},
 }
 for provider, policy in CONFIG["path_policies"].items():
+    if provider == "openrouter":
+        policy["order"] = ["native" if item == "official" else item for item in policy["order"]]
+        policy["disabled"] = [
+            "native" if item == "official" else item for item in policy["disabled"]
+        ]
     allowed = ROUTE_CATALOG[provider]
     if (
         len(policy["order"]) != len(set(policy["order"]))

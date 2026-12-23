@@ -179,6 +179,8 @@ def test_health_publisher_drops_credentials_urls_bodies_and_freeform_errors():
                 "models_ok": 1,
                 "paths": {
                     "Official": {
+                        "route_id": "official",
+                        "display_name": "Official",
                         "ok": True,
                         "severity": "green",
                         "verdict": "ok",
@@ -225,6 +227,8 @@ def test_health_publisher_drops_credentials_urls_bodies_and_freeform_errors():
     assert result["credential_source"] == "rp-core-actions:example"
     assert result["config_sha256"] == hashlib.sha256(config).hexdigest()
     path = result["providers"]["claude"]["paths"]["Official"]
+    assert path["route_id"] == "official"
+    assert path["display_name"] == "Official"
     assert path["checks"]["account"]["verdict"] == "key_budget_exhausted"
     model = path["models"][model_id]
     assert model["ok"] is None
@@ -248,3 +252,38 @@ def test_public_probe_reads_only_private_call_counters_without_telegram_credenti
         "GEMINI_CODEYU_BASE_URL"
         in json.loads((CODE / "model-config.json").read_text())["environment"]
     )
+
+
+def test_model_validation_keeps_openrouter_roles_separate():
+    validator = module(CODE / "src/_rp_model_config.py", "model_config_or_roles_test")
+    current = json.loads((CODE / "model-config.json").read_text())
+    decision_id = next(m["id"] for m in current["models"] if m.get("decision"))
+    native_id = next(
+        m["id"]
+        for m in current["models"]
+        if m["provider"] == "openrouter" and not m.get("decision")
+    )
+
+    invalid = copy.deepcopy(current)
+    invalid["dialog_tiers"]["low"].append(decision_id)
+    with pytest.raises(ValueError, match="Decision models"):
+        validator.validate_config(invalid)
+
+    invalid = copy.deepcopy(current)
+    invalid["provider_model_routes"]["openrouter"][native_id] = native_id
+    with pytest.raises(ValueError, match="Native OpenRouter"):
+        validator.validate_config(invalid)
+
+    invalid = copy.deepcopy(current)
+    next(m for m in invalid["models"] if m["id"] == decision_id)["vision"] = True
+    with pytest.raises(ValueError, match="vision"):
+        validator.validate_config(invalid)
+
+    invalid = copy.deepcopy(current)
+    invalid["models"] = [
+        m
+        for m in invalid["models"]
+        if not (m["provider"] == "openrouter" and not m.get("decision"))
+    ]
+    with pytest.raises(ValueError, match="Required runtime pool is empty: openrouter"):
+        validator.validate_config(invalid)

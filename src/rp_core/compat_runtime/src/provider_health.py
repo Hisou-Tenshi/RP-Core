@@ -1,38 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 from __future__ import annotations
 
 import datetime as dt
@@ -46,11 +14,14 @@ HEALTH_PATH = pathlib.Path(
     or (pathlib.Path(__file__).resolve().parent.parent / "data" / "provider_health.json")
 )
 MAX_AGE_HOURS = float(os.getenv("PROVIDER_HEALTH_MAX_AGE_HOURS") or 26.0)
-ENABLED = (os.getenv("PROVIDER_HEALTH_ENABLED") or "1").strip().lower() not in ("0", "false", "no", "off")
+ENABLED = (os.getenv("PROVIDER_HEALTH_ENABLED") or "1").strip().lower() not in (
+    "0",
+    "false",
+    "no",
+    "off",
+)
 
 logger = logging.getLogger("ProviderHealth")
-
-
 
 
 _configured_logger: logging.Logger = logger
@@ -65,6 +36,7 @@ def set_logger(configured: logging.Logger | None) -> None:
 
 def _warn(message: str) -> None:
     _configured_logger.warning(message)
+
 
 _cached_payload: dict | None = None
 _cached_mtime: float | None = None
@@ -96,7 +68,9 @@ def load(force: bool = False) -> dict | None:
     try:
         mtime = HEALTH_PATH.stat().st_mtime
     except OSError:
-        _warn_once("missing", f"[provider-health] 没有探活结果（{HEALTH_PATH}），本次全部通路照常调用。")
+        _warn_once(
+            "missing", f"[provider-health] 没有探活结果（{HEALTH_PATH}），本次全部通路照常调用。"
+        )
         _cached_payload = None
         return None
     if not force and _cached_payload is not None and _cached_mtime == mtime:
@@ -106,12 +80,16 @@ def load(force: bool = False) -> dict | None:
         expected = os.getenv("RP_HEALTH_CONFIG_SHA256")
         if expected and (
             payload.get("config_sha256") != expected
-            or payload.get("credential_source") != "rp-core-actions:" + os.getenv("RP_HEALTH_INSTANCE_ID", "")
+            or payload.get("credential_source")
+            != "rp-core-actions:" + os.getenv("RP_HEALTH_INSTANCE_ID", "")
         ):
             _cached_payload = None
             return None  # A different configuration/environment must never ban this run's routes.
     except Exception as exc:
-        _warn_once("broken", f"[provider-health] 探活结果无法解析（{type(exc).__name__}: {exc}），本次全部通路照常调用。")
+        _warn_once(
+            "broken",
+            f"[provider-health] 探活结果无法解析（{type(exc).__name__}: {exc}），本次全部通路照常调用。",
+        )
         _cached_payload = None
         return None
     _cached_payload = payload
@@ -160,12 +138,49 @@ def snapshot() -> dict[str, dict[str, bool]] | None:
     return out
 
 
+def _path_info(provider: str, route_key: str) -> dict | None:
+    """Find a path by its stable route ID, with compatibility for old snapshots.
+
+    Health JSON used to key paths by their display name. New snapshots keep that
+    human-readable key and add ``route_id``. Runtime callers should use the route
+    ID so a renamed label cannot silently disable or enable the wrong path.
+    """
+    payload = load()
+    if not payload or is_stale(payload):
+        return None
+    paths = ((payload.get("providers") or {}).get(provider) or {}).get("paths") or {}
+    key = str(route_key or "").strip()
+    if not key:
+        return None
+    exact = paths.get(key)
+    if isinstance(exact, dict):
+        return exact
+    lowered = key.lower()
+    for name, info in paths.items():
+        if not isinstance(info, dict):
+            continue
+        if str(info.get("route_id") or "").strip().lower() == lowered:
+            return info
+    # Pre-route_id snapshots used these labels for the two OpenRouter paths.
+    if lowered == "decisions":
+        aliases = {"decisions", "openrouter decisions", "openrouter decision"}
+    elif lowered in {"native", "official", "openrouter"} and provider == "openrouter":
+        aliases = {"native", "official", "openrouter", "openrouter official", "openrouter native"}
+    else:
+        aliases = set()
+    for name, info in paths.items():
+        if str(name or "").strip().lower() in aliases:
+            return info if isinstance(info, dict) else None
+    return None
+
+
 def path_state(provider: str, path_name: str) -> bool | None:
     """True=绿(可用) / False=红(ban) / None=未知(照常调用)。"""
-    snap = snapshot()
-    if snap is None:
+    info = _path_info(provider, path_name)
+    if info is None:
         return None
-    return (snap.get(provider) or {}).get(path_name)
+    ok = info.get("ok")
+    return ok if isinstance(ok, bool) else None
 
 
 def model_path_state(provider: str, path_name: str, model_id: str | None) -> bool | None:
@@ -182,11 +197,11 @@ def model_path_state(provider: str, path_name: str, model_id: str | None) -> boo
     """
     if not model_id:
         return None
-    payload = load()
-    if not payload or is_stale(payload):
+    info = _path_info(provider, path_name)
+    if info is None:
         return None
-    entry = ((payload.get("providers") or {}).get(provider) or {}).get("paths") or {}
-    info = ((entry.get(path_name) or {}).get("models") or {}).get(str(model_id))
+    info = info.get("models") or {}
+    info = info.get(str(model_id))
     if not isinstance(info, dict):
         return None
     ok = info.get("ok")
@@ -227,13 +242,21 @@ def filter_paths(
     model_banned: list[str] = []
     for path in paths or []:
         name = str(path.get(name_key) or path.get("base_url") or "?")
-        state = path_state(provider, name)
+        route_id = str(path.get("route_id") or "").strip()
+        lookup = route_id or name
+        state = path_state(provider, lookup)
+        if state is None and lookup != name:
+            state = path_state(provider, name)
         if state is False:
             banned.append(name)
             continue
-        if model is not None and model_path_state(provider, name, model) is False:
-            model_banned.append(name)
-            continue
+        if model is not None:
+            model_state = model_path_state(provider, lookup, model)
+            if model_state is None and lookup != name:
+                model_state = model_path_state(provider, name, model)
+            if model_state is False:
+                model_banned.append(name)
+                continue
         kept.append(path)
     if banned:
         _warn(
@@ -268,6 +291,13 @@ def describe() -> str:
     for provider, entry in sorted((payload.get("providers") or {}).items()):
         paths = (entry or {}).get("paths") or {}
         good = [name for name, info in paths.items() if info.get("ok")]
-        red = [name for name, info in paths.items() if not info.get("ok") and info.get("verdict") != "not_configured"]
+        red = [
+            name
+            for name, info in paths.items()
+            if not info.get("ok") and info.get("verdict") != "not_configured"
+        ]
         parts.append(f"{provider}:绿{good or '无'}" + (f" 红{red}" if red else ""))
-    return f"provider-health（{payload.get('generated_at_bj') or payload.get('generated_at_jst') or payload.get('generated_at_utc')}）" + "；".join(parts)
+    return (
+        f"provider-health（{payload.get('generated_at_bj') or payload.get('generated_at_jst') or payload.get('generated_at_utc')}）"
+        + "；".join(parts)
+    )

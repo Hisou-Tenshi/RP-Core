@@ -41,43 +41,50 @@ The web schema copy is checked in CI. Run `cd web && npm run build` after changi
 the canonical schema, then commit both copies. New protocol/client families still
 require a reviewed public-code change; adding a model ID cannot invent a client.
 
-The model registry page renders one table per provider in provider order instead of
-one combined table, so each vendor's tier ladder is visible at a glance. The separate
-模型名路由表 page (nav 03) edits `provider_model_routes`, one card per supplier; keys
-must reference registered models and renaming/deleting a model migrates or removes
-its route entries automatically. Within the
-same generation the tier order is Max → Pro → Flash → Lite; an explicit `order` still
-wins over both. Search applies across every table, and each vendor table carries its
-own add button so a new model is created under that provider directly.
+The console is organized into eight pages with separate responsibilities:
+
+| Page | Nav | Responsibility |
+| --- | --- | --- |
+| 通路探活 | 01 | Probe matrix, shared call window and decision-model adoption statistics |
+| 模型注册表 | 02 | Full model catalog grouped by provider, including main-chain, vision and decision flags |
+| 决策模型 | 03 | OpenRouter Decisions path switch, ordered chain, capabilities and dedicated health |
+| 对话路由 | 04 | Five dialog tiers, legacy low-tier pool, provider fallback order and NSFW response group |
+| 供应商通路 | 05 | Independent OpenRouter vendor paths, OpenRouter proxy summary and every vendor's path order |
+| 代理映射 | 06 | `provider_model_routes` for proxy suppliers, with OpenRouter and MUMU kept explicit |
+| 辅助模型 | 07 | Pre-routing/review overrides, all thirteen auxiliary tasks and NSFW group |
+| 系统设置 | 08 | Embedding settings, public request parameters and provider display metadata |
+
+The model registry renders one table per provider in provider order so each vendor's
+tier ladder is visible at a glance. Within the same generation the tier order is
+Max → Pro → Flash → Lite, and an explicit `order` wins over both. Search applies
+across every table, and each vendor table carries its own add button.
 
 Routing add controls start with an empty “请选择…” choice and an “添加模型” label.
-Selecting a candidate does not modify the configured chain; click “添加” to insert
-it. After insertion, the control returns to its empty state.
+Selecting a candidate does not modify the configured chain. Click “添加” to insert it,
+after which the control returns to its empty state.
 
 From `max` to `minimal`, the five dialog tiers default to Claude Max, Claude Pro,
 Gemini Max, Gemini Pro and Gemini Flash. The pre-routing rubric scores five 0–10
 dimensions (subtext, persona pressure, narrative span, staging craft, tactical
 logic), applies the weighted score plus a peak-compensation boost, and raises the
-tier to at least High when the independent risk flag is set. Both the rubric and
-the risk intervention note live in the prompt modules, not in the routing code.
+tier to at least High when the independent risk flag is set. Both the rubric and the
+risk intervention note live in the prompt modules.
 
 ## Auxiliary models
 
-The 辅助模型 page (nav 04) replaces 请求与向量. It opens with two dedicated
-single-selects for `task_models.pre_routing` and `task_models.review`; both accept
-GPT models only and currently use `gpt-6.2-sol`. Each select shows the
-effective model and offers a blank choice that removes the key and returns to the
-derived default.
+The 辅助模型 page (nav 07) opens with two dedicated single-selects for
+`task_models.pre_routing` and `task_models.review`. Both accept GPT models only and
+currently use `gpt-6.2-sol`. Each select shows the effective model and offers a blank
+choice that removes the key and returns to the derived default.
 
 Below them, the 辅助模型版本 table lists all thirteen tasks with their Chinese labels.
 Each row shows the current override, or 默认（自动派生） with the derived model ID,
 and a select scoped to that task's required provider. Clearing an override deletes
-the key from `task_models`. The long-term memory summary task is part of this table
-rather than a separate panel: `summary` derives from DeepSeek[0] (`deepseek-v4-pro`)
-and `summary_merge` (preference/identity folding and JSON repair) derives from
-DeepSeek Flash; `relationship` derives from the Claude Flash tier head
-(`claude-sonnet-5-5`). The embedding model/dimensions/max-input settings and the
-allowlisted public request parameters remain on this page as well.
+the key from `task_models`. The long-term memory summary task is part of this table:
+`summary` derives from DeepSeek Pro (`deepseek-v4-pro`), `summary_merge` derives from
+DeepSeek Flash, and `relationship` derives from the Claude Flash tier head. Embedding
+settings, allowlisted public request parameters and provider display metadata live on
+the separate 系统设置 page (nav 08).
 
 ## Deploy your fork
 
@@ -130,6 +137,37 @@ result recorded at its timestamp.
 Call statistics aggregate one shared window of up to 500 recorded route attempts
 per instance, displayed in configured provider and route order. Previously
 discarded attempts cannot be recovered when upgrading from the per-provider window.
+
+### OpenRouter's two roles
+
+OpenRouter is represented by three independently controlled route identities.
+
+| Role | Route ID | Models | Console control |
+| --- | --- | --- | --- |
+| Native model vendor | `openrouter/native` | Ordinary models registered under OpenRouter, including Dolphin | OpenRouter 模型厂商通路 section in 供应商通路 and its native health result |
+| Decisions provider | `openrouter/decisions` | Models whose registry entry has `decision: true` | 决策模型 page, decision ordering, decision switch and dedicated health result |
+| Proxy vendor for another provider | `<vendor>/openrouter` | That vendor's models, rewritten through `provider_model_routes` when configured | The OpenRouter proxy summary and vendor path card in 供应商通路, plus 代理映射 |
+
+The OpenRouter vendor paths share credentials and base URL, but their enable
+switches, model matrices, health records and call statistics remain separate.
+Disabling one does not disable the other. Disabling `claude/openrouter` or another
+`<vendor>/openrouter` route also has no effect on either native OpenRouter route. Dolphin (`cognitivecomputations/dolphin-mistral-24b-venice-edition`) is an
+ordinary native OpenRouter NSFW model. It stays in the separate NSFW response group
+and is not a Decisions model.
+
+The `decision` checkbox is a registry capability marker. A decision model is forced
+to the OpenRouter provider, removed from the normal dialog chain, and kept out of
+ordinary task-model overrides, low-tier pools, ordinary NSFW response models and
+all provider model-name proxy mappings. Its `decision_types` determine whether the
+runtime can use it for `noul`, `choice` and `score` questions. The Decisions chain
+is sorted by the model registry's explicit `order` and is filtered by capability and
+model-level health before each attempt.
+
+Older configuration and probe artifacts remain readable. `openrouter/official` is
+normalized to `openrouter/native`, while legacy path names such as `Official` and
+`OpenRouter` are recognized when no stable `route_id` is present. New probe output
+publishes a stable `route_id` alongside its display name, so future renames do not
+change the route identity.
 
 See [the Actions secret migration guide](provider-secrets.md) for the current
 secret names and the safe cutover order.

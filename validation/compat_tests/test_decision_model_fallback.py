@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Dedicated decision architecture: chain order, formats, confidence, stats."""
+
 from __future__ import annotations
 
 import json
@@ -73,9 +74,21 @@ def _review_answers(
         "clusters_are_hook": {"type": "noul", "noul": 0.05, "confidence": noul_conf},
         "is_closing": {"type": "noul", "noul": 0.05, "confidence": noul_conf},
         "has_dangling_hook": {"type": "noul", "noul": 0.05, "confidence": noul_conf},
-        "style_bold": {"type": "noul", "noul": 0.95 if "bold" in style else 0.05, "confidence": noul_conf},
-        "style_stage_direction": {"type": "noul", "noul": 0.95 if "stage_direction" in style else 0.05, "confidence": noul_conf},
-        "style_hongtong": {"type": "noul", "noul": 0.95 if "hongtong" in style else 0.05, "confidence": noul_conf},
+        "style_bold": {
+            "type": "noul",
+            "noul": 0.95 if "bold" in style else 0.05,
+            "confidence": noul_conf,
+        },
+        "style_stage_direction": {
+            "type": "noul",
+            "noul": 0.95 if "stage_direction" in style else 0.05,
+            "confidence": noul_conf,
+        },
+        "style_hongtong": {
+            "type": "noul",
+            "noul": 0.95 if "hongtong" in style else 0.05,
+            "confidence": noul_conf,
+        },
         "over_budget": {"type": "noul", "noul": 0.05, "confidence": noul_conf},
         "chases_unanswered": {"type": "noul", "noul": 0.05, "confidence": noul_conf},
     }
@@ -97,9 +110,7 @@ class DecisionRequestShapeTest(unittest.TestCase):
         self.assertNotIn("respan/span-02", slugs)
         self.assertEqual(chain[-1].kind, "generic")
         # If a caller only needs binary questions, respan is eligible.
-        binary_chain = decision_models.decision_model_chain(
-            "pre_routing", required_types=("noul",)
-        )
+        binary_chain = decision_models.decision_model_chain("pre_routing", required_types=("noul",))
         self.assertIn("respan/span-02", [spec.slug for spec in binary_chain])
 
     def test_pre_routing_questions_use_typed_primitives(self):
@@ -132,20 +143,31 @@ class DecisionRequestShapeTest(unittest.TestCase):
             self.assertEqual(questions[key]["type"], "score")
             self.assertEqual(len(questions[key]["criteria"]), 11)
         for key in (
-            "clusters_are_hook", "is_closing", "has_dangling_hook",
-            "style_bold", "style_stage_direction", "style_hongtong",
-            "over_budget", "chases_unanswered",
+            "clusters_are_hook",
+            "is_closing",
+            "has_dangling_hook",
+            "style_bold",
+            "style_stage_direction",
+            "style_hongtong",
+            "over_budget",
+            "chases_unanswered",
         ):
             self.assertEqual(questions[key]["type"], "noul")
-        self.assertFalse(any("martian" in key or "火星" in json.dumps(value, ensure_ascii=False)
-                             for key, value in questions.items()))
+        self.assertFalse(
+            any(
+                "martian" in key or "火星" in json.dumps(value, ensure_ascii=False)
+                for key, value in questions.items()
+            )
+        )
 
 
 class DecisionTransportTest(unittest.TestCase):
     def setUp(self):
         self.patches = [
             mock.patch.object(tenshi_config, "OPENROUTER_API_KEY", "fixture-openrouter"),
-            mock.patch.object(tenshi_config, "OPENROUTER_BASE_URL", "https://openrouter.example/api/v1"),
+            mock.patch.object(
+                tenshi_config, "OPENROUTER_BASE_URL", "https://openrouter.example/api/v1"
+            ),
             mock.patch.object(tenshi_config, "DECISION_BOOL_THRESHOLD", 0.5),
         ]
         for patch in self.patches:
@@ -227,7 +249,13 @@ class DecisionTransportTest(unittest.TestCase):
         for key, answer in answers.items():
             answer.pop("confidence", None)
         answers["risk_kind"]["probabilities"] = {"none": 0.81, "sensitive_plot": 0.19}
-        for key in ("subtext", "persona_pressure", "narrative_span", "staging_craft", "tactical_logic"):
+        for key in (
+            "subtext",
+            "persona_pressure",
+            "narrative_span",
+            "staging_craft",
+            "tactical_logic",
+        ):
             answers[key]["probabilities"] = {"0": 0.05, "2": 0.75, "10": 0.2}
         parsed, confidences = decision_models.normalize_pre_routing_answers(
             answers, decision_models.pre_routing_questions()
@@ -266,7 +294,9 @@ class ConfidenceEscalationTest(unittest.TestCase):
     def setUp(self):
         self.patches = [
             mock.patch.object(tenshi_config, "OPENROUTER_API_KEY", "fixture-openrouter"),
-            mock.patch.object(tenshi_config, "OPENROUTER_BASE_URL", "https://openrouter.example/api/v1"),
+            mock.patch.object(
+                tenshi_config, "OPENROUTER_BASE_URL", "https://openrouter.example/api/v1"
+            ),
             mock.patch.object(provider_health, "provider_enabled", return_value=True),
         ]
         for patch in self.patches:
@@ -372,6 +402,62 @@ class ConfidenceEscalationTest(unittest.TestCase):
                 self.assertEqual(result.model, "perplexity/pplx-decider-v1.3:free")
                 self.assertEqual(len(calls), 1)
 
+    def test_red_decisions_path_skips_specialized_models_only(self):
+        calls = []
+
+        def handler(model):
+            calls.append(model)
+            return _pre_answers()
+
+        generic = {
+            "nsfw": False,
+            "low_mood_intervention": False,
+            "subtext": 1,
+            "persona_pressure": 1,
+            "narrative_span": 1,
+            "staging_craft": 1,
+            "tactical_logic": 1,
+            "risk_flag": False,
+            "risk_kind": "",
+        }
+        request = decision_models.build_pre_routing_decision_request(
+            system_prompt="RUBRIC", user_prompt="Latest user input: hello"
+        )
+        with (
+            mock.patch.object(provider_health, "path_state", return_value=False),
+            mock.patch.object(decision_models, "call_openrouter_decision", side_effect=handler),
+        ):
+            result = decision_models.run_decision_chain(
+                layer="pre_routing",
+                request=request,
+                normalize_answers=decision_models.normalize_pre_routing_answers,
+                generic_call=lambda model, timeout: generic,
+            )
+        self.assertEqual(calls, [])
+        self.assertEqual(result.kind, "generic")
+
+    def test_model_level_decisions_ban_skips_only_that_model(self):
+        calls = []
+
+        def handler(model):
+            calls.append(model)
+            return _pre_answers()
+
+        with (
+            mock.patch.object(provider_health, "path_state", return_value=True),
+            mock.patch.object(
+                provider_health,
+                "model_path_state",
+                side_effect=lambda provider, path, model: (
+                    False if model == "perplexity/pplx-decider-v1.3:free" else None
+                ),
+            ),
+            mock.patch.object(decision_models, "call_openrouter_decision", side_effect=handler),
+        ):
+            result = self._run_pre(handler)
+        self.assertEqual(calls[0], "celeris/celeris-1.1-decision")
+        self.assertEqual(result.model, "celeris/celeris-1.1-decision")
+
     def test_missing_confidence_escalates(self):
         answers = _pre_answers()
         for answer in answers.values():
@@ -421,9 +507,7 @@ class ConfidenceEscalationTest(unittest.TestCase):
         request = decision_models.build_pre_routing_decision_request(
             system_prompt="RUBRIC", user_prompt="Latest user input:\n你好"
         )
-        with mock.patch.object(
-            decision_models, "call_openrouter_decision", side_effect=handler
-        ):
+        with mock.patch.object(decision_models, "call_openrouter_decision", side_effect=handler):
             result = decision_models.run_decision_chain(
                 layer="pre_routing",
                 request=request,
@@ -441,9 +525,7 @@ class ConfidenceEscalationTest(unittest.TestCase):
         self.assertEqual(generic_calls, [tenshi_config.task_model_primary("pre_routing")])
         self.assertEqual(result.kind, "generic")
         self.assertEqual(result.parsed["subtext"], 2)
-        self.assertEqual(
-            self.stats[-1][0], tenshi_config.task_model_primary("pre_routing")
-        )
+        self.assertEqual(self.stats[-1][0], tenshi_config.task_model_primary("pre_routing"))
         self.assertTrue(self.stats[-1][1]["adopted"])
 
 
@@ -451,7 +533,9 @@ class DecisionLayerIntegrationTest(unittest.TestCase):
     def setUp(self):
         self.patches = [
             mock.patch.object(tenshi_config, "OPENROUTER_API_KEY", "fixture-openrouter"),
-            mock.patch.object(tenshi_config, "OPENROUTER_BASE_URL", "https://openrouter.example/api/v1"),
+            mock.patch.object(
+                tenshi_config, "OPENROUTER_BASE_URL", "https://openrouter.example/api/v1"
+            ),
             mock.patch.object(provider_health, "provider_enabled", return_value=True),
         ]
         for patch in self.patches:
@@ -516,9 +600,12 @@ class DecisionLayerIntegrationTest(unittest.TestCase):
                 "",
             )
 
-        with mock.patch.object(
-            decision_models, "call_openrouter_decision", side_effect=fake_decision
-        ), mock.patch.object(grok_modules, "call_gpt", side_effect=fake_gpt):
+        with (
+            mock.patch.object(
+                decision_models, "call_openrouter_decision", side_effect=fake_decision
+            ),
+            mock.patch.object(grok_modules, "call_gpt", side_effect=fake_gpt),
+        ):
             result = grok_modules.run_pre_dialog_routing("今天天气怎么样")
         self.assertEqual(
             calls,
@@ -549,10 +636,13 @@ class DecisionLayerIntegrationTest(unittest.TestCase):
                 )
             }
 
-        with mock.patch.object(
-            decision_models, "call_openrouter_decision", side_effect=fake_decision
-        ), mock.patch.object(
-            tr, "_plain_text_call", side_effect=AssertionError("GPT should not be called")
+        with (
+            mock.patch.object(
+                decision_models, "call_openrouter_decision", side_effect=fake_decision
+            ),
+            mock.patch.object(
+                tr, "_plain_text_call", side_effect=AssertionError("GPT should not be called")
+            ),
         ):
             verdict = tr._review_prompt("synthetic reply")
         self.assertEqual(
@@ -586,11 +676,12 @@ class DecisionLayerIntegrationTest(unittest.TestCase):
             calls.append(model)
             raise RuntimeError("decision down")
 
-        with mock.patch.object(
-            decision_models, "call_openrouter_decision", side_effect=fake_decision
-        ), mock.patch.object(
-            tr, "_plain_text_call", return_value=json.dumps(verdict)
-        ) as plain:
+        with (
+            mock.patch.object(
+                decision_models, "call_openrouter_decision", side_effect=fake_decision
+            ),
+            mock.patch.object(tr, "_plain_text_call", return_value=json.dumps(verdict)) as plain,
+        ):
             result = tr.review_outgoing_reply(
                 user_query="synthetic", budget=None, reply_text="synthetic safe"
             )

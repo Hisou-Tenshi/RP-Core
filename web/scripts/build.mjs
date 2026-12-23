@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import {readFile, mkdir, writeFile} from 'node:fs/promises';
+import './build-console.mjs';
 
 // Keep the web package independently deployable. Its runtime reads the canonical
 // public catalog remotely; the build bundles only its validation schema.

@@ -25,7 +25,7 @@ from pathlib import Path
 from config import models
 
 configured = json.loads(Path('model-config.json').read_text())
-assert [asdict(model) for model in models.MODELS] == configured['models'], 'Model registry differs from the configured catalog'
+assert json.loads(json.dumps([asdict(model) for model in models.MODELS])) == configured['models'], 'Model registry differs from the configured catalog'
 assert json.loads(json.dumps([asdict(provider) for provider in models.PROVIDERS])) == configured['providers'], 'Provider registry differs from the configured catalog'
 ids = {item['id'] for item in configured['models']}
 assert set(models.MODEL_REGISTRY) == ids, 'Registered model IDs differ'
@@ -110,7 +110,8 @@ def main():
         env = {
             key: value
             for key, value in os.environ.items()
-            if not any(part in key.upper() for part in ("KEY", "TOKEN", "SECRET", "PASSWORD"))
+            if not key.startswith("GIT_CONFIG_")
+            and not any(part in key.upper() for part in ("KEY", "TOKEN", "SECRET", "PASSWORD"))
         }
         env.update(
             {

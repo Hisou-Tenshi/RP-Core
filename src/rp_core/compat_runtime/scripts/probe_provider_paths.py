@@ -141,6 +141,19 @@ def _target(
     }
 
 
+def _route_id(provider: str, target: dict) -> str:
+    """Return the stable runtime route key used by policy and health filtering."""
+    explicit = str(target.get("route_id") or "").strip()
+    if explicit:
+        return explicit
+    try:
+        from provider_call_stats import route_id
+
+        return route_id(provider, target)
+    except Exception:
+        return ""
+
+
 def _first_model_with(models: list, keyword: str) -> str | None:
     for name in models or []:
         if keyword in str(name).lower():
@@ -159,7 +172,12 @@ def _dedupe_models(models: list[str]) -> list[str]:
 def _provider_model_ids(provider: str) -> list[str]:
     """某 provider 在 Tenshi 模型注册表里的**全部**模型（顺序 = 业务档位顺序）。"""
     groups: dict[str, tuple[str, ...]] = {
-        "claude": ("CLAUDE_MAX_MODELS", "CLAUDE_PRO_MODELS", "CLAUDE_FLASH_MODELS", "CLAUDE_LITE_MODELS"),
+        "claude": (
+            "CLAUDE_MAX_MODELS",
+            "CLAUDE_PRO_MODELS",
+            "CLAUDE_FLASH_MODELS",
+            "CLAUDE_LITE_MODELS",
+        ),
         "gemini": ("GEMINI_ALL_MODELS",),
         "deepseek": ("DEEPSEEK_PRO_MODELS", "DEEPSEEK_FLASH_MODELS"),
         "gpt": ("GPT_MODELS",),
@@ -474,18 +492,54 @@ def collect_targets(providers: list[str]) -> list[dict]:
             targets.append(_with_all_models(target))
 
     if "openrouter" in providers:
+        decision_ids = list(getattr(tenshi_config, "DECISION_MODELS", []) or [])
+        decision_policy = tenshi_config.PROVIDER_ROUTE_POLICIES.get("openrouter", {})
+        if decision_ids and "decisions" not in decision_policy.get("disabled", ()):
+            target = _target(
+                "openrouter",
+                "OpenRouter Decisions",
+                tenshi_config.OPENROUTER_BASE_URL,
+                tenshi_config.OPENROUTER_API_KEY,
+                "decisions",
+                decision_ids[0],
+            )
+            target["route_id"] = "decisions"
+            target["display_name"] = "OpenRouter Decisions"
+            target["models"] = decision_ids
+            target["model_candidates"] = decision_ids
+            target["path_models"] = {model: model for model in decision_ids}
+            targets.append(target)
+
         for path in build_openrouter_paths(
             tenshi_config.OPENROUTER_API_KEY, tenshi_config.OPENROUTER_BASE_URL
         ):
             target = _target(
                 "openrouter",
-                path.get("name") or "OpenRouter",
+                "OpenRouter Native",
                 path.get("base_url"),
                 path.get("api_key"),
                 "openai",
                 tenshi_config.openrouter_primary(),
             )
-            targets.append(_with_all_models(target))
+            # Native OpenRouter models have their own provider path. The
+            # registry's decision models belong exclusively to the decisions
+            # target above and must never be mixed into this matrix.
+            target["route_id"] = str(path.get("route_id") or "native")
+            target["display_name"] = "OpenRouter Native"
+            target["model"] = next(
+                (
+                    model
+                    for model in _provider_model_ids("openrouter")
+                    if model not in set(decision_ids)
+                ),
+                tenshi_config.openrouter_primary(),
+            )
+            _with_all_models(target, native_model_ids=True)
+            native_models = [model for model in target["models"] if model not in set(decision_ids)]
+            target["models"] = native_models
+            target["path_models"] = {model: model for model in native_models}
+            target["model_candidates"] = native_models
+            targets.append(target)
 
     if "grok" in providers:
         for path in build_grok_paths(
@@ -803,6 +857,12 @@ def auth_gemini(target: dict, timeout: float) -> dict:
 
 def auth_openai_compatible(target: dict, timeout: float) -> dict:
     base = target["base_url"]
+    if target.get("protocol") == "decisions":
+        return http_json(
+            f"{base}/models?output_modalities=decisions",
+            headers={"Authorization": f"Bearer {target['api_key']}"},
+            timeout=timeout,
+        )
     endpoint = "/models/user" if base == OPENROUTER_DEFAULT_BASE else "/models"
     return http_json(
         f"{base}{endpoint}",
@@ -815,6 +875,7 @@ AUTH_CALLERS = {
     "anthropic": auth_anthropic,
     "gemini": auth_gemini,
     "openai": auth_openai_compatible,
+    "decisions": auth_openai_compatible,
 }
 
 
@@ -887,9 +948,8 @@ def _classify_probe_http_error(
     if status in UNSUPPORTED_PROBE_STATUSES:
         return "probe_endpoint_unsupported", f"{endpoint}端点不支持：{detail}"
     error_details = error.get("details")
-    invalid_key = (
-        isinstance(error_details, list)
-        and any(isinstance(item, dict) and item.get("reason") == "API_KEY_INVALID" for item in error_details)
+    invalid_key = isinstance(error_details, list) and any(
+        isinstance(item, dict) and item.get("reason") == "API_KEY_INVALID" for item in error_details
     )
     if status in (401, 403) or (status == 400 and invalid_key):
         low = (result.get("body") or "").lower()
@@ -899,13 +959,17 @@ def _classify_probe_http_error(
             return "blocked", f"被代理侧 / WAF 拒绝（403）：{detail}"
         return "auth_denied", f"key 被拒（{status}）：{detail}"
     quota_codes = ("insufficient_quota", "insufficient_balance", "billing_hard_limit_reached")
-    if status == 402 or (status in (400, 429) and any(error.get(k) in quota_codes for k in ("code", "type"))):
+    if status == 402 or (
+        status in (400, 429) and any(error.get(k) in quota_codes for k in ("code", "type"))
+    ):
         return "quota_exhausted", f"额度不足：{detail}"
     if status == 429:
         return "rate_limited", f"限流：{detail}"
     if status == 451:
         return "blocked", f"通路受访问限制：{detail}"
-    if status in (408, 504) or any(marker in transport_error.lower() for marker in ("timeout", "timed out")):
+    if status in (408, 504) or any(
+        marker in transport_error.lower() for marker in ("timeout", "timed out")
+    ):
         return "timeout", f"请求超时：{detail}"
     if status and status >= 500:
         return "upstream_error", f"上游错误（{status}）：{detail}"
@@ -933,7 +997,9 @@ _MODEL_MISSING_MARKERS = (
 def _is_model_missing(message: str, status: int) -> bool:
     """错误是「这个模型在该通路上不可用」，而不是「端点没实现」。"""
     low = message.lower()
-    if "model" not in low or any(endpoint in low for endpoint in ("/models", "counttokens", "count_tokens")):
+    if "model" not in low or any(
+        endpoint in low for endpoint in ("/models", "counttokens", "count_tokens")
+    ):
         return False
     return (status == 404 and low.startswith("model:")) or any(
         marker in low for marker in _MODEL_MISSING_MARKERS
@@ -1075,7 +1141,9 @@ def probe_account(target: dict, timeout: float) -> dict | None:
         url = f"{DEEPSEEK_DEFAULT_BASE}/user/balance"
     else:
         return None
-    result = http_json(url, headers={"Authorization": f"Bearer {target['api_key']}"}, timeout=timeout)
+    result = http_json(
+        url, headers={"Authorization": f"Bearer {target['api_key']}"}, timeout=timeout
+    )
     payload = _response_json(result)
     verdict, detail = "invalid_probe_response", "账户检查响应格式异常"
     if not result.get("ok"):
@@ -1104,9 +1172,12 @@ def probe_account(target: dict, timeout: float) -> dict | None:
 
 
 def _model_method_label(method: str | None) -> str:
-    return {"models_list": "模型列表", "count_tokens": "count tokens", "model_detail": "模型详情", "none": "未校验"}.get(
-        method or "none", str(method)
-    )
+    return {
+        "models_list": "模型列表",
+        "count_tokens": "count tokens",
+        "model_detail": "模型详情",
+        "none": "未校验",
+    }.get(method or "none", str(method))
 
 
 def _model_entry(
@@ -1176,7 +1247,10 @@ def _probe_one_model(
 
     verdict, detail = classify_model_list(probe_target_dict, auth_result)
     entry = _model_entry(
-        verdict, detail, method="models_list", status=(auth_result or {}).get("status"),
+        verdict,
+        detail,
+        method="models_list",
+        status=(auth_result or {}).get("status"),
         latency_ms=(auth_result or {}).get("latency_ms"),
     )
     if verdict not in INCONCLUSIVE_VERDICTS and verdict != "model_not_found":
@@ -1191,7 +1265,10 @@ def _probe_one_model(
         result = count_caller(probe_target_dict, timeout)
         count_verdict, count_detail = classify_count_tokens(probe_target_dict, result)
         count_entry = _model_entry(
-            count_verdict, count_detail, method="count_tokens", status=result.get("status"),
+            count_verdict,
+            count_detail,
+            method="count_tokens",
+            status=result.get("status"),
             latency_ms=result.get("latency_ms"),
         )
         if count_verdict not in INCONCLUSIVE_VERDICTS:
@@ -1212,7 +1289,10 @@ def _probe_one_model(
         and detail_verdict != "probe_endpoint_unsupported"
     ):
         return _model_entry(
-            detail_verdict, detail_text, method="model_detail", status=result.get("status"),
+            detail_verdict,
+            detail_text,
+            method="model_detail",
+            status=result.get("status"),
             latency_ms=result.get("latency_ms"),
         )
     return entry
@@ -1228,9 +1308,7 @@ def probe_models(
     """逐模型判定，返回 {原生模型 id: 逐模型结论}。"""
     checks: dict[str, dict] = {}
     for native_model, path_model in _probe_model_plan(target, all_models):
-        checks[native_model] = _probe_one_model(
-            target, path_model, auth_result, timeout
-        )
+        checks[native_model] = _probe_one_model(target, path_model, auth_result, timeout)
 
         if not all_models and checks[native_model].get("ok") is True:
             break
@@ -1469,6 +1547,8 @@ def probe_target(target: dict, timeout: float, *, all_models: bool = True) -> di
     return {
         "provider": target["provider"],
         "name": target["name"],
+        "route_id": _route_id(target["provider"], target),
+        "display_name": target.get("display_name") or target["name"],
         "base_url": target["base_url"],
         "protocol": target["protocol"],
         "model": target["model"],
@@ -1560,7 +1640,9 @@ def build_markdown(context: dict, results: list[dict]) -> str:
         models_ok = sum(
             1
             for model_id in model_ids
-            if any(i["ok"] and _model_available((i.get("models") or {}).get(model_id)) for i in items)
+            if any(
+                i["ok"] and _model_available((i.get("models") or {}).get(model_id)) for i in items
+            )
         )
         lines.append(
             f"| `{provider}` | {len(ok)}/{len(items)} | {models_ok}/{len(model_ids)} | "
@@ -1622,7 +1704,9 @@ def build_markdown(context: dict, results: list[dict]) -> str:
         models_ok = sum(
             1
             for model_id in model_ids
-            if any(i["ok"] and _model_available((i.get("models") or {}).get(model_id)) for i in items)
+            if any(
+                i["ok"] and _model_available((i.get("models") or {}).get(model_id)) for i in items
+            )
         )
         lines.append(f"### `{provider}`（模型 {models_ok}/{len(model_ids)} 可用）")
         lines.append("")
@@ -1662,6 +1746,8 @@ def write_outputs(
         )
         item_models = item.get("models") or {}
         entry["paths"][item["name"]] = {
+            "route_id": _route_id(item["provider"], item),
+            "display_name": item["name"],
             "ok": item["ok"],
             "severity": item.get("severity"),
             "verdict": item["verdict"],
@@ -1681,7 +1767,9 @@ def write_outputs(
         }
         state = provider_model_state.setdefault(item["provider"], {})
         for model_id, model_entry in item_models.items():
-            state[model_id] = state.get(model_id, False) or (item["ok"] and _model_available(model_entry))
+            state[model_id] = state.get(model_id, False) or (
+                item["ok"] and _model_available(model_entry)
+            )
         if item["ok"]:
             entry["enabled"] = True
 

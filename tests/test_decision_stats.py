@@ -73,3 +73,36 @@ def test_record_decision_and_sanitizer_publish_adoption_rates(tmp_path, monkeypa
     assert celeris["dimensions"]["choice"] == {"success": 1, "adopted": 1}
     assert celeris["dimensions"]["score"] == {"success": 2, "adopted": 2}
     assert "unknown/model" not in decision
+
+
+def test_openrouter_native_and_decisions_call_routes_are_published(tmp_path, monkeypatch):
+    from rp_core.compat_runtime.src import provider_call_stats
+
+    monkeypatch.setenv("RP_DATA_ROOT", str(tmp_path))
+    provider_call_stats.record(
+        "openrouter",
+        {"name": "OpenRouter Native", "route_id": "native", "is_official": True},
+        success=True,
+    )
+    provider_call_stats.record(
+        "openrouter",
+        {"name": "OpenRouter Decisions", "route_id": "decisions"},
+        success=False,
+    )
+    history = tmp_path / "data/provider_call_history.json"
+    rows = json.loads(history.read_text())
+    rows.append(
+        {
+            "ts": 0,
+            "provider": "openrouter",
+            "route": "official",
+            "outcome": "success",
+        }
+    )
+    history.write_text(json.dumps(rows))
+
+    result = _probe().sanitize_call_history(history)
+    native = result["providers"]["openrouter"]["native"]
+    decisions = result["providers"]["openrouter"]["decisions"]
+    assert (native["calls"], native["success"], native["failure"]) == (2, 2, 0)
+    assert (decisions["calls"], decisions["success"], decisions["failure"]) == (1, 0, 1)

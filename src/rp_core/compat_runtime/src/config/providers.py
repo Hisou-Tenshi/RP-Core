@@ -506,7 +506,7 @@ PROVIDER_ROUTE_CATALOG = {
     "kimi": ("dragon", "official"),
     "qwen": ("official",),
     "magmarouter": ("official",),
-    "openrouter": ("official",),
+    "openrouter": ("native", "decisions"),
 }
 
 
@@ -521,6 +521,9 @@ def _load_provider_route_policies():
         if not isinstance(supplied, dict):
             supplied = {}
         order, disabled = supplied.get("order", []), supplied.get("disabled", [])
+        if provider == "openrouter":
+            order = ["native" if route == "official" else route for route in order]
+            disabled = ["native" if route == "official" else route for route in disabled]
         if not isinstance(order, list) or any(route not in routes for route in order):
             order = []
         if not isinstance(disabled, list) or any(route not in routes for route in disabled):
