@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-23T12:11:11+00:00",
+  "generated_at_utc": "2026-12-23T12:23:25+00:00",
   "window": 500,
   "sample_size": 477,
   "providers": {
@@ -8,78 +8,22 @@
       "gpt-6.2-sol": {
         "calls": 5,
         "success": 4,
-        "failure": 1,
-        "dimensions": {
-          "noul": {
-            "success": 4,
-            "adopted": 4
-          },
-          "choice": {
-            "success": 4,
-            "adopted": 4
-          },
-          "score": {
-            "success": 4,
-            "adopted": 4
-          }
-        }
+        "failure": 1
       },
       "google/gemini-decision-2": {
         "calls": 10,
         "success": 10,
-        "failure": 0,
-        "dimensions": {
-          "noul": {
-            "success": 10,
-            "adopted": 5
-          },
-          "choice": {
-            "success": 10,
-            "adopted": 5
-          },
-          "score": {
-            "success": 10,
-            "adopted": 5
-          }
-        }
+        "failure": 0
       },
       "celeris/celeris-1.1-decision": {
         "calls": 10,
         "success": 10,
-        "failure": 0,
-        "dimensions": {
-          "noul": {
-            "success": 10,
-            "adopted": 0
-          },
-          "choice": {
-            "success": 10,
-            "adopted": 0
-          },
-          "score": {
-            "success": 10,
-            "adopted": 0
-          }
-        }
+        "failure": 0
       },
       "perplexity/pplx-decider-v1.3:free": {
         "calls": 10,
         "success": 0,
-        "failure": 10,
-        "dimensions": {
-          "noul": {
-            "success": 0,
-            "adopted": 0
-          },
-          "choice": {
-            "success": 0,
-            "adopted": 0
-          },
-          "score": {
-            "success": 0,
-            "adopted": 0
-          }
-        }
+        "failure": 10
       }
     },
     "gpt": {
