@@ -457,7 +457,7 @@
       "tier": "flash",
       "generation": 4.1,
       "note": "",
-      "in_chain": false,
+      "in_chain": true,
       "vision": false,
       "order": null,
       "decision": false,
@@ -551,10 +551,11 @@
       "gemini-4-argon"
     ],
     "low": [
-      "gemini-4-hydrogen"
+      "gemini-helium"
     ],
     "minimal": [
-      "gemini-3.8-flash"
+      "gemini-3.8-flash",
+      "gemini-4-hydrogen"
     ]
   },
   "low_tier_pool": [
