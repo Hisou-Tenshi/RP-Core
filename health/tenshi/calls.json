@@ -1,25 +1,20 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-23T06:01:01+00:00",
+  "generated_at_utc": "2026-12-23T07:02:20+00:00",
   "window": 500,
-  "sample_size": 500,
+  "sample_size": 467,
   "providers": {
     "gpt": {
       "dragon": {
-        "calls": 108,
-        "success": 76,
-        "failure": 32
-      },
-      "codeyu": {
-        "calls": 32,
-        "success": 32,
-        "failure": 0
+        "calls": 111,
+        "success": 77,
+        "failure": 34
       }
     },
     "gemini": {
       "dragon": {
-        "calls": 128,
-        "success": 73,
+        "calls": 132,
+        "success": 77,
         "failure": 55
       },
       "official": {
@@ -40,34 +35,34 @@
     },
     "qwen": {
       "official": {
-        "calls": 52,
-        "success": 52,
+        "calls": 49,
+        "success": 49,
         "failure": 0
       }
     },
     "deepseek": {
       "mumu": {
-        "calls": 14,
-        "success": 14,
+        "calls": 16,
+        "success": 16,
         "failure": 0
       },
       "official": {
-        "calls": 40,
-        "success": 40,
+        "calls": 39,
+        "success": 39,
         "failure": 0
       }
     },
     "claude": {
       "dragon": {
-        "calls": 13,
-        "success": 10,
-        "failure": 3
+        "calls": 10,
+        "success": 9,
+        "failure": 1
       }
     },
     "magmarouter": {
       "official": {
-        "calls": 39,
-        "success": 38,
+        "calls": 36,
+        "success": 35,
         "failure": 1
       }
     },
