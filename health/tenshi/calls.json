@@ -1,19 +1,19 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-24T09:01:10+00:00",
+  "generated_at_utc": "2026-12-24T12:00:59+00:00",
   "window": 500,
-  "sample_size": 488,
+  "sample_size": 490,
   "providers": {
     "decision": {
-      "celeris/celeris-1.1-decision": {
-        "calls": 16,
-        "success": 16,
-        "failure": 0
-      },
       "perplexity/pplx-decider-v1.3:free": {
-        "calls": 41,
-        "success": 25,
-        "failure": 16
+        "calls": 44,
+        "success": 27,
+        "failure": 17
+      },
+      "celeris/celeris-1.1-decision": {
+        "calls": 17,
+        "success": 17,
+        "failure": 0
       },
       "gpt-6.2-sol": {
         "calls": 5,
@@ -28,9 +28,9 @@
     },
     "openrouter": {
       "decisions": {
-        "calls": 37,
-        "success": 31,
-        "failure": 6
+        "calls": 41,
+        "success": 34,
+        "failure": 7
       },
       "native": {
         "calls": 30,
@@ -39,15 +39,15 @@
       }
     },
     "gemini": {
-      "mumu": {
-        "calls": 38,
-        "success": 20,
-        "failure": 18
-      },
       "dragon": {
         "calls": 106,
         "success": 76,
         "failure": 30
+      },
+      "mumu": {
+        "calls": 38,
+        "success": 20,
+        "failure": 18
       },
       "codeyu": {
         "calls": 28,
@@ -62,20 +62,20 @@
     },
     "qwen": {
       "official": {
-        "calls": 42,
-        "success": 42,
+        "calls": 41,
+        "success": 41,
         "failure": 0
       }
     },
     "deepseek": {
       "mumu": {
-        "calls": 43,
-        "success": 43,
+        "calls": 44,
+        "success": 44,
         "failure": 0
       },
       "official": {
-        "calls": 11,
-        "success": 11,
+        "calls": 9,
+        "success": 9,
         "failure": 0
       }
     },
@@ -88,9 +88,9 @@
     },
     "gpt": {
       "dragon": {
-        "calls": 58,
-        "success": 44,
-        "failure": 14
+        "calls": 54,
+        "success": 43,
+        "failure": 11
       }
     },
     "magmarouter": {
