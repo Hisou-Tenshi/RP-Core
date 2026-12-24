@@ -297,9 +297,7 @@ def test_summary_skip_in_maintenance_does_not_count_as_failure(root, monkeypatch
     write_json(ledger, {"summary": 1})
     service.record_task_health(root, "summary", ok=False)
     outcomes = iter(["skipped", "skipped", "completed"])
-    monkeypatch.setattr(
-        service, "run_full", lambda *a, **kw: {"status": next(outcomes)}
-    )
+    monkeypatch.setattr(service, "run_full", lambda *a, **kw: {"status": next(outcomes)})
     config = {"persistence": {"driver": "local"}, "maintenance_seconds": {"summary": 10800}}
 
     for _ in range(2):
@@ -320,9 +318,7 @@ def test_forced_summary_skip_waits_for_allowed_wake_without_failure_alert(root, 
     service.record_task_health(root, "summary", ok=False)
     service.record_task_health(root, "summary", ok=False)
     alerts = []
-    monkeypatch.setattr(
-        service, "alert", lambda level, title, body: alerts.append((level, title))
-    )
+    monkeypatch.setattr(service, "alert", lambda level, title, body: alerts.append((level, title)))
     outcomes = iter(["skipped", "completed"])
     calls = []
 
