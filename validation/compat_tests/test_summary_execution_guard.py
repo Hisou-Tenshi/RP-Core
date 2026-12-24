@@ -85,6 +85,29 @@ class SummaryExecutionGuardTest(unittest.TestCase):
         self.assertFalse(skip)
         self.assertIn("继续总结", reason)
 
+    def test_forced_run_cannot_bypass_execution_window(self):
+        tenshi_config.SUMMARY_EXECUTION_WINDOWS = (
+            "00:00-09:00,12:00-14:00,18:00-24:00"
+        )
+        peak = _local(2026, 8, 24, 10, 0)
+        valley = _local(2026, 8, 24, 13, 0)
+        with mock.patch.dict(os.environ, {"LOG_UPDATE_FORCE": "1"}):
+            skip, reason = evaluate_summary_execution_guard(peak, None)
+            self.assertTrue(skip)
+            self.assertIn("强制补跑也不能绕过允许窗口", reason)
+            skip, reason = evaluate_summary_execution_guard(valley, None)
+            self.assertFalse(skip)
+            self.assertIn("位于允许窗口", reason)
+            self.assertIn("继续总结", reason)
+
+    def test_zero_idle_seconds_skips_idle_wait(self):
+        tenshi_config.SUMMARY_ACTIVITY_IDLE_SECONDS = 0
+        now_in = _local(2026, 8, 24, 2, 11)
+        recent_ts = now_in.timestamp() - 60
+        skip, reason = evaluate_summary_execution_guard(now_in, recent_ts)
+        self.assertFalse(skip)
+        self.assertIn("继续总结", reason)
+
     def test_ignore_silence_for_activity(self):
         idle_ts = _local(2026, 8, 24, 1, 11).timestamp()
         log_data = [

@@ -566,7 +566,11 @@ def run_queue(root: Path, config: dict, *, event_id=None, require_remote=False):
                     persist(root, branch, task=task, force=True)
                 continue
             status = result.get("status") if isinstance(result, dict) else None
-            if status in {"failed", "deferred", "skipped", "error"}:
+            if task == "summary" and status == "skipped":
+                # A closed execution/observation window is a wait, not a failure.
+                # Keep the overdue health and retry on the next allowed wake.
+                counts["skipped"] += 1
+            elif status in {"failed", "deferred", "skipped", "error"}:
                 record_task_health(root, task, ok=False)
                 alert("critical", f"强制补跑未完成：{task}", f"返回状态 {status}")
                 counts["failed"] += 1
@@ -709,6 +713,12 @@ def run_queue(root: Path, config: dict, *, event_id=None, require_remote=False):
             record_task_health(root, task, ok=False)
             counts["deferred"] += 1
             continue
+        if task == "summary" and outcome == "skipped":
+            # Keep the inbox item pending: the summary gate declined this wake
+            # without attempting model work, so it is neither complete nor a failure.
+            save_receipt(receipt, identifier, task, "deferred", attempts - 1)
+            counts["deferred"] += 1
+            continue
         if task == "reply" and outcome not in ("sent", "no_send", "already_completed"):
             status = "retryable_failure" if outcome == "retryable_failure" else "delivery_unknown"
             save_receipt(
@@ -761,7 +771,8 @@ def run_queue(root: Path, config: dict, *, event_id=None, require_remote=False):
                 ):
                     # The remaining work stays due through closed execution windows.
                     counts[status if status in counts else "deferred"] += 1
-                    record_task_health(root, task, ok=False)
+                    if not (task == "summary" and status == "skipped"):
+                        record_task_health(root, task, ok=False)
                 else:
                     done[task] = time.time()
                     write_json(ledger, done)

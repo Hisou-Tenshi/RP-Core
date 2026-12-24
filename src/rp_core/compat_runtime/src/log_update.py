@@ -1150,32 +1150,41 @@ def summary_force_mode() -> bool:
 
     The host sets LOG_UPDATE_FORCE when a task has not succeeded for two consecutive
     days; a forced run must not be allowed to skip again and spend another day idle.
+    It still may not run outside the configured allowed execution windows.
     """
     return os.environ.get("LOG_UPDATE_FORCE", "").strip().lower() in ("1", "true", "yes", "on")
 
 
 def evaluate_summary_execution_guard(now_local: datetime.datetime, latest_msg_ts: float | None):
     """Return (should_skip, reason). reason is always a short Chinese log line."""
-    if summary_force_mode():
-        return False, (
-            f"强制模式：本地 {now_local.strftime('%Y-%m-%d %H:%M')} 无条件执行总结（忽略执行门禁）。"
-        )
-    if not bool(getattr(tenshi_config, "SUMMARY_EXECUTION_GUARD_ENABLED", True)):
-        return False, (
-            f"执行门禁已关闭；本地 {now_local.strftime('%Y-%m-%d %H:%M')} 继续总结。"
-        )
-
+    force_mode = summary_force_mode()
     windows_spec = str(getattr(tenshi_config, "SUMMARY_EXECUTION_WINDOWS", "22:00-08:00") or "22:00-08:00")
     windows = parse_summary_execution_windows(windows_spec)
     catchup_h = int(getattr(tenshi_config, "SUMMARY_EXECUTION_CATCHUP_HOURS", 10) or 10)
     in_window = is_in_summary_execution_window(now_local, windows)
     if not in_window:
+        if force_mode:
+            return True, (
+                f"执行门禁：本地 {now_local.strftime('%Y-%m-%d %H:%M')} 不在允许窗口 "
+                f"{windows_spec}；强制补跑也不能绕过允许窗口，本轮跳过，不推进 cursor。"
+            )
         return True, (
             f"执行门禁：本地 {now_local.strftime('%Y-%m-%d %H:%M')} 不在允许窗口 "
             f"{windows_spec}（回补范围约 {catchup_h}h，仅窗口内补跑）；跳过本轮，不推进 cursor。"
         )
+    if force_mode:
+        return False, (
+            f"强制模式：本地 {now_local.strftime('%Y-%m-%d %H:%M')} 位于允许窗口 {windows_spec}，"
+            "忽略静默门禁与观察窗，继续总结。"
+        )
+    if not bool(getattr(tenshi_config, "SUMMARY_EXECUTION_GUARD_ENABLED", True)):
+        return False, (
+            f"执行门禁已关闭；本地 {now_local.strftime('%Y-%m-%d %H:%M')} 位于允许窗口 "
+            f"{windows_spec}，继续总结。"
+        )
 
-    idle_s = int(getattr(tenshi_config, "SUMMARY_ACTIVITY_IDLE_SECONDS", 45 * 60) or 2700)
+    idle_raw = getattr(tenshi_config, "SUMMARY_ACTIVITY_IDLE_SECONDS", 0)
+    idle_s = 0 if idle_raw is None else int(idle_raw)
     if latest_msg_ts is None:
         return False, (
             f"执行门禁：本地 {now_local.strftime('%Y-%m-%d %H:%M')} 命中窗口 {windows_spec}；"

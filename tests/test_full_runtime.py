@@ -290,6 +290,82 @@ def test_queued_summary_can_resume_without_spending_failure_attempts(root, monke
     assert service.run_queue(root, config, event_id="summary")["processed"] == 1
 
 
+def test_summary_skip_in_maintenance_does_not_count_as_failure(root, monkeypatch):
+    monkeypatch.setenv("RP_ALLOW_LIVE", "1")
+    monkeypatch.setattr(service, "overdue_tasks", lambda root, config: [])
+    ledger = root / ".rp/maintenance.json"
+    write_json(ledger, {"summary": 1})
+    service.record_task_health(root, "summary", ok=False)
+    outcomes = iter(["skipped", "skipped", "completed"])
+    monkeypatch.setattr(
+        service, "run_full", lambda *a, **kw: {"status": next(outcomes)}
+    )
+    config = {"persistence": {"driver": "local"}, "maintenance_seconds": {"summary": 10800}}
+
+    for _ in range(2):
+        result = service.run_queue(root, config)
+        assert result["skipped"] == 1 and result["failed"] == 0
+        health = service.load_task_health(root)["summary"]
+        assert health["consecutive_failures"] == 1
+        assert json.loads(ledger.read_text())["summary"] == 1
+
+    result = service.run_queue(root, config)
+    assert result["skipped"] == 0 and result["failed"] == 0
+    assert service.load_task_health(root)["summary"]["consecutive_failures"] == 0
+    assert json.loads(ledger.read_text())["summary"] > 1
+
+
+def test_forced_summary_skip_waits_for_allowed_wake_without_failure_alert(root, monkeypatch):
+    monkeypatch.setenv("RP_ALLOW_LIVE", "1")
+    service.record_task_health(root, "summary", ok=False)
+    service.record_task_health(root, "summary", ok=False)
+    alerts = []
+    monkeypatch.setattr(
+        service, "alert", lambda level, title, body: alerts.append((level, title))
+    )
+    outcomes = iter(["skipped", "completed"])
+    calls = []
+
+    def execute(root, task, payload, **kwargs):
+        calls.append((task, kwargs))
+        return {"status": next(outcomes)}
+
+    monkeypatch.setattr(service, "execute", execute)
+    config = {"persistence": {"driver": "local"}, "maintenance_seconds": {"summary": 10800}}
+
+    first = service.run_queue(root, config)
+    assert first["skipped"] == 1 and first["failed"] == 0
+    assert calls == [("summary", {"remote": False, "branch": "main", "force": True})]
+    assert service.load_task_health(root)["summary"]["consecutive_failures"] == 2
+    assert all(title != "强制补跑未完成：summary" for _, title in alerts)
+    assert ("warning", "任务连续两日未成功，开始强制补跑") in alerts
+
+    second = service.run_queue(root, config)
+    assert second["forced"] == ["summary"] and second["failed"] == 0
+    assert calls[-1][1]["force"] is True
+    assert service.load_task_health(root)["summary"]["consecutive_failures"] == 0
+
+
+def test_queued_summary_skip_stays_pending_without_recording_failure(root, monkeypatch):
+    monkeypatch.setenv("RP_ALLOW_LIVE", "1")
+    monkeypatch.setattr(service, "overdue_tasks", lambda root, config: [])
+    write_json(root / "inbox/summary.json", {"full_task": "summary"})
+    outcomes = iter(["skipped", "completed"])
+    monkeypatch.setattr(service, "run_full", lambda *a, **kw: {"status": next(outcomes)})
+    config = {"persistence": {"driver": "local"}, "maintenance_seconds": {"summary": 10800}}
+    receipt = root / ".rp/full-receipts" / (hashlib.sha256(b"summary").hexdigest() + ".json")
+
+    first = service.run_queue(root, config)
+    assert first["deferred"] == 1 and first["processed"] == 0
+    assert json.loads(receipt.read_text())["status"] == "deferred"
+    assert json.loads(receipt.read_text())["attempts"] == 0
+    assert "summary" not in service.load_task_health(root)
+
+    second = service.run_queue(root, config)
+    assert second["processed"] == 1
+    assert json.loads(receipt.read_text())["status"] == "completed"
+
+
 def test_unauthorized_event_never_reaches_model(root, monkeypatch):
     monkeypatch.setenv("RP_ALLOW_LIVE", "1")
     queue(root)

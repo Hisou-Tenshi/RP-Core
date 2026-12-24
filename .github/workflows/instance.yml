@@ -95,6 +95,12 @@ jobs:
       RP_ALLOW_LIVE: '1'
       RP_INSTANCE_ID: ${{ matrix.id }}
       RP_DATA_REPOSITORY: ${{ vars[matrix.repository_variable] || secrets.GH_REPO }}
+      # DeepSeek 按北京时间峰谷计价：仅在每天固定的谷价窗内运行总结。
+      # 00:00-09:00、12:00-14:00、18:00-24:00 是每个工作日谷价时段的并集；
+      # 周末和法定节假日全天谷价，这里宁可在这些日子少跑，也不在峰价时跑。
+      SUMMARY_EXECUTION_GUARD_ENABLED: '1'
+      SUMMARY_EXECUTION_WINDOWS: '00:00-09:00,12:00-14:00,18:00-24:00'
+      SUMMARY_ACTIVITY_IDLE_SECONDS: '0'
     needs: plan
     if: ${{ needs.plan.outputs.has_instances == 'true' }}
     runs-on: ubuntu-latest
