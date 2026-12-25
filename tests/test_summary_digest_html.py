@@ -807,5 +807,34 @@ def test_compact_render_hides_unneeded_rows_and_indents_wrapped_code():
 
     rendered = digest_html.render_digest_email(before, after, log_lines=[])
     assert "padding-left:4ch;text-indent:-4ch" in rendered.html
-    assert "padding:1px 8px" in rendered.html
+    assert "padding:1px 4px 1px 2px" in rendered.html
     assert "margin:0;" in rendered.html
+    # No empty 40px line-number gutter pushing non-numbered rows to the right.
+    assert 'width="40"' not in rendered.html
+    assert 'width="28"' not in rendered.html
+    assert rendered.html.count('<td class="code-cell"') > 0
+    for tr in re.findall(r"<tr><td class=\"code-cell\".*?</tr>", rendered.html):
+        assert tr.count("<td") == 1
+
+
+def test_wrapped_code_lines_share_left_baseline_with_or_without_line_numbers():
+    long_text = "这是一个需要换行的很长的条目原文" * 30
+    before = _base(
+        knowledge_base={"user_profile": {"preference_and_taboos": {"likes": [long_text + "旧"]}}}
+    )
+    after = _base(
+        knowledge_base={"user_profile": {"preference_and_taboos": {"likes": [long_text + "新"]}}}
+    )
+    rendered = digest_html.render_digest_email(before, after, log_lines=["日志第一行很长" * 40])
+    # Hanging indent: first line at 0, soft-wrapped lines at +4 half-width spaces.
+    assert "padding-left:4ch;text-indent:-4ch;" in rendered.html
+    assert 'width="40"' not in rendered.html
+
+    multiline_before = _base(bond_state={"prose": "甲\n乙\n丙"})
+    multiline_after = _base(bond_state={"prose": "甲\n乙改\n丙"})
+    line_group = _section(
+        digest_html.build_report(multiline_before, multiline_after), "bond_state"
+    ).groups[0]
+    line_html = digest_html._render_group_html(line_group)
+    assert 'width="28"' in line_html and "text-align:left" in line_html
+    assert "padding-left:4ch;text-indent:-4ch" in line_html

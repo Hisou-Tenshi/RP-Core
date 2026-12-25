@@ -45,10 +45,15 @@ _TABLE_CODE = (
     f"border:1px solid #D0D7DE;font-family:{_FONT_MONO};font-size:13px;line-height:20px;"
     "color:#1F2328;"
 )
-_TD_LINE = "padding:1px 6px;color:#6E7781;text-align:right;vertical-align:top;white-space:nowrap;"
-_TD_CODE = "padding:1px 8px;vertical-align:top;"
+_TD_LINE = (
+    "width:28px;padding:1px 4px 1px 2px;color:#8C959F;text-align:left;"
+    "vertical-align:top;white-space:nowrap;font-size:11px;"
+)
+_TD_CODE = "padding:1px 4px 1px 2px;vertical-align:top;"
+# Hanging indent: first line flush left (padding-left 4ch minus text-indent -4ch),
+# wrapped lines shifted right by exactly four half-width characters (4ch).
 _CODE_TEXT = "white-space:pre-wrap;word-break:break-all;padding-left:4ch;text-indent:-4ch;"
-_TD_MUTED = "padding:2px 8px;color:#6E7781;font-style:italic;"
+_TD_MUTED = "padding:2px 4px 2px 2px;color:#6E7781;font-style:italic;"
 
 
 @dataclass(frozen=True)
@@ -1451,16 +1456,20 @@ def _render_segments_html(segments: tuple[Segment, ...]) -> str:
     return "".join(pieces) or "&nbsp;"
 
 
-def _muted_row(text: str) -> str:
-    return (
-        f'<tr><td width="40" style="{_TD_LINE}"></td><td style="{_TD_MUTED}">{_esc(text)}</td></tr>'
-    )
+def _line_cell(label: str) -> str:
+    return f'<td width="28" style="{_TD_LINE}">{_esc(label)}</td>'
 
 
-def _code_row(row: Row) -> str:
+def _muted_row(text: str, *, numbered: bool = False) -> str:
+    gutter = _line_cell("") if numbered else ""
+    return f'<tr>{gutter}<td style="{_TD_MUTED}">{_esc(text)}</td></tr>'
+
+
+def _code_row(row: Row, *, numbered: bool = False) -> str:
     content = _render_segments_html(row.segments)
+    gutter = _line_cell(row.label) if numbered else ""
     return (
-        f'<tr><td width="40" style="{_TD_LINE}">{_esc(row.label)}</td>'
+        f"<tr>{gutter}"
         f'<td class="code-cell" style="{_TD_CODE}">'
         f'<div style="{_CODE_TEXT}">{content}</div></td></tr>'
     )
@@ -1483,7 +1492,9 @@ def _rows_with_kind(rows: tuple[Row, ...], kind: str) -> tuple[Row, ...]:
     return tuple(row for row in rows if any(segment.kind == kind for segment in row.segments))
 
 
-def _render_entry_html(entry: ChangeEntry, *, filtered: bool = True) -> list[str]:
+def _render_entry_html(
+    entry: ChangeEntry, *, filtered: bool = True, numbered: bool = False
+) -> list[str]:
     marker = _entry_marker(entry)
     before = _rows_with_kind(entry.before, "delete") if filtered else entry.before
     after = _rows_with_kind(entry.after, "insert") if filtered else entry.after
@@ -1493,29 +1504,31 @@ def _render_entry_html(entry: ChangeEntry, *, filtered: bool = True) -> list[str
         after = entry.after if marker == "~" else ()
     parts: list[str] = []
     if marker == "+":
-        parts.extend(_code_row(row) for row in after)
+        parts.extend(_code_row(row, numbered=numbered) for row in after)
         if entry.omitted_after:
-            parts.append(_muted_row(f"… 后略 {entry.omitted_after} 行"))
+            parts.append(_muted_row(f"… 后略 {entry.omitted_after} 行", numbered=numbered))
         return parts
     if marker == "-":
         if entry.omitted_before:
-            parts.append(_muted_row(f"… 前略 {entry.omitted_before} 行"))
-        parts.extend(_code_row(row) for row in before)
+            parts.append(_muted_row(f"… 前略 {entry.omitted_before} 行", numbered=numbered))
+        parts.extend(_code_row(row, numbered=numbered) for row in before)
         return parts
     if entry.omitted_before:
-        parts.append(_muted_row(f"… 前略 {entry.omitted_before} 行"))
-    parts.extend(_code_row(row) for row in before)
-    parts.extend(_code_row(row) for row in after)
+        parts.append(_muted_row(f"… 前略 {entry.omitted_before} 行", numbered=numbered))
+    parts.extend(_code_row(row, numbered=numbered) for row in before)
+    parts.extend(_code_row(row, numbered=numbered) for row in after)
     if entry.omitted_after:
-        parts.append(_muted_row(f"… 后略 {entry.omitted_after} 行"))
+        parts.append(_muted_row(f"… 后略 {entry.omitted_after} 行", numbered=numbered))
     return parts
 
 
 def _render_group_html(group: ChangeGroup) -> str:
     parts: list[str] = []
     filtered = group.title[:1] in {"+", "-", "~"}
-    for entry in _group_entries(group):
-        parts.extend(_render_entry_html(entry, filtered=filtered))
+    entries = _group_entries(group)
+    numbered = any(row.label for entry in entries for row in (*entry.before, *entry.after))
+    for entry in entries:
+        parts.extend(_render_entry_html(entry, filtered=filtered, numbered=numbered))
     table = (
         '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '
         f'style="{_TABLE_CODE}">' + "".join(parts) + "</table>"
@@ -1545,10 +1558,9 @@ def _muted_para(text: str) -> str:
 
 def _render_raw_rows_html(lines: tuple[str, ...]) -> str:
     rows = "".join(
-        f'<tr><td width="40" style="{_TD_LINE}">{index}</td>'
-        f'<td class="code-cell" style="{_TD_CODE}">'
+        f'<tr><td class="code-cell" style="{_TD_CODE}">'
         f'<div style="{_CODE_TEXT}">{_esc(line)}</div></td></tr>'
-        for index, line in enumerate(lines, 1)
+        for line in lines
     )
     return (
         '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '

@@ -376,6 +376,24 @@ def sanitize_logs(root: Path, env: dict):
     rotate_logs(root, min_bytes=10 * 1024 * 1024)
 
 
+def _summary_archive_completed(path: Path | None, offset: int) -> bool:
+    """Whether this summary run advanced and saved the summary cursor."""
+    if path is None:
+        return False
+    try:
+        with path.open("rb") as handle:
+            handle.seek(max(0, offset))
+            chunk = handle.read().decode("utf-8", errors="replace")
+    except OSError:
+        return False
+    updated = False
+    for line in chunk.splitlines():
+        key, sep, value = line.partition("=")
+        if sep and key.strip() == "updated":
+            updated = value.strip().lower() == "true"
+    return updated
+
+
 def run_full(
     root: Path,
     task: str,
@@ -447,6 +465,15 @@ def run_full(
         if task == "reply":
             result_path.unlink(missing_ok=True)
             env["RP_RESULT_PATH"] = str(result_path)
+        github_output_path = (
+            Path(env["GITHUB_OUTPUT"]) if task == "summary" and env.get("GITHUB_OUTPUT") else None
+        )
+        github_output_offset = 0
+        if github_output_path is not None:
+            try:
+                github_output_offset = github_output_path.stat().st_size
+            except OSError:
+                github_output_offset = 0
         output = root / "logs/full-process.log"
         with output.open("ab") as log:
             process = subprocess.Popen(
@@ -509,13 +536,18 @@ def run_full(
             from rp_core.maintenance import cleanup
 
             cleanup(root)
-        return {
+        result = {
             "engine": "full",
             "task": task,
             "status": "deferred" if deferred else "skipped" if skipped else "completed",
             "shadow": shadow,
             "public_code_only": True,
         }
+        if task == "summary":
+            result["archive_completed"] = code == 0 and _summary_archive_completed(
+                github_output_path, github_output_offset
+            )
+        return result
 
 
 def shadow_diagnostics(root: Path):

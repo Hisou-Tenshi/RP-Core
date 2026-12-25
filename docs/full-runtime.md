@@ -164,8 +164,11 @@ Cloudflare Email Sending 发信（`CF_ACCOUNT_ID`、`CF_EMAIL_TOKEN`、`CF_EMAIL
 抢救落盘字数、子进程返回码、补充错误文本、`logs/debug.log` 最近一段 ERROR/CRITICAL 日志以及
 排查线索；邮件发送失败只记警告日志，不影响 Telegram 通知与回复主流程。
 
-总结归档核对邮件：`summary` 任务真正完成（`status == "completed"`，`deferred` / `skipped`
-不发）后，`rp_core.summary_digest` 会把私密仓归档与上一次完成的总结做逐字对比并直接发信，
+总结归档核对邮件：`summary` 任务真正跑完记忆归档并保存游标（`status == "completed"` 且
+`archive_completed == True`，即日志写出 `updated=true`；`deferred` / `skipped` 以及没有推进
+游标、只做了记忆裁剪的轮次一律不发，也不更新差值基线）后，`rp_core.summary_digest` 会把
+私密仓归档与上一次完整完成归档的基线做逐字对比并直接发信（变化量严格是两次完整归档之间的
+差值，中间裁剪轮次不单独统计），
 全程不调用模型、不做概括改写。对比范围：`knowledge_base.json`（身份事实、短期状态、喜好禁忌、
 特殊称呼等）、`knowledge_base_events/`、`knowledge_base_shared_experience/`、`bond_state.json`、
 `bond_ledger.json`、`tenshi_memory.db`（按类型计数）、
@@ -177,8 +180,9 @@ Cloudflare Email Sending 发信（`CF_ACCOUNT_ID`、`CF_EMAIL_TOKEN`、`CF_EMAIL
 （默认 `天子·卷宗`），收件人显示名固定 `大小姐`，正文抬头也以「大小姐：」开头。
 
 归档文字核对 HTML 邮件：`rp_core.summary_digest_html` 不新增触发点，直接接入上面的
-`rp_core.summary_digest.prepare/deliver`：同样只在 `summary` 任务真正完成（`status ==
-"completed"`）时，与 `.rp/summary_digest_baseline.json.gz` 基线对比，并在持久化成功后
+`rp_core.summary_digest.prepare/deliver`：同样只在 `summary` 任务完整完成记忆归档（`status ==
+"completed"` 且 `archive_completed` 不为 False）时，与 `.rp/summary_digest_baseline.json.gz`
+基线对比，并在持久化成功后
 发送；发件名仍取 `CF_EMAIL_FROM_NAME_SUMMARY`（默认 `天子·卷宗`），收件人显示名固定
 `大小姐`，复用现有 `CF_ACCOUNT_ID`、`CF_EMAIL_TOKEN`、`CF_EMAIL_FROM`、`CF_EMAIL_TO`
 凭据。邮件同时携带原纯文本正文与 HTML 替代版本，发送频率、主题和基线机制都不变；HTML
@@ -202,7 +206,8 @@ HTML 保留现有代码审阅风格：`table` 与内联样式、等宽字体、�
 上下紧邻显示旧/新行；行内纯新增/纯删除同样分别记为 `+`/`-`，只有同时存在删除和新增字符
 才记为 `~`。纯 `+` 组只渲染含新增的行，纯 `-` 组只渲染含删除的行，不再输出无高亮的旧行
 或新行；同一最小字段下连续或间隔较少的修改（按 `merge_gap_lines` 判定）合并为一个变更组，
-组内逐条显示必要行。行间与组间不留空白，代码长行自动换行时统一以 4 个字符悬挂缩进区分。
+组内逐条显示必要行。行间与组间不留空白；无行号行不渲染左侧空行号列，正文首行左对齐顶头，
+代码长行自动换行后的续行以该左对齐线为基准向右缩进 4 个半角空格（`4ch` 悬挂缩进）。
 不写 BEFORE/AFTER 标签和空占位行，也不放页脚或多余说明。不包含
 外部图片、脚本、追踪像素或第三方跳转。默认 HTML 预算 `84000` 字节、HTML 与纯文本合计
 预算 `96000` 字节（低于 Gmail 约 102 KB 的截断线），超长时只按完整变更组截断并提示查看

@@ -281,7 +281,81 @@ def test_prepare_skips_non_completed_summary_without_touching_baseline(tmp_path)
     _mutate(tmp_path)
     for status in ("deferred", "skipped"):
         assert summary_digest.prepare(tmp_path, before, {"status": status}) is None
+    # Pruning-only wake: process exited 0, but the summary cursor never advanced.
+    assert (
+        summary_digest.prepare(
+            tmp_path, before, {"status": "completed", "archive_completed": False}
+        )
+        is None
+    )
+    assert summary_digest.prepare(tmp_path, before, None) is None
     assert not (tmp_path / summary_digest.BASELINE_RELATIVE_PATH).exists()
+
+
+def test_pruning_only_runs_do_not_send_or_pollute_full_summary_diff(tmp_path, monkeypatch):
+    _seed(tmp_path)
+    monkeypatch.delenv("CF_EMAIL_FROM_NAME_SUMMARY", raising=False)
+    sent = []
+
+    def fake_send(**kwargs):
+        sent.append(kwargs)
+        return {"success": True}
+
+    # First full archive (like 07:13:53): KB updated, cursor saved.
+    before_first = summary_digest.snapshot(tmp_path)
+    _mutate(tmp_path)
+    first = summary_digest.notify(
+        tmp_path,
+        before_first,
+        {"status": "completed", "archive_completed": True},
+        send=fake_send,
+    )
+    assert first["sent"] is True and len(sent) == 1
+    assert "chat：2 → 3（+1）" in sent[0]["body"]
+    baseline_path = tmp_path / summary_digest.BASELINE_RELATIVE_PATH
+    baseline_after_first = baseline_path.read_bytes()
+
+    # Pruning-only wake (like yesterday 19:01:02): DB shrinks, no cursor update.
+    before_prune = summary_digest.snapshot(tmp_path)
+    connection = sqlite3.connect(tmp_path / "data/tenshi_memory.db")
+    try:
+        connection.execute("DELETE FROM memory_items WHERE id = 'chat-0'")
+        connection.commit()
+    finally:
+        connection.close()
+    with (tmp_path / "logs/summary_update.log").open("a", encoding="utf-8") as handle:
+        handle.write("切点之前无可总结消息；跳过。\n")
+        handle.write("已裁剪 99 条孤儿 embedding_cache（与 memory_items 对齐）。\n")
+    pruned = summary_digest.notify(
+        tmp_path,
+        before_prune,
+        {"status": "completed", "archive_completed": False},
+        send=fake_send,
+    )
+    assert pruned == {"sent": False, "reason": "summary_not_completed"}
+    assert len(sent) == 1
+    assert baseline_path.read_bytes() == baseline_after_first
+
+    # Next full archive: diff is measured against the first full run, and the
+    # intermediate pruning-only log lines are not mixed into this run's excerpt.
+    before_second = summary_digest.snapshot(tmp_path)
+    kb = json.loads((tmp_path / "data/knowledge_base.json").read_text(encoding="utf-8"))
+    kb["user_profile"]["identity_facts"].append("第二次完整归档新增事实")
+    write_json(tmp_path / "data/knowledge_base.json", kb)
+    with (tmp_path / "logs/summary_update.log").open("a", encoding="utf-8") as handle:
+        handle.write("[PrefMerge] 第二次完整归档折叠\n")
+    second = summary_digest.notify(
+        tmp_path,
+        before_second,
+        {"status": "completed", "archive_completed": True},
+        send=fake_send,
+    )
+    assert second["sent"] is True and len(sent) == 2
+    body = sent[1]["body"]
+    assert "第二次完整归档新增事实" in body
+    assert "chat：3 → 2（-1）" in body  # 3 at first full archive -> 2 now, not 2 -> 2
+    assert "已裁剪 99 条孤儿" not in body
+    assert "[PrefMerge] 第二次完整归档折叠" in body
 
 
 def test_notify_uses_category_sender_and_delivers_ticket(tmp_path, monkeypatch):
@@ -404,3 +478,70 @@ def test_queue_prepares_baseline_before_persist_and_sends_after(tmp_path, monkey
         "记忆｜卷宗摘要已更新 · 12-21 07:07:06 [skip ci]",
     )
     assert events[1][0] == "send" and events[1][1].startswith("[卷宗摘要] 12-21 07:07:06")
+
+
+def test_queue_skips_digest_for_pruning_only_but_keeps_maintenance_schedule(tmp_path, monkeypatch):
+    from rp_core import full_service as service
+    from rp_core.data_init import initialize_data
+
+    initialize_data(tmp_path, driver="tenshi-v1")
+    write_json(
+        tmp_path / "identity.json",
+        {"allowed_user_ids": [1], "telegram": {"chat_id": 1, "allowed_chat_ids": [1]}},
+    )
+    _seed(tmp_path)
+    write_json(tmp_path / ".rp/maintenance.json", {"summary": 1})
+    monkeypatch.setenv("RP_ALLOW_LIVE", "1")
+    monkeypatch.setattr(service, "merge_staging", lambda root: None)
+    monkeypatch.setattr(service, "overdue_tasks", lambda root, config: [])
+
+    runs = iter(
+        [
+            ("prune", False),
+            ("full", True),
+        ]
+    )
+    delivered = []
+    persisted = []
+
+    def fake_run(root, task, **kwargs):
+        kind, archive_completed = next(runs)
+        if kind == "prune":
+            with (root / "logs/summary_update.log").open("a", encoding="utf-8") as handle:
+                handle.write("已裁剪 2 条孤儿 embedding_cache（与 memory_items 对齐）。\n")
+        else:
+            write_json(
+                root / "data/summary_cursor.json",
+                {"last_summarized_time": 200.0, "updated_at": "2026-12-25 07:13:53"},
+            )
+        return {"status": "completed", "archive_completed": archive_completed}
+
+    monkeypatch.setattr(service, "run_full", fake_run)
+    monkeypatch.setattr(
+        service,
+        "persist",
+        lambda root, branch, **kwargs: persisted.append(kwargs.get("task")) or {"persisted": True},
+    )
+    monkeypatch.setattr(
+        summary_digest,
+        "deliver",
+        lambda ticket, **kwargs: delivered.append(ticket) or {"sent": True},
+    )
+    config = {
+        "persistence": {"driver": "git"},
+        "maintenance_seconds": {"summary": 10800},
+    }
+
+    first = service.run_queue(tmp_path, config)
+    assert first["failed"] == 0 and first["deferred"] == 0
+    assert persisted == ["summary"]
+    assert delivered == []
+    assert not (tmp_path / summary_digest.BASELINE_RELATIVE_PATH).exists()
+    ledger = json.loads((tmp_path / ".rp/maintenance.json").read_text(encoding="utf-8"))
+    assert ledger["summary"] > 1  # pruning-only still satisfies this maintenance cycle
+
+    # Next maintenance window three hours later, due again.
+    write_json(tmp_path / ".rp/maintenance.json", {"summary": 1})
+    second = service.run_queue(tmp_path, config)
+    assert second["failed"] == 0 and len(delivered) == 1
+    assert "总结游标" in delivered[0]["body"]

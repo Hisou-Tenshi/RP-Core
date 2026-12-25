@@ -849,11 +849,20 @@ def prepare(
 ) -> dict | None:
     """Build the digest and advance the committed baseline before persistence.
 
+    Only a full summary run that saved its summary cursor
+    (``status == "completed"`` and ``archive_completed`` not False) produces a
+    digest. Runs that only pruned memory leave the baseline untouched, so the
+    next full summary still compares against the previous full summary.
+
     The baseline lives in ``.rp/summary_digest_baseline.json.gz`` so each run
     reports everything that changed since the last *completed* summary, even
     when a shallow CI checkout has no older Git history to diff against.
     """
-    if isinstance(result, dict) and result.get("status") != "completed":
+    if (
+        not isinstance(result, dict)
+        or result.get("status") != "completed"
+        or not result.get("archive_completed", True)
+    ):
         return None
     root = Path(root).resolve()
     after = snapshot(root)

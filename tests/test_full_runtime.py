@@ -241,6 +241,33 @@ def test_summary_host_reserves_time_for_finalization(root, monkeypatch, configur
     assert host.run_full(root, "summary")["status"] == "deferred"
 
 
+@pytest.mark.parametrize(("written", "expected"), [("true", True), ("false", False)])
+def test_summary_archive_completed_comes_from_this_runs_cursor_output(
+    root, monkeypatch, written, expected
+):
+    host.prepare(root)
+    monkeypatch.setenv("RP_ALLOW_LIVE", "1")
+    monkeypatch.setattr(host, "dependency_status", lambda: {"synthetic": True})
+    # Stale output from an earlier wake must not make a pruning-only run look complete.
+    outputs = root / "logs/runtime-outputs.txt"
+    outputs.parent.mkdir(parents=True, exist_ok=True)
+    outputs.write_text("updated=true\ncommitted=true\n", encoding="utf-8")
+
+    class Process:
+        def __init__(self, *args, env, **kwargs):
+            self.env = env
+
+        def wait(self, *, timeout):
+            with open(self.env["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+                handle.write(f"updated={written}\n")
+            return 0
+
+    monkeypatch.setattr(host.subprocess, "Popen", Process)
+    result = host.run_full(root, "summary")
+    assert result["status"] == "completed"
+    assert result["archive_completed"] is expected
+
+
 def test_maintenance_saves_summary_progress_without_advancing_its_schedule(root, monkeypatch):
     monkeypatch.setenv("RP_ALLOW_LIVE", "1")
     monkeypatch.setattr(service, "merge_staging", lambda root: None)
