@@ -568,12 +568,8 @@ def test_diary_stats_sums_root_and_month_shards_without_leaking_text(tmp_path):
 
     stats = summary_digest.snapshot(tmp_path)["diary"]
     assert stats["count"] == 4
-    assert stats["chars"] == sum(
-        len(entry["text"]) for entry in root_entries + shard_entries[1:]
-    )
-    assert set(stats["hashes"]) == {
-        "2026-12-20", "2026-12-19", "2026-11-30", "2026-11-29"
-    }
+    assert stats["chars"] == sum(len(entry["text"]) for entry in root_entries + shard_entries[1:])
+    assert set(stats["hashes"]) == {"2026-12-20", "2026-12-19", "2026-11-30", "2026-11-29"}
     assert "SECRET" not in json.dumps(stats)
 
     # 月片里旧日记变了也要能看出版本变化，而不是把它当作根里“新增”的日记。

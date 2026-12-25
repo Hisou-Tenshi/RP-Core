@@ -279,8 +279,9 @@ class NoteDynamicTest(unittest.TestCase):
                                   {"op": "delete", "id": "2026-10-20"}])
         self.assertIn("以前的日子不能改", res)
         self.assertIn("日记不能删", res)
-        with open(self.note_path, encoding="utf-8") as f:
-            old = [e for e in json.load(f) if e["id"] == "2026-10-20"][0]
+        loaded, err = self.tr._load_tenshi_note_entries()
+        self.assertIsNone(err)
+        old = [e for e in loaded if e["id"] == "2026-10-20"][0]
         self.assertEqual(old["text"], "以前的一天")
 
         read_out = self.tr.read_note(5)

@@ -97,6 +97,8 @@ def test_compat_runtime_splits_diary_by_month_and_keeps_old_months_readable(tmp_
         ("2026-11", ["2026-11-01"]),
     ):
         json_path = archive / f"tenshi_diary-{month}.json"
-        assert [item["id"] for item in json.loads(json_path.read_text(encoding="utf-8"))] == expected_ids
+        assert [
+            item["id"] for item in json.loads(json_path.read_text(encoding="utf-8"))
+        ] == expected_ids
         with gzip.open(str(json_path) + ".gz", "rt", encoding="utf-8") as handle:
             assert [item["id"] for item in json.load(handle)] == expected_ids
