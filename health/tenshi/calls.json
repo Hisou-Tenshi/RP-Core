@@ -1,19 +1,19 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-25T00:00:57+00:00",
+  "generated_at_utc": "2026-12-25T03:01:06+00:00",
   "window": 500,
   "sample_size": 496,
   "providers": {
     "decision": {
-      "perplexity/pplx-decider-v1.3:free": {
-        "calls": 66,
-        "success": 42,
-        "failure": 24
-      },
       "celeris/celeris-1.1-decision": {
-        "calls": 24,
-        "success": 24,
+        "calls": 27,
+        "success": 27,
         "failure": 0
+      },
+      "perplexity/pplx-decider-v1.3:free": {
+        "calls": 69,
+        "success": 42,
+        "failure": 27
       },
       "gpt-6.2-sol": {
         "calls": 5,
@@ -28,14 +28,50 @@
     },
     "openrouter": {
       "decisions": {
-        "calls": 70,
-        "success": 56,
-        "failure": 14
+        "calls": 76,
+        "success": 59,
+        "failure": 17
       },
       "native": {
         "calls": 30,
         "success": 20,
         "failure": 10
+      }
+    },
+    "gemini": {
+      "mumu": {
+        "calls": 58,
+        "success": 36,
+        "failure": 22
+      },
+      "codeyu": {
+        "calls": 15,
+        "success": 10,
+        "failure": 5
+      },
+      "dragon": {
+        "calls": 72,
+        "success": 54,
+        "failure": 18
+      },
+      "official": {
+        "calls": 8,
+        "success": 5,
+        "failure": 3
+      }
+    },
+    "qwen": {
+      "official": {
+        "calls": 38,
+        "success": 38,
+        "failure": 0
+      }
+    },
+    "deepseek": {
+      "mumu": {
+        "calls": 51,
+        "success": 51,
+        "failure": 0
       }
     },
     "magmarouter": {
@@ -45,53 +81,17 @@
         "failure": 0
       }
     },
-    "deepseek": {
-      "mumu": {
-        "calls": 54,
-        "success": 54,
-        "failure": 0
-      }
-    },
-    "qwen": {
-      "official": {
-        "calls": 41,
-        "success": 41,
-        "failure": 0
-      }
-    },
-    "gemini": {
-      "mumu": {
-        "calls": 54,
-        "success": 33,
-        "failure": 21
-      },
-      "dragon": {
-        "calls": 77,
-        "success": 58,
-        "failure": 19
-      },
-      "codeyu": {
-        "calls": 17,
-        "success": 11,
-        "failure": 6
-      },
-      "official": {
-        "calls": 8,
-        "success": 5,
-        "failure": 3
-      }
-    },
     "claude": {
       "dragon": {
-        "calls": 6,
-        "success": 6,
+        "calls": 5,
+        "success": 5,
         "failure": 0
       }
     },
     "gpt": {
       "dragon": {
-        "calls": 22,
-        "success": 16,
+        "calls": 20,
+        "success": 14,
         "failure": 6
       }
     }
