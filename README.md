@@ -449,3 +449,5 @@ docs/                        架构、接入、接口与恢复说明
 | [审查修复](docs/review-fixes.md) | R1–R10 修复、性能优化与验证边界 |
 
 本仓库的全部项目代码、文档、原创示例及生成资源统一采用 [AGPL-3.0-only](LICENSE)，包括由同一版权持有人授权以此许可证发布的 Tenshi 衍生代码，不另设宽松许可证例外。来源与版权说明见 [NOTICE](NOTICE)；外部依赖保留各自许可证，见 [依赖许可证边界](THIRD_PARTY_LICENSES.md)。公开示例不包含原项目的私密历史、数据库、密钥或贴纸素材。
+
+本仓库网页控制台作为 `https://rp-core.hisoutenshi.uk/` 运行时，同时适用主站的 [服务条款](https://hisoutenshi.uk/terms-and-conditions/)、[隐私政策](https://hisoutenshi.uk/privacy-policy/) 与 [文本内容条款](https://hisoutenshi.uk/terms-and-conditions/#content-license)：代码许可保持 AGPL-3.0-only（不受文本 No Capture 限制），而主站政策下的原创非代码网页文字按 All Rights Reserved + No Capture（NC 指 No Capture 而非 NonCommercial）提供。主站政策泛化覆盖 `hisoutenshi.uk` 下所有现有及未来子域名和根域名所有现有及未来文件夹/路径，新增子域名或目录无需逐条改名单即自动纳入。

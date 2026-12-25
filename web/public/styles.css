@@ -285,7 +285,9 @@ tbody tr:hover{background:var(--row-hover)}
 .env-grid input{font-family:ui-monospace,SFMono-Regular,monospace;font-size:11px}
 
 /* ── Footer / savebar / notices / dialog ──────────────────────────────────── */
-.page-footer{display:flex;justify-content:space-between;gap:15px;font-size:10px;color:var(--faint);margin-top:30px;padding-top:20px;border-top:1px solid var(--line-soft)}
+.page-footer{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 15px;font-size:10px;color:var(--faint);margin-top:30px;padding-top:20px;border-top:1px solid var(--line-soft)}
+.page-footer a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.page-policy{flex-basis:100%;line-height:1.7}
 .tiny-lock{margin-left:5px}
 .savebar{position:sticky;bottom:0;border-top:1px solid var(--line-strong);background:var(--savebar);backdrop-filter:blur(15px);padding:15px 40px;display:flex;align-items:center;justify-content:space-between;gap:15px;z-index:10}
 .savebar strong{font-weight:500;font-size:12px}
