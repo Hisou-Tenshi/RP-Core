@@ -82,19 +82,57 @@ def _memory_counts(path: Path) -> dict:
 
 
 def _diary_stats(path: Path) -> dict:
-    entries = _read_json(path, [])
-    if not isinstance(entries, list):
-        entries = []
+    """汇总根 Tenshi.json 与 data/archive/tenshi_diary-YYYY-MM.json(.gz)。
+
+    只保留数量、总字数、内容哈希；月片轮转不应被误报成日记被删。
+    """
+    path = Path(path)
+    found: dict[str, Path] = {}
+    archive_dir = path.parent / "data" / "archive"
+    if archive_dir.is_dir():
+        for candidate in sorted(archive_dir.iterdir()):
+            if not candidate.is_file():
+                continue
+            match = re.match(
+                r"^tenshi_diary-(\d{4}-(?:0[1-9]|1[0-2]))\.json(\.gz)?$",
+                candidate.name,
+            )
+            if not match:
+                continue
+            month, compressed = match.group(1), bool(match.group(2))
+            if month not in found or (not compressed and found[month].name.endswith(".gz")):
+                found[month] = candidate
+    sources = [path] + [found[month] for month in sorted(found, reverse=True)]
     hashes: dict[str, str] = {}
     chars = 0
-    for index, entry in enumerate(entries):
-        text = entry.get("text", "") if isinstance(entry, dict) else entry
-        text = text if isinstance(text, str) else str(text)
-        chars += len(text)
-        identifier = entry.get("id") if isinstance(entry, dict) else None
-        key = str(identifier) if identifier is not None else str(index)
-        hashes[key] = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
-    return {"count": len(entries), "chars": chars, "hashes": hashes}
+    count = 0
+    for source in sources:
+        if source.name.endswith(".gz"):
+            try:
+                with gzip.open(source, "rt", encoding="utf-8") as handle:
+                    entries = json.load(handle)
+            except (OSError, ValueError):
+                entries = []
+        else:
+            entries = _read_json(source, [])
+        if not isinstance(entries, list):
+            entries = []
+        for index, entry in enumerate(entries):
+            text = entry.get("text", "") if isinstance(entry, dict) else entry
+            text = text if isinstance(text, str) else str(text)
+            identifier = entry.get("id") if isinstance(entry, dict) else None
+            if identifier is not None:
+                key = str(identifier)
+            elif source == path:
+                key = str(index)
+            else:
+                key = f"{source.name}:{index}"
+            if identifier is not None and key in hashes:
+                continue
+            count += 1
+            chars += len(text)
+            hashes[key] = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+    return {"count": count, "chars": chars, "hashes": hashes}
 
 
 def snapshot(root: Path) -> dict:
@@ -793,7 +831,7 @@ def build_digest(
         after.get("memory_counts", {}),
     )
     add(
-        "日记 · Tenshi.json（只看数量）",
+        "日记 · Tenshi.json + 月归档（只看数量）",
         _render_diary,
         before.get("diary", {}),
         after.get("diary", {}),

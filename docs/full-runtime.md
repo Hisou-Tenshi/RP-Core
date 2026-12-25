@@ -50,7 +50,7 @@ io.json，以及历史、日记、知识、记忆数据库、向量缓存、贴�
     character.json               角色卡和可选 role/weather_defaults
     identity.json                用户/会话授权
     io.json                      {"schema_version":1,"driver":"tenshi-v1"}
-    Tenshi.json                   原日记
+    Tenshi.json                   原日记（最新月份；更早月份在 data/archive/tenshi_diary-YYYY-MM.json/.gz）
     data/tenshi_log.json          原历史
     data/tenshi_memory.db         原 SQLite/FTS/向量
     data/embedding_cache.pkl      原向量缓存
@@ -172,7 +172,7 @@ Cloudflare Email Sending 发信（`CF_ACCOUNT_ID`、`CF_EMAIL_TOKEN`、`CF_EMAIL
 全程不调用模型、不做概括改写。对比范围：`knowledge_base.json`（身份事实、短期状态、喜好禁忌、
 特殊称呼等）、`knowledge_base_events/`、`knowledge_base_shared_experience/`、`bond_state.json`、
 `bond_ledger.json`、`tenshi_memory.db`（按类型计数）、
-`summary_cursor.json`、世界历史/延迟意图；`Tenshi.json` 只报条目数、字数与改动篇数，
+`summary_cursor.json`、世界历史/延迟意图；日记（根 `Tenshi.json` + `data/archive/tenshi_diary-*` 月归档）只报条目数、字数与改动篇数，
 不展示任何正文，并注明这是她的秘密。感知状态已整体移出核对范围，不再计算和发送。基线
 快照保存在私密仓
 `.rp/summary_digest_baseline.json.gz`，随本次总结一起提交，所以浅克隆的 Actions 环境也能

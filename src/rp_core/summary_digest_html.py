@@ -1379,7 +1379,7 @@ def build_report(
     add_object(
         "diary",
         "日记",
-        "Tenshi.json（只看数量）",
+        "Tenshi.json + 月归档（只看数量）",
         _build_diary,
         old_diary,
         new_diary,

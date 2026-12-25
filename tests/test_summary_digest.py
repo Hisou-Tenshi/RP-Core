@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 from __future__ import annotations
 
+import gzip
 import json
 import sqlite3
 from pathlib import Path
@@ -545,3 +546,40 @@ def test_queue_skips_digest_for_pruning_only_but_keeps_maintenance_schedule(tmp_
     second = service.run_queue(tmp_path, config)
     assert second["failed"] == 0 and len(delivered) == 1
     assert "总结游标" in delivered[0]["body"]
+
+
+def test_diary_stats_sums_root_and_month_shards_without_leaking_text(tmp_path):
+    root_entries = [
+        {"id": "2026-12-20", "text": "SECRET_ROOT_TEXT"},
+        # 同一 id 在根与月片重复时以根为准，不能重复计数或把旧内容算成改动。
+        {"id": "2026-12-19", "text": "SECRET_STABLE"},
+    ]
+    shard_entries = [
+        {"id": "2026-12-19", "text": "SECRET_STALE_DUPLICATE"},
+        {"id": "2026-11-30", "text": "SECRET_NOV_TEXT"},
+        {"id": "2026-11-29", "text": "SECRET_NOV_AGAIN"},
+    ]
+    write_json(tmp_path / "Tenshi.json", root_entries)
+    archive = tmp_path / "data/archive"
+    archive.mkdir(parents=True)
+    write_json(archive / "tenshi_diary-2026-11.json", shard_entries)
+    with gzip.open(archive / "tenshi_diary-2026-11.json.gz", "wt", encoding="utf-8") as handle:
+        json.dump(shard_entries, handle, ensure_ascii=False)
+
+    stats = summary_digest.snapshot(tmp_path)["diary"]
+    assert stats["count"] == 4
+    assert stats["chars"] == sum(
+        len(entry["text"]) for entry in root_entries + shard_entries[1:]
+    )
+    assert set(stats["hashes"]) == {
+        "2026-12-20", "2026-12-19", "2026-11-30", "2026-11-29"
+    }
+    assert "SECRET" not in json.dumps(stats)
+
+    # 月片里旧日记变了也要能看出版本变化，而不是把它当作根里“新增”的日记。
+    shard_entries[1]["text"] = "SECRET_NOV_TEXT_EDITED"
+    write_json(archive / "tenshi_diary-2026-11.json", shard_entries)
+    changed = summary_digest.snapshot(tmp_path)["diary"]
+    assert changed["count"] == stats["count"]
+    assert changed["hashes"]["2026-11-30"] != stats["hashes"]["2026-11-30"]
+    assert changed["hashes"]["2026-12-19"] == stats["hashes"]["2026-12-19"]

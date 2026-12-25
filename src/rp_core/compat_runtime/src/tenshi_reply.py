@@ -5,6 +5,8 @@ import json
 import os
 import sys
 import re
+import gzip
+import glob
 import time
 import copy
 import base64
@@ -1308,13 +1310,102 @@ def search_web(query: str):
     return result
 
 
+DIARY_ARCHIVE_PREFIX = "tenshi_diary-"
+_DIARY_MONTH_RE = re.compile(r"^\d{4}-(?:0[1-9]|1[0-2])$")
+_DIARY_DAY_ID_RE = re.compile(r"^\d{4}-(?:0[1-9]|1[0-2])-\d{2}$")
+
+
 def _tenshi_note_path() -> str:
     return os.path.join(tenshi_config.PROJECT_ROOT, "Tenshi.json")
+
+
+def _tenshi_diary_archive_dir() -> str:
+    """日记月归档目录。必须跟着 PROJECT_ROOT 动态走（测试会改临时目录）。"""
+    return os.path.join(tenshi_config.PROJECT_ROOT, "data", "archive")
+
+
+def _diary_entry_month(entry) -> str | None:
+    """日记条目所属月份（YYYY-MM）；旧式/非法 id 返回 None，留在根文件里不丢。"""
+    _id = entry.get("id") if isinstance(entry, dict) else None
+    if isinstance(_id, str) and _DIARY_DAY_ID_RE.match(_id):
+        return _id[:7]
+    return None
+
+
+def _tenshi_diary_archive_paths() -> list[tuple[str, str]]:
+    """列出已有的月归档（新月份在前）。同月同时有 .json 与 .json.gz 时优先 .json。"""
+    archive_dir = _tenshi_diary_archive_dir()
+    if not os.path.isdir(archive_dir):
+        return []
+    found: dict[str, str] = {}
+    for path in sorted(glob.glob(os.path.join(archive_dir, DIARY_ARCHIVE_PREFIX + "*.json*"))):
+        name = os.path.basename(path)
+        if name.endswith(".json.gz"):
+            month = name[len(DIARY_ARCHIVE_PREFIX):-len(".json.gz")]
+            gz = True
+        elif name.endswith(".json"):
+            month = name[len(DIARY_ARCHIVE_PREFIX):-len(".json")]
+            gz = False
+        else:
+            continue
+        if not _DIARY_MONTH_RE.match(month):
+            continue
+        # 优先未压缩的 .json：按月归档与对话记录一样保留两份，读 JSON 更快、也方便手查。
+        if month not in found or (not gz and found[month].endswith(".gz")):
+            found[month] = path
+    return sorted(found.items(), key=lambda kv: kv[0], reverse=True)
+
+
+def _write_text_atomic(path: str, text: str) -> None:
+    tmp = f"{path}.tmp.{os.getpid()}.{threading.get_ident()}"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+
+
+def _write_diary_archive_month(month: str, entries: list) -> None:
+    """原子写某个月的归档 JSON + .json.gz；内容没变就不重写，避免每次写日记都改写旧月份。"""
+    archive_dir = _tenshi_diary_archive_dir()
+    os.makedirs(archive_dir, exist_ok=True)
+    json_path = os.path.join(archive_dir, f"{DIARY_ARCHIVE_PREFIX}{month}.json")
+    gz_path = json_path + ".gz"
+    payload = json.dumps(entries, ensure_ascii=False, indent=2)
+    existing = None
+    if os.path.exists(json_path):
+        try:
+            with open(json_path, "r", encoding="utf-8") as f:
+                existing = f.read()
+        except OSError:
+            existing = None
+    if existing != payload:
+        _write_text_atomic(json_path, payload)
+    if existing != payload or not os.path.exists(gz_path):
+        tmp = f"{gz_path}.tmp.{os.getpid()}.{threading.get_ident()}"
+        try:
+            with open(tmp, "wb") as raw:
+                # mtime=0 + 不写文件名：同样的内容得到同样的字节，git 里不会莫名抖动。
+                with gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as gz:
+                    gz.write(payload.encode("utf-8"))
+            os.replace(tmp, gz_path)
+        finally:
+            if os.path.exists(tmp):
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
 
 
 def _ensure_tenshi_note_exists() -> str:
     path = _tenshi_note_path()
     if not os.path.exists(path):
+        # Create an empty plaintext note container.
         _save_tenshi_note_entries([])
     return path
 
@@ -1330,53 +1421,97 @@ def _note_now():
 
 def _load_tenshi_note_entries():
     """
-    Load Tenshi.json (plaintext JSON) into a list of entry dicts.
+    Load the diary: root Tenshi.json (newest month) + data/archive/tenshi_diary-YYYY-MM.json(.gz).
       Entry: { "id": "YYYY-MM-DD", "text": str }
     id 就是日记日（凌晨 4 点换日），不含时刻，也不存时间字段。
-    Newest-first ordering is enforced at save-time; we preserve file order here.
+    The caller sees one merged list (newest-first), so read_note / system prompt / memory sync
+    keep working across month boundaries. Same-id duplicates: root wins.
     """
     try:
-        path = _ensure_tenshi_note_exists()
-        with open(path, "r", encoding="utf-8") as f:
-            payload = f.read().strip()
-        if not payload:
-            return [], None
-        try:
-            obj = json.loads(payload)
-        except Exception as e:
-            return [], f"Failed to load Tenshi.json: {e}"
-        if not isinstance(obj, list):
-            return [], "Invalid Tenshi.json payload (expected list)."
+        root_path = _ensure_tenshi_note_exists()
+        sources = [("Tenshi.json", root_path)]
+        for _month, archive_path in _tenshi_diary_archive_paths():
+            sources.append((os.path.basename(archive_path), archive_path))
+
         out = []
-        for it in obj:
-            if not isinstance(it, dict):
+        seen_ids = set()
+        for label, path in sources:
+            is_root = label == "Tenshi.json"
+            err_prefix = "Failed to load Tenshi.json" if is_root else f"Failed to load Tenshi.json ({label})"
+            try:
+                if path.endswith(".gz"):
+                    with gzip.open(path, "rt", encoding="utf-8") as f:
+                        payload = f.read().strip()
+                else:
+                    with open(path, "r", encoding="utf-8") as f:
+                        payload = f.read().strip()
+            except Exception as e:
+                return [], f"{err_prefix}: {e}"
+            if not payload:
                 continue
-            _id = it.get("id")
-            _txt = it.get("text")
-            if isinstance(_id, str) and isinstance(_txt, str):
-                out.append(it)
+            try:
+                obj = json.loads(payload)
+            except Exception as e:
+                return [], f"{err_prefix}: {e}"
+            if not isinstance(obj, list):
+                if is_root:
+                    return [], "Invalid Tenshi.json payload (expected list)."
+                return [], f"Invalid Tenshi.json payload ({label}, expected list)."
+            for it in obj:
+                if not isinstance(it, dict):
+                    continue
+                _id = it.get("id")
+                _txt = it.get("text")
+                if isinstance(_id, str) and isinstance(_txt, str):
+                    if _id in seen_ids:
+                        continue
+                    seen_ids.add(_id)
+                    out.append(it)
+        out.sort(key=lambda e: str(e.get("id") or ""), reverse=True)
         return out, None
     except Exception as e:
         return [], f"Failed to load Tenshi.json: {e}"
 
 
 def _save_tenshi_note_entries(entries):
+    """
+    保存整本日记（调用方传完整列表）：最新月份写根 Tenshi.json，更早月份写
+    data/archive/tenshi_diary-YYYY-MM.json + .json.gz。无合法月份 id 的旧式条目留根，不丢。
+    """
     try:
         path = _tenshi_note_path()
-
         if isinstance(entries, list):
             entries = [e for e in entries if isinstance(e, dict)]
         else:
             entries = []
+        buckets: dict[str, list] = {}
+        for it in entries:
+            month = _diary_entry_month(it)
+            if month:
+                buckets.setdefault(month, []).append(it)
+        newest_month = max(buckets) if buckets else None
 
-        payload = json.dumps(entries, ensure_ascii=False, indent=2)
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(payload)
+        # 先写旧月份归档，再写根；中途失败时根还是旧的完整内容，不会丢日记。
+        for month in sorted(buckets):
+            if month == newest_month:
+                continue
+            _write_diary_archive_month(month, buckets[month])
+
+        root_entries = [
+            it for it in entries
+            if (m := _diary_entry_month(it)) is None or m == newest_month
+        ]
+        # 可读格式（indent=2），字段名/值原样保留，不 sort_keys，避免改动既有条目。
+        payload = json.dumps(root_entries, ensure_ascii=False, indent=2)
+        _write_text_atomic(path, payload)
         return None
     except Exception as e:
         return f"Failed to save Tenshi.json: {e}"
 
 
+# --- 日记：一天一页，凌晨 4 点换日 ---
+# 只有当天那页能写/改；以前的日子只读。这样她留给以后的自己的是"那天发生了什么、我怎么想"，
+# 而不是一条条"下次盯他××"的待办——后者每轮注入回来，就成了反复追问的锚点。
 DIARY_DAY_CUTOVER_HOUR = 4
 DIARY_ENTRY_MAX_CHARS = 1500
 
