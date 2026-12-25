@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-25T15:01:02+00:00",
+  "generated_at_utc": "2026-12-25T18:01:00+00:00",
   "window": 500,
   "sample_size": 500,
   "providers": {
     "decision": {
       "perplexity/pplx-decider-v1.3:free": {
-        "calls": 85,
-        "success": 58,
-        "failure": 27
+        "calls": 88,
+        "success": 62,
+        "failure": 26
       },
       "celeris/celeris-1.1-decision": {
-        "calls": 27,
-        "success": 27,
+        "calls": 26,
+        "success": 26,
         "failure": 0
       },
       "gpt-6.2-sol": {
@@ -21,49 +21,49 @@
         "failure": 1
       },
       "google/gemini-decision-2": {
-        "calls": 8,
-        "success": 8,
+        "calls": 6,
+        "success": 6,
         "failure": 0
       }
     },
     "openrouter": {
       "decisions": {
-        "calls": 96,
-        "success": 77,
-        "failure": 19
+        "calls": 104,
+        "success": 83,
+        "failure": 21
       },
       "native": {
-        "calls": 24,
-        "success": 16,
-        "failure": 8
+        "calls": 15,
+        "success": 10,
+        "failure": 5
       }
     },
     "gemini": {
       "mumu": {
-        "calls": 76,
-        "success": 53,
-        "failure": 23
+        "calls": 82,
+        "success": 58,
+        "failure": 24
       },
       "dragon": {
-        "calls": 51,
-        "success": 40,
-        "failure": 11
+        "calls": 46,
+        "success": 36,
+        "failure": 10
       },
       "codeyu": {
-        "calls": 8,
-        "success": 4,
-        "failure": 4
-      },
-      "official": {
         "calls": 7,
         "success": 4,
         "failure": 3
+      },
+      "official": {
+        "calls": 6,
+        "success": 4,
+        "failure": 2
       }
     },
     "qwen": {
       "official": {
-        "calls": 40,
-        "success": 40,
+        "calls": 43,
+        "success": 43,
         "failure": 0
       }
     },
@@ -76,8 +76,8 @@
     },
     "claude": {
       "dragon": {
-        "calls": 5,
-        "success": 4,
+        "calls": 4,
+        "success": 3,
         "failure": 1
       }
     },
