@@ -1,53 +1,53 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-25T12:01:11+00:00",
+  "generated_at_utc": "2026-12-25T15:01:02+00:00",
   "window": 500,
-  "sample_size": 498,
+  "sample_size": 500,
   "providers": {
     "decision": {
       "perplexity/pplx-decider-v1.3:free": {
-        "calls": 81,
-        "success": 53,
-        "failure": 28
+        "calls": 85,
+        "success": 58,
+        "failure": 27
       },
       "celeris/celeris-1.1-decision": {
-        "calls": 28,
-        "success": 28,
+        "calls": 27,
+        "success": 27,
         "failure": 0
       },
       "gpt-6.2-sol": {
-        "calls": 5,
-        "success": 4,
+        "calls": 4,
+        "success": 3,
         "failure": 1
       },
       "google/gemini-decision-2": {
-        "calls": 10,
-        "success": 10,
+        "calls": 8,
+        "success": 8,
         "failure": 0
       }
     },
     "openrouter": {
       "decisions": {
-        "calls": 89,
-        "success": 71,
-        "failure": 18
+        "calls": 96,
+        "success": 77,
+        "failure": 19
       },
       "native": {
-        "calls": 30,
-        "success": 20,
-        "failure": 10
+        "calls": 24,
+        "success": 16,
+        "failure": 8
       }
     },
     "gemini": {
-      "dragon": {
-        "calls": 54,
-        "success": 43,
-        "failure": 11
-      },
       "mumu": {
-        "calls": 70,
-        "success": 48,
-        "failure": 22
+        "calls": 76,
+        "success": 53,
+        "failure": 23
+      },
+      "dragon": {
+        "calls": 51,
+        "success": 40,
+        "failure": 11
       },
       "codeyu": {
         "calls": 8,
@@ -62,15 +62,15 @@
     },
     "qwen": {
       "official": {
-        "calls": 39,
-        "success": 39,
+        "calls": 40,
+        "success": 40,
         "failure": 0
       }
     },
     "deepseek": {
       "mumu": {
-        "calls": 52,
-        "success": 52,
+        "calls": 53,
+        "success": 53,
         "failure": 0
       }
     },
@@ -90,9 +90,9 @@
     },
     "gpt": {
       "dragon": {
-        "calls": 8,
-        "success": 5,
-        "failure": 3
+        "calls": 4,
+        "success": 3,
+        "failure": 1
       }
     }
   }
