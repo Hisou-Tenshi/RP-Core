@@ -75,7 +75,16 @@ async function authAction(action) {
   form.submit();
 }
 
+function paintSiteYear() {
+  const current = new Date().getFullYear();
+  document.querySelectorAll('[data-site-year]').forEach(el => {
+    const start = parseInt(el.getAttribute('data-year-start') || '', 10);
+    el.textContent = start && start < current ? `${start}–${current}` : String(current);
+  });
+}
+
 function bindShell() {
+  paintSiteYear();
   setRefreshHandler(renderViews);
   $('login').onclick = () => authAction('signin/github').catch(error => message(error.message, 'error'));
   $('logout').onclick = () => authAction('signout').catch(error => message(error.message, 'error'));
