@@ -1,39 +1,18 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-26T00:01:30+00:00",
+  "generated_at_utc": "2026-12-26T03:01:19+00:00",
   "window": 500,
   "sample_size": 500,
   "providers": {
-    "qwen": {
-      "official": {
-        "calls": 45,
-        "success": 45,
-        "failure": 0
-      }
-    },
-    "claude": {
-      "dragon": {
-        "calls": 5,
-        "success": 4,
-        "failure": 1
-      }
-    },
-    "deepseek": {
-      "mumu": {
-        "calls": 56,
-        "success": 56,
-        "failure": 0
-      }
-    },
     "decision": {
       "perplexity/pplx-decider-v1.3:free": {
-        "calls": 87,
-        "success": 62,
+        "calls": 88,
+        "success": 63,
         "failure": 25
       },
       "celeris/celeris-1.1-decision": {
-        "calls": 26,
-        "success": 26,
+        "calls": 25,
+        "success": 25,
         "failure": 0
       },
       "gpt-6.2-sol": {
@@ -42,43 +21,69 @@
         "failure": 1
       },
       "google/gemini-decision-2": {
-        "calls": 5,
-        "success": 5,
+        "calls": 4,
+        "success": 4,
         "failure": 0
       }
     },
     "openrouter": {
       "decisions": {
-        "calls": 104,
-        "success": 83,
-        "failure": 21
+        "calls": 107,
+        "success": 85,
+        "failure": 22
       },
       "native": {
-        "calls": 13,
-        "success": 9,
-        "failure": 4
+        "calls": 10,
+        "success": 7,
+        "failure": 3
       }
     },
     "gemini": {
-      "mumu": {
-        "calls": 82,
-        "success": 58,
-        "failure": 24
-      },
       "dragon": {
         "calls": 46,
-        "success": 36,
-        "failure": 10
+        "success": 37,
+        "failure": 9
+      },
+      "mumu": {
+        "calls": 84,
+        "success": 60,
+        "failure": 24
       },
       "codeyu": {
-        "calls": 7,
-        "success": 4,
-        "failure": 3
-      },
-      "official": {
         "calls": 6,
         "success": 4,
         "failure": 2
+      },
+      "official": {
+        "calls": 5,
+        "success": 3,
+        "failure": 2
+      }
+    },
+    "qwen": {
+      "official": {
+        "calls": 45,
+        "success": 45,
+        "failure": 0
+      }
+    },
+    "deepseek": {
+      "dragon": {
+        "calls": 1,
+        "success": 1,
+        "failure": 0
+      },
+      "mumu": {
+        "calls": 56,
+        "success": 55,
+        "failure": 1
+      }
+    },
+    "claude": {
+      "dragon": {
+        "calls": 5,
+        "success": 4,
+        "failure": 1
       }
     },
     "magmarouter": {
