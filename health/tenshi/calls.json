@@ -1,14 +1,35 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-25T21:01:03+00:00",
+  "generated_at_utc": "2026-12-26T00:01:30+00:00",
   "window": 500,
   "sample_size": 500,
   "providers": {
+    "qwen": {
+      "official": {
+        "calls": 45,
+        "success": 45,
+        "failure": 0
+      }
+    },
+    "claude": {
+      "dragon": {
+        "calls": 5,
+        "success": 4,
+        "failure": 1
+      }
+    },
+    "deepseek": {
+      "mumu": {
+        "calls": 56,
+        "success": 56,
+        "failure": 0
+      }
+    },
     "decision": {
       "perplexity/pplx-decider-v1.3:free": {
-        "calls": 88,
+        "calls": 87,
         "success": 62,
-        "failure": 26
+        "failure": 25
       },
       "celeris/celeris-1.1-decision": {
         "calls": 26,
@@ -16,13 +37,13 @@
         "failure": 0
       },
       "gpt-6.2-sol": {
-        "calls": 4,
-        "success": 3,
+        "calls": 3,
+        "success": 2,
         "failure": 1
       },
       "google/gemini-decision-2": {
-        "calls": 6,
-        "success": 6,
+        "calls": 5,
+        "success": 5,
         "failure": 0
       }
     },
@@ -33,9 +54,9 @@
         "failure": 21
       },
       "native": {
-        "calls": 15,
-        "success": 10,
-        "failure": 5
+        "calls": 13,
+        "success": 9,
+        "failure": 4
       }
     },
     "gemini": {
@@ -60,27 +81,6 @@
         "failure": 2
       }
     },
-    "qwen": {
-      "official": {
-        "calls": 43,
-        "success": 43,
-        "failure": 0
-      }
-    },
-    "deepseek": {
-      "mumu": {
-        "calls": 53,
-        "success": 53,
-        "failure": 0
-      }
-    },
-    "claude": {
-      "dragon": {
-        "calls": 4,
-        "success": 3,
-        "failure": 1
-      }
-    },
     "magmarouter": {
       "official": {
         "calls": 12,
@@ -90,8 +90,8 @@
     },
     "gpt": {
       "dragon": {
-        "calls": 4,
-        "success": 3,
+        "calls": 3,
+        "success": 2,
         "failure": 1
       }
     }
