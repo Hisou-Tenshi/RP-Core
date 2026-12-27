@@ -263,8 +263,8 @@ Telegram 后决定修正回执还是重试。Telegram API 与 Git 之间无法�
 未配置时使用 `RP-Core maintenance <maintenance@rp-core.invalid>`，避免误关联其他用户。
 
 月度 keepalive 与角色执行共用 RP_LIVE_ENABLED 开关，仅更新公开的
-.github/activity.json，不访问私密角色数据。写权限可使用现有 KEEPALIVE_TOKEN，
-否则使用工作流自身的令牌；角色回复、摘要、归档、健康检查仍由统一角色任务执行。
+.github/activity.json，不访问私密角色数据。保活使用当前仓库工作流自带的
+`GITHUB_TOKEN` 和任务级 `contents: write` 权限。角色回复、摘要、归档、健康检查仍由统一角色任务执行。
 
 ## 后续只维护公开仓
 
