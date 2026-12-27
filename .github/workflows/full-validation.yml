@@ -1,0 +1,126 @@
+name: Validate full runtime
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Isolated validation or private interface preparation; never changes the live bot
+        type: choice
+        default: preflight
+        options: [preflight, selfcheck, probe, reply, prepare-io, verify-live, drain-ingress]
+permissions:
+  contents: read
+jobs:
+  validate:
+    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: rp-full-validation
+      cancel-in-progress: false
+    env:
+      ADMIN_ID: ${{ secrets.ADMIN_ID }}
+      AMAP_API_KEY: ${{ secrets.AMAP_API_KEY }}
+      CLAUDE_API_KEY: ${{ secrets.CLAUDE_API_KEY }}
+      DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+      GAODE_API_KEY: ${{ secrets.GAODE_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GEMINI_CODEYU_API_KEY: ${{ secrets.GEMINI_CODEYU_API_KEY }}
+      GH_REPO: ${{ secrets.GH_REPO }}
+      GH_TOKEN: ${{ secrets.GH_TOKEN }}
+      GLM_API_KEY: ${{ secrets.GLM_API_KEY }}
+      GPT_API_KEY: ${{ secrets.GPT_API_KEY }}
+      GROK_CODEYU_API_KEY: ${{ secrets.GROK_CODEYU_API_KEY }}
+      GROK_API_KEY: ${{ secrets.GROK_API_KEY }}
+      CLAUDE_DRAGON_API_KEY: ${{ secrets.CLAUDE_DRAGON_API_KEY }}
+      GPT_DRAGON_API_KEY: ${{ secrets.GPT_DRAGON_API_KEY }}
+      GEMINI_DRAGON_API_KEY: ${{ secrets.GEMINI_DRAGON_API_KEY }}
+      GROK_DRAGON_API_KEY: ${{ secrets.GROK_DRAGON_API_KEY }}
+      DEEPSEEK_DRAGON_API_KEY: ${{ secrets.DEEPSEEK_DRAGON_API_KEY }}
+      GLM_DRAGON_API_KEY: ${{ secrets.GLM_DRAGON_API_KEY }}
+      KIMI_DRAGON_API_KEY: ${{ secrets.KIMI_DRAGON_API_KEY }}
+      KIMI_API_KEY: ${{ secrets.KIMI_API_KEY }}
+      KEEPALIVE_TOKEN: ${{ secrets.KEEPALIVE_TOKEN }}
+      MAGMAROUTER_API_KEY: ${{ secrets.MAGMAROUTER_API_KEY }}
+      MASTER_KEY_SOURCE: ${{ secrets.MASTER_KEY_SOURCE }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      GEMINI_MUMU_API_KEY: ${{ secrets.GEMINI_MUMU_API_KEY }}
+      DEEPSEEK_MUMU_API_KEY: ${{ secrets.DEEPSEEK_MUMU_API_KEY }}
+      OWM_API_KEY: ${{ secrets.OWM_API_KEY }}
+      PERCEPTION_SCHEDULE_SYNC_SECRET: ${{ secrets.PERCEPTION_SCHEDULE_SYNC_SECRET }}
+      PERCEPTION_SCHEDULE_SYNC_URL: ${{ secrets.PERCEPTION_SCHEDULE_SYNC_URL }}
+      QWEATHER_API_HOST: ${{ vars.QWEATHER_API_HOST || secrets.QWEATHER_API_HOST }}
+      QWEATHER_DEVELOPER_ID: ${{ secrets.QWEATHER_DEVELOPER_ID }}
+      QWEATHER_KID: ${{ secrets.QWEATHER_KID }}
+      QWEATHER_PRIVATE_KEY: ${{ secrets.QWEATHER_PRIVATE_KEY }}
+      QWEATHER_PROJECT_ID: ${{ secrets.QWEATHER_PROJECT_ID }}
+      QWEN_API_KEY: ${{ secrets.QWEN_API_KEY }}
+      RP_FALLBACK_API_KEY: ${{ secrets.RP_FALLBACK_API_KEY }}
+      RP_INSTANCE_TOKEN: ${{ secrets.RP_INSTANCE_TOKEN }}
+      RP_MODEL_API_KEY: ${{ secrets.RP_MODEL_API_KEY }}
+      RP_MODEL_BASE_URL: ${{ secrets.RP_MODEL_BASE_URL }}
+      RP_TELEGRAM_TOKEN: ${{ secrets.RP_TELEGRAM_TOKEN }}
+      TAVILY_KEY: ${{ secrets.TAVILY_KEY }}
+      TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+      TENSHI_BOT_ACTION_TOKEN: ${{ secrets.TENSHI_BOT_ACTION_TOKEN }}
+      TG_TOKEN: ${{ secrets.TG_TOKEN }}
+      TIMEZONE_OFFSET: ${{ secrets.TIMEZONE_OFFSET }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: framework
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9
+        with:
+          version: '0.13.6'
+          python-version: '3.12'
+          enable-cache: false
+      - run: uv sync --locked --extra full
+        working-directory: framework
+      - name: Verify private data access without executing private code
+        env:
+          GH_TOKEN: ${{ secrets.TENSHI_BOT_ACTION_TOKEN || secrets.GH_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! private="$(gh api "repos/$GH_REPO" --jq .private 2>/dev/null)" || [ "$private" != true ]; then
+            echo '::error::Private repository access validation failed.'; exit 1
+          fi
+      - name: Checkout private data only
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: ${{ secrets.GH_REPO }}
+          token: ${{ secrets.TENSHI_BOT_ACTION_TOKEN || secrets.GH_TOKEN }}
+          ref: main
+          path: character-data
+          fetch-depth: 1
+          filter: blob:none
+      - name: Validate interface and installed dependencies
+        working-directory: framework
+        run: uv run --no-sync rp-core full --task preflight --data-root ../character-data
+      - name: Run isolated synthetic validation
+        if: ${{ inputs.mode == 'selfcheck' || inputs.mode == 'probe' || inputs.mode == 'reply' }}
+        working-directory: framework
+        env:
+          RP_SHADOW_TASK: ${{ inputs.mode }}
+        run: uv run --no-sync rp-core full --task shadow --shadow-task "$RP_SHADOW_TASK"
+      - name: Prepare private I/O on a separate branch
+        if: ${{ inputs.mode == 'prepare-io' }}
+        working-directory: framework
+        shell: bash
+        run: |
+          set -euo pipefail
+          git -C ../character-data checkout -B rp-core-full-io
+          git -C ../character-data push origin HEAD:refs/heads/rp-core-full-io
+          uv run --no-sync rp-core full --task prepare --data-root ../character-data --persist --branch rp-core-full-io
+      # Isolated modes never dispatch production; live controls use authenticated probes.
+
+      - name: Verify live webhook and queue a non-chat probe
+        if: ${{ inputs.mode == 'verify-live' }}
+        working-directory: framework
+        env:
+          RP_EXPECT_RECEIPT: ${{ vars.RP_LIVE_ENABLED }}
+        run: uv run --no-sync python scripts/verify_live.py --control probe
+      - name: Preserve acknowledged messages during cutover
+        if: ${{ inputs.mode == 'drain-ingress' }}
+        working-directory: framework
+        run: uv run --no-sync python scripts/verify_live.py --control drain

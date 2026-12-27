@@ -1,0 +1,131 @@
+name: RP provider health
+# The cadence is owned by Cloudflare, not by a GitHub `schedule:` block: a Cron Trigger
+# (0 */3 * * *) runs integrations/cloudflare/provider-health-trigger.mjs, which posts a
+# repository_dispatch with event_type rp_provider_health. Do not re-add `schedule:` here;
+# it would probe on a second, drifting cadence.
+on:
+  push:
+    branches: [main]
+    paths:
+      - src/rp_core/compat_runtime/model-config.json
+      - scripts/probe_public_health.py
+      - .github/workflows/provider-health.yml
+  repository_dispatch:
+    types: [rp_provider_health]
+  workflow_dispatch:
+    inputs:
+      instance_id:
+        description: Public registered instance ID, or all
+        default: all
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  plan:
+    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.registry.outputs.matrix }}
+      has_instances: ${{ steps.registry.outputs.has_instances }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - id: registry
+        env:
+          RP_DEFAULT_REPO_AVAILABLE: ${{ secrets.GH_REPO != '' }}
+          RP_REPOSITORY_VARIABLES: ${{ toJSON(vars) }}
+          RP_SELECTED_INSTANCE: ${{ inputs.instance_id || 'all' }}
+        run: python3 scripts/resolve_instances.py --instance "$RP_SELECTED_INSTANCE" --github-output "$GITHUB_OUTPUT"
+  probe:
+    needs: plan
+    if: ${{ needs.plan.outputs.has_instances == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    environment: ${{ matrix.environment }}
+    concurrency:
+      group: rp-provider-health-${{ matrix.id }}
+      cancel-in-progress: false
+    env:
+      CLAUDE_API_KEY: ${{ secrets.CLAUDE_API_KEY }}
+      DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GEMINI_CODEYU_API_KEY: ${{ secrets.GEMINI_CODEYU_API_KEY }}
+      GLM_API_KEY: ${{ secrets.GLM_API_KEY }}
+      GPT_API_KEY: ${{ secrets.GPT_API_KEY }}
+      GROK_CODEYU_API_KEY: ${{ secrets.GROK_CODEYU_API_KEY }}
+      GROK_API_KEY: ${{ secrets.GROK_API_KEY }}
+      CLAUDE_DRAGON_API_KEY: ${{ secrets.CLAUDE_DRAGON_API_KEY }}
+      GPT_DRAGON_API_KEY: ${{ secrets.GPT_DRAGON_API_KEY }}
+      GEMINI_DRAGON_API_KEY: ${{ secrets.GEMINI_DRAGON_API_KEY }}
+      GROK_DRAGON_API_KEY: ${{ secrets.GROK_DRAGON_API_KEY }}
+      DEEPSEEK_DRAGON_API_KEY: ${{ secrets.DEEPSEEK_DRAGON_API_KEY }}
+      GLM_DRAGON_API_KEY: ${{ secrets.GLM_DRAGON_API_KEY }}
+      KIMI_DRAGON_API_KEY: ${{ secrets.KIMI_DRAGON_API_KEY }}
+      KIMI_API_KEY: ${{ secrets.KIMI_API_KEY }}
+      MAGMAROUTER_API_KEY: ${{ secrets.MAGMAROUTER_API_KEY }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      GEMINI_MUMU_API_KEY: ${{ secrets.GEMINI_MUMU_API_KEY }}
+      DEEPSEEK_MUMU_API_KEY: ${{ secrets.DEEPSEEK_MUMU_API_KEY }}
+      QWEN_API_KEY: ${{ secrets.QWEN_API_KEY }}
+      RP_DATA_REPOSITORY: ${{ vars[matrix.repository_variable] || secrets.GH_REPO }}
+      RP_DATA_TOKEN: ${{ secrets.RP_INSTANCE_TOKEN || secrets.TENSHI_BOT_ACTION_TOKEN || secrets.GH_TOKEN }}
+    steps:
+      - name: Checkout only public RP-Core code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: main
+          fetch-depth: 1
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9
+        with:
+          version: '0.13.6'
+          python-version: '3.12'
+          enable-cache: false
+      - run: uv sync --locked --extra full
+      - name: Verify private call-history source
+        env:
+          GH_TOKEN: ${{ env.RP_DATA_TOKEN }}
+          RP_DATA_REPOSITORY: ${{ env.RP_DATA_REPOSITORY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          private="$(gh api "repos/$RP_DATA_REPOSITORY" --jq .private)"
+          test "$private" = true
+      - name: Read only sanitized private call counters
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: ${{ env.RP_DATA_REPOSITORY }}
+          token: ${{ env.RP_DATA_TOKEN }}
+          path: character-data
+          sparse-checkout: data/provider_call_history.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Probe RP keys and publish allowlisted results
+        env:
+          RP_HEALTH_INSTANCE: ${{ matrix.id }}
+        run: uv run --no-sync python scripts/probe_public_health.py --instance "$RP_HEALTH_INSTANCE" --call-history "$GITHUB_WORKSPACE/character-data/data/provider_call_history.json"
+      - name: Persist sanitized status only
+        env:
+          RP_COMMIT_NAME: ${{ vars.RP_COMMIT_NAME || 'RP-Core maintenance' }}
+          RP_COMMIT_EMAIL: ${{ vars.RP_COMMIT_EMAIL || 'maintenance@rp-core.invalid' }}
+          RP_HEALTH_INSTANCE: ${{ matrix.id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "$RP_COMMIT_NAME"
+          git config user.email "$RP_COMMIT_EMAIL"
+          git add -- "health/$RP_HEALTH_INSTANCE/latest.json" "health/$RP_HEALTH_INSTANCE/history.json" "health/$RP_HEALTH_INSTANCE/calls.json"
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m 'Update RP provider health [skip ci]'
+          for attempt in 1 2 3 4 5; do
+            if git push origin HEAD:main; then exit 0; fi
+            git pull --rebase origin main
+          done
+          echo '::error::Unable to persist provider health.'
+          exit 1

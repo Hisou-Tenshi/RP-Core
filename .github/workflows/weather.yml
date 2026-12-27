@@ -1,0 +1,108 @@
+name: RP weather refresh
+# The clock is owned by Cloudflare: the hourly Cron Trigger in
+# integrations/cloudflare/provider-health-trigger.mjs posts rp_weather_refresh, and this
+# workflow refreshes the natural-language weather snapshot stored in the private data
+# repository (data/weather_context.json). Dialogue turns then read that snapshot instead
+# of calling weather APIs each time. Do not add a GitHub `schedule:` block here.
+on:
+  repository_dispatch:
+    types: [rp_weather_refresh]
+  workflow_dispatch:
+    inputs:
+      instance_id:
+        description: Registered public instance ID, or all
+        default: all
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  plan:
+    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.registry.outputs.matrix }}
+      has_instances: ${{ steps.registry.outputs.has_instances }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - id: registry
+        env:
+          RP_DEFAULT_REPO_AVAILABLE: ${{ secrets.GH_REPO != '' }}
+          RP_REPOSITORY_VARIABLES: ${{ toJSON(vars) }}
+          RP_SELECTED_INSTANCE: ${{ inputs.instance_id || 'all' }}
+        run: python3 scripts/resolve_instances.py --instance "$RP_SELECTED_INSTANCE" --github-output "$GITHUB_OUTPUT"
+  refresh:
+    needs: plan
+    if: ${{ needs.plan.outputs.has_instances == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    environment: ${{ matrix.environment }}
+    concurrency:
+      group: rp-weather-${{ matrix.id }}
+      cancel-in-progress: false
+    env:
+      AMAP_API_KEY: ${{ secrets.AMAP_API_KEY }}
+      GAODE_API_KEY: ${{ secrets.GAODE_API_KEY }}
+      GH_TOKEN: ${{ secrets.GH_TOKEN }}
+      OWM_API_KEY: ${{ secrets.OWM_API_KEY }}
+      QWEATHER_API_HOST: ${{ vars.QWEATHER_API_HOST || secrets.QWEATHER_API_HOST }}
+      QWEATHER_DEVELOPER_ID: ${{ secrets.QWEATHER_DEVELOPER_ID }}
+      QWEATHER_KID: ${{ secrets.QWEATHER_KID }}
+      QWEATHER_PRIVATE_KEY: ${{ secrets.QWEATHER_PRIVATE_KEY }}
+      QWEATHER_PROJECT_ID: ${{ secrets.QWEATHER_PROJECT_ID }}
+      RP_ALLOW_LIVE: '1'
+      RP_DATA_REPOSITORY: ${{ vars[matrix.repository_variable] || secrets.GH_REPO }}
+      RP_INSTANCE_ID: ${{ matrix.id }}
+      RP_INSTANCE_TOKEN: ${{ secrets.RP_INSTANCE_TOKEN || secrets.TENSHI_BOT_ACTION_TOKEN || secrets.GH_TOKEN }}
+      TIMEZONE_OFFSET: ${{ secrets.TIMEZONE_OFFSET }}
+    steps:
+      - name: Checkout shared public framework
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          path: framework
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+        with:
+          version: '0.13.6'
+          python-version: '3.12'
+          enable-cache: false
+      - run: uv sync --locked --extra weather
+        working-directory: framework
+      - name: Verify data repository is private
+        env:
+          GH_TOKEN: ${{ secrets.RP_INSTANCE_TOKEN || secrets.TENSHI_BOT_ACTION_TOKEN || secrets.GH_TOKEN }}
+          RP_DATA_REPOSITORY: ${{ vars[matrix.repository_variable] || secrets.GH_REPO }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! [[ "$RP_DATA_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+            echo '::error::Invalid data repository setting.'; exit 1
+          fi
+          if ! private="$(gh api "repos/$RP_DATA_REPOSITORY" --jq .private 2>/dev/null)"; then
+            echo '::error::Cannot verify data repository visibility.'; exit 1
+          fi
+          if [ "$private" != true ]; then
+            echo '::error::The data repository must be private.'; exit 1
+          fi
+      - name: Checkout character data
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          repository: ${{ vars[matrix.repository_variable] || secrets.GH_REPO }}
+          token: ${{ secrets.RP_INSTANCE_TOKEN || secrets.TENSHI_BOT_ACTION_TOKEN || secrets.GH_TOKEN }}
+          path: character-data
+          ref: main
+          fetch-depth: 1
+          filter: blob:none
+      - name: Refresh weather snapshot into private data
+        working-directory: framework
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE/character-data"
+          uv run --no-sync rp-core full --task weather --data-root "$GITHUB_WORKSPACE/character-data" --persist
+      # Private data is committed only to the private repository; no artifacts or payload echo.

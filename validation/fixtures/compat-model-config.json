@@ -1,0 +1,565 @@
+{
+  "schema_version": 1,
+  "providers": [
+    {
+      "key": "claude",
+      "label": "Claude",
+      "in_fallback_chain": true,
+      "model_prefixes": [
+        "claude-"
+      ]
+    },
+    {
+      "key": "gemini",
+      "label": "Gemini",
+      "in_fallback_chain": true,
+      "model_prefixes": [
+        "gemini-"
+      ]
+    },
+    {
+      "key": "grok",
+      "label": "Grok",
+      "in_fallback_chain": true,
+      "model_prefixes": [
+        "grok-"
+      ]
+    },
+    {
+      "key": "deepseek",
+      "label": "DeepSeek",
+      "in_fallback_chain": true,
+      "model_prefixes": [
+        "deepseek-"
+      ]
+    },
+    {
+      "key": "magmarouter",
+      "label": "MagmaRouter",
+      "in_fallback_chain": true,
+      "model_prefixes": []
+    },
+    {
+      "key": "gpt",
+      "label": "GPT",
+      "in_fallback_chain": true,
+      "model_prefixes": [
+        "gpt-",
+        "o1",
+        "o3"
+      ]
+    },
+    {
+      "key": "glm",
+      "label": "GLM",
+      "in_fallback_chain": true,
+      "model_prefixes": [
+        "glm-"
+      ]
+    },
+    {
+      "key": "qwen",
+      "label": "Qwen",
+      "in_fallback_chain": false,
+      "model_prefixes": []
+    },
+    {
+      "key": "openrouter",
+      "label": "OpenRouter",
+      "in_fallback_chain": false,
+      "model_prefixes": []
+    },
+    {
+      "key": "kimi",
+      "label": "KIMI",
+      "in_fallback_chain": false,
+      "model_prefixes": [
+        "kimi-"
+      ]
+    }
+  ],
+  "models": [
+    {
+      "id": "claude-opus-5-5",
+      "provider": "claude",
+      "tier": "pro",
+      "generation": 5.5,
+      "note": "Opus 5.5,当前旗舰",
+      "in_chain": true,
+      "vision": false,
+      "order": null,
+      "decision": false,
+      "decision_types": []
+    },
+    {
+      "id": "claude-opus-5",
+      "provider": "claude",
+      "tier": "pro",
+      "generation": 5,
+      "note": "",
+      "in_chain": true,
+      "vision": false,
+      "order": null,
+      "decision": false,
+      "decision_types": []
+    },
+    {
+      "id": "claude-fable-5-2",
+      "provider": "claude",
+      "tier": "max",
+      "generation": 5.2,
+      "note": "仅注册，暂不进主链",
+      "in_chain": true,
+      "vision": false,
+      "order": null,
+      "decision": false,
+      "decision_types": []
+    },
+    {
+      "id": "claude-sonnet-5-5",
+      "provider": "claude",
+      "tier": "flash",
+      "generation": 5.5,
+      "note": "Sonnet 5.5",
+      "in_chain": true,
+      "vision": false,
+      "order": null,
+      "decision": false,
+      "decision_types": []
+    },
+    {
+      "id": "claude-sonnet-5",
+      "provider": "claude",
+      "tier": "flash",
+      "generation": 5,
+      "note": "",
+      "in_chain": true,
+      "vision": false,
+      "order": null,
+      "decision": false,
+      "decision_types": []
+    },
+    {
+      "id": "claude-haiku-5-5",
+      "provider": "claude",
+      "tier": "lite",
+      "generation": 5.5,
+      "note": "Haiku 5.5",
+      "in_chain": true,
+      "vision": false,
+      "order": null,
+      "decision": false,
+      "decision_types": []
+    },
+    {
+      "id": "claude-haiku-4-5",
+      "provider": "claude",
+      "tier": "lite",
+      "generation": 4.5,
+      "note": "Haiku 4.5(代理普遍支持)",
+      "in_chain": true,
+      "vision": false,
+      "order": null,
+      "decision": false,
+      "decision_types": []
+    },
+    {
+      "id": "claude-haiku-4-5-20251001",
+      "provider": "claude",
+      "tier": "lite",
+      "generation": 4.5,
+      "note": "Haiku 4.5 日期快照(代理探活用)",
+      "in_chain": false,
+      "vision": false,
+      "order": null,
+      "decision": false,
+      "decision_types": []
+    },
+    {
+      "id": "gemini-4-argon",
+      "provider": "gemini",
+      "tier": "pro",
+      "generation": 4,
+      "note": "Gemini 4 Argon",
+      "in_chain": true,
+      "vision": false,
+      "order": null,
+      "decision": false,
+      "decision_types": []
+    },
+    {
+      "id": "gemini-3.8-flash",
+      "provider": "gemini",
+      "tier": "flash",
+      "generation": 3.8,
+      "note": "",
+      "in_chain": true,
+      "vision": true,
+      "order": null,
+      "decision": false,
+      "decision_types": []
+    },
+    {
+      "id": "gemini-4-hydrogen",
+      "provider": "gemini",
+      "tier": "flash",
+      "generation": 4,
+      "note": "仅注册，暂不安排在链内调用",
+      "in_chain": false,
+      "vision": false,
+      "order": null,
+      "decision": false,
+      "decision_types": []
+    },
+    {
+      "id": "gemini-3.5-flash-lite",
+      "provider": "gemini",
+      "tier": "lite",
+      "generation": 3.5,
+      "note": "",
+      "in_chain": true,
+      "vision": false,
+      "order": null,
+      "decision": false,
+      "decision_types": []
+    },
+    {
+      "id": "grok-4.7",
+      "provider": "grok",
+      "tier": "pro",
+      "generation": 4.7,
+      "note": "",
+      "in_chain": true,
+      "vision": false,
+      "order": null,
+      "decision": false,
+      "decision_types": []
+    },
+    {
+      "id": "grok-4.6",
+      "provider": "grok",
+      "tier": "pro",
+      "generation": 4.6,
+      "note": "",
+      "in_chain": true,
+      "vision": false,
+      "order": null,
+      "decision": false,
+      "decision_types": []
+    },
+    {
+      "id": "deepseek-v4-pro",
+      "provider": "deepseek",
+      "tier": "pro",
+      "generation": 4,
+      "note": "",
+      "in_chain": true,
+      "vision": false,
+      "order": null,
+      "decision": false,
+      "decision_types": []
+    },
+    {
+      "id": "deepseek-flash",
+      "provider": "deepseek",
+      "tier": "flash",
+      "generation": 4.1,
+      "note": "",
+      "in_chain": true,
+      "vision": false,
+      "order": null,
+      "decision": false,
+      "decision_types": []
+    },
+    {
+      "id": "mimo-v2.6-flash-xploded",
+      "provider": "magmarouter",
+      "tier": "flash",
+      "generation": 2.6,
+      "note": "",
+      "in_chain": true,
+      "vision": false,
+      "order": 0,
+      "decision": false,
+      "decision_types": []
+    },
+    {
+      "id": "deepseek-v4.1-flash-1017-xploded",
+      "provider": "magmarouter",
+      "tier": "flash",
+      "generation": 4.1,
+      "note": "",
+      "in_chain": true,
+      "vision": false,
+      "order": 1,
+      "decision": false,
+      "decision_types": []
+    },
+    {
+      "id": "glm-5.3-flash-xploded",
+      "provider": "magmarouter",
+      "tier": "flash",
+      "generation": 5.3,
+      "note": "",
+      "in_chain": true,
+      "vision": false,
+      "order": 2,
+      "decision": false,
+      "decision_types": []
+    },
+    {
+      "id": "glm-5.3-xploded",
+      "provider": "magmarouter",
+      "tier": "pro",
+      "generation": 5.3,
+      "note": "",
+      "in_chain": true,
+      "vision": false,
+      "order": 3,
+      "decision": false,
+      "decision_types": []
+    },
+    {
+      "id": "qwen3.8-27b-xploded",
+      "provider": "magmarouter",
+      "tier": "lite",
+      "generation": 3.8,
+      "note": "",
+      "in_chain": true,
+      "vision": false,
+      "order": 4,
+      "decision": false,
+      "decision_types": []
+    },
+    {
+      "id": "magma-1-xploded",
+      "provider": "magmarouter",
+      "tier": "pro",
+      "generation": 1,
+      "note": "MagmaRouter 自调旗舰",
+      "in_chain": true,
+      "vision": false,
+      "order": 5,
+      "decision": false,
+      "decision_types": []
+    },
+    {
+      "id": "gpt-6-luna",
+      "provider": "gpt",
+      "tier": "lite",
+      "generation": 6,
+      "note": "GPT-6 Luna(取代 gpt-5.4)",
+      "in_chain": true,
+      "vision": false,
+      "order": null,
+      "decision": false,
+      "decision_types": []
+    },
+    {
+      "id": "glm-5.3",
+      "provider": "glm",
+      "tier": "pro",
+      "generation": 5.3,
+      "note": "",
+      "in_chain": true,
+      "vision": false,
+      "order": null,
+      "decision": false,
+      "decision_types": []
+    },
+    {
+      "id": "glm-5.3-flash",
+      "provider": "glm",
+      "tier": "flash",
+      "generation": 5.3,
+      "note": "",
+      "in_chain": true,
+      "vision": false,
+      "order": null,
+      "decision": false,
+      "decision_types": []
+    },
+    {
+      "id": "cognitivecomputations/dolphin-mistral-24b-venice-edition",
+      "provider": "openrouter",
+      "tier": "pro",
+      "generation": 0,
+      "note": "dolphin(NSFW 专用,不进主链)",
+      "in_chain": true,
+      "vision": false,
+      "order": null,
+      "decision": false,
+      "decision_types": []
+    },
+    {
+      "id": "kimi-k3.1-pro",
+      "provider": "kimi",
+      "tier": "pro",
+      "generation": 3.1,
+      "note": "仅注册，暂不安排调用",
+      "in_chain": false,
+      "vision": false,
+      "order": null,
+      "decision": false,
+      "decision_types": []
+    },
+    {
+      "id": "perplexity/pplx-decider-v1.3:free",
+      "provider": "openrouter",
+      "tier": "pro",
+      "generation": 0,
+      "note": "Perplexity Decider V1.3",
+      "in_chain": false,
+      "vision": false,
+      "order": 0,
+      "decision": true,
+      "decision_types": [
+        "noul",
+        "choice",
+        "score"
+      ]
+    },
+    {
+      "id": "celeris/celeris-1.1-decision",
+      "provider": "openrouter",
+      "tier": "pro",
+      "generation": 0,
+      "note": "Celeris 1.1 Decision",
+      "in_chain": false,
+      "vision": false,
+      "order": 1,
+      "decision": true,
+      "decision_types": [
+        "noul",
+        "choice",
+        "score"
+      ]
+    },
+    {
+      "id": "respan/span-02",
+      "provider": "openrouter",
+      "tier": "pro",
+      "generation": 0,
+      "note": "Respan Span-02",
+      "in_chain": false,
+      "vision": false,
+      "order": 2,
+      "decision": true,
+      "decision_types": [
+        "noul"
+      ]
+    },
+    {
+      "id": "google/gemini-decision-2",
+      "provider": "openrouter",
+      "tier": "pro",
+      "generation": 0,
+      "note": "Gemini Decision 2",
+      "in_chain": false,
+      "vision": false,
+      "order": 3,
+      "decision": true,
+      "decision_types": [
+        "noul",
+        "choice",
+        "score"
+      ]
+    }
+  ],
+  "dialog_tiers": {
+    "max": [
+      "claude-fable-5-2"
+    ],
+    "high": [
+      "claude-opus-5-5"
+    ],
+    "medium": [
+      "gemini-4-argon"
+    ],
+    "low": [
+      "gemini-3.8-flash"
+    ],
+    "minimal": [
+      "claude-sonnet-5-5"
+    ]
+  },
+  "low_tier_pool": [
+    "gemini-3.8-flash"
+  ],
+  "embedding": {
+    "model": "qwen3.7-text-embedding-flash",
+    "dimensions": 1024,
+    "max_input_chars": 9000
+  },
+  "environment": {
+    "GEMINI_CODEYU_BASE_URL": "https://codeyu.shop",
+    "GROK_CODEYU_BASE_URL": "https://codeyu.shop/v1"
+  },
+  "provider_model_routes": {
+    "openrouter": {
+      "claude-opus-5-5": "anthropic/claude-opus-5.5",
+      "claude-opus-5": "anthropic/claude-opus-5",
+      "claude-fable-5-2": "anthropic/claude-fable-5.2",
+      "claude-sonnet-5-5": "anthropic/claude-sonnet-5.5",
+      "claude-sonnet-5": "anthropic/claude-sonnet-5",
+      "claude-haiku-5-5": "anthropic/claude-haiku-5.5",
+      "claude-haiku-4-5": "anthropic/claude-haiku-4.5",
+      "gemini-4-argon": "google/gemini-4-argon",
+      "gemini-3.8-flash": "google/gemini-3.8-flash",
+      "gemini-3.5-flash-lite": "google/gemini-3.5-flash-lite",
+      "grok-4.7": "x-ai/grok-4.7",
+      "grok-4.6": "x-ai/grok-4.6",
+      "deepseek-v4-pro": "deepseek/deepseek-v4-pro",
+      "deepseek-flash": "deepseek/deepseek-v4.1-flash-1017",
+      "gpt-6-luna": "openai/gpt-6-luna",
+      "glm-5.3": "z-ai/glm-5.3",
+      "glm-5.3-flash": "z-ai/glm-5.3-flash"
+    },
+    "mumu": {
+      "deepseek-flash": "deepseek-v4.1-flash",
+      "deepseek-v4-pro": "deepseek-v4-pro"
+    }
+  },
+  "path_policies": {
+    "claude": {
+      "order": [],
+      "disabled": []
+    },
+    "gemini": {
+      "order": [],
+      "disabled": []
+    },
+    "gpt": {
+      "order": [],
+      "disabled": []
+    },
+    "grok": {
+      "order": [],
+      "disabled": []
+    },
+    "deepseek": {
+      "order": [],
+      "disabled": []
+    },
+    "glm": {
+      "order": [],
+      "disabled": []
+    },
+    "qwen": {
+      "order": [],
+      "disabled": []
+    },
+    "magmarouter": {
+      "order": [],
+      "disabled": []
+    },
+    "openrouter": {
+      "order": [],
+      "disabled": []
+    },
+    "kimi": {
+      "order": [],
+      "disabled": []
+    }
+  }
+}
