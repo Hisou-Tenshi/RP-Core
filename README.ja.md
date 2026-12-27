@@ -1,163 +1,20 @@
 # RP-Core
 
-**ひとつの公開 RP フレームワークと、キャラクターデータだけを保存する複数の非公開リポジトリ。**
+[简体中文](README.md) · [English](README.en.md) · [日本語](README.ja.md)　｜　[モデルとヘルスチェックのコンソール](https://rp-core.hisoutenshi.uk/)
 
-[简体中文](README.md) · [English](README.en.md) · [日本語](README.ja.md)
+> Tenshi、今日は一緒に散歩に行こうよ。
 
-RP-Core は、モデル連携、ルーティング、ツール、記憶、メッセージ送受信、保守処理、ワークフローを公開リポジトリで管理するロールプレイ用フレームワークです。キャラクターカード、個人の会話履歴、日記、データベース、実行状態は、それぞれ独立した非公開リポジトリに保存します。認証情報はデプロイ先の Secrets から注入します。共通コードを更新すると、同じデプロイに属する各キャラクターの次回以降の実行に反映されます。
+行くよ。ちょっと帽子を取ってくる。……え、そのセリフでプログラムをテストするの？
 
-ライセンスは **AGPL-3.0-only**、現在のパッケージバージョンは **0.3.0** です。天子のカードは新たに書き起こしたサンプルであり、元の利用者の非公開カードや実際の個人的な出来事は含みません。
+それでも行くよ。誘いはもうサンプルに書いてあるんだから、なしにしようったって無駄だよ。
 
-[モデル設定・ヘルスコンソール](https://rp-core-console.vercel.app) · [完全版ランタイム](docs/full-runtime.md) · [コンソールのデプロイ](docs/console.md) · [レビュー修正記録](docs/review-fixes.md) · [コミット身元](docs/commit-identity.md)
+**RP-Core は、キャラクターが Telegram の個人チャットであなたと長く付き合えるようにするためのフレームワークです。** 1 つの公開コードベースで複数のキャラクターを運用でき、キャラクターごとの設定、記憶、日記は別々の保管場所に分けて保存されます。まずはこの私で一度試してみて。私がどう返事をするかを見てから、どの子に場所を空けるか決めるといいわ。
 
-## 目次
-
-- [設計とデータの境界](#設計とデータの境界)
-- [アーキテクチャと実行フロー](#アーキテクチャと実行フロー)
-- [機能と実行モード](#機能と実行モード)
-- [オフラインで試す](#オフラインで試す)
-- [完全版エンジンをデプロイする](#完全版エンジンをデプロイする)
-- [モデル設定と可視化コンソール](#モデル設定と可視化コンソール)
-- [キャラクターの追加と更新](#キャラクターの追加と更新)
-- [保守とバックアップ、障害復旧](#保守とバックアップ障害復旧)
-- [開発と検証](#開発と検証)
-- [構成、ドキュメント、ライセンス](#構成ドキュメントライセンス)
-
-## 設計とデータの境界
-
-| 保存先 | 内容 |
-| --- | --- |
-| 公開 RP-Core または自分の公開 fork | すべての実行コード、組み込み I/O ドライバー、公開モデルカタログ、認証情報を含まない接続先・ルーティング設定、共通プロンプトテンプレート、Worker、コンソール、Actions ワークフロー |
-| キャラクターごとの独立した非公開リポジトリ | キャラクターの設定と専用指示、許可ユーザー、会話履歴、日記、知識、関係性の状態、SQLite・ベクトルキャッシュ、添付ファイル、スタンプカタログ、入力キュー、処理結果の記録 |
-| GitHub Environment / Cloudflare / Vercel Secrets | モデルの API キー、Telegram token、非公開リポジトリへのアクセス資格情報、OAuth 資格情報、セッション用シークレット |
-| 公開 `health/` | 許可された項目だけのヘルス結果、公開モデル ID、時刻、数値統計。上流サービスの生レスポンスやキーは含めない |
-
-非公開リポジトリの `io.json` は、バージョン、データ形式、許可されたファイル対応だけを宣言します。新しいキャラクターに Python アダプター、モデルゲートウェイ、データベース実装、ワークフローをコピーする必要はありません。標準デプロイでは非公開 Python モジュールを import せず、非公開リポジトリの `.env` も読み込みません。
-
-公開コードは実行時に非公開データを読み取るため、管理者は採用するフレームワークのコミット、Actions、実行基盤を信頼する必要があります。リポジトリが非公開であることは、権限を持つ実行環境からデータが見えないことを意味しません。
-
-## アーキテクチャと実行フロー
-
-この README の Mermaid ソースを正とします。ソースの変更後に画像を再生成し、画像だけを直接編集しないでください。
-
-### アーキテクチャ図
-
-![アーキテクチャ図](docs/diagrams/architecture.ja.png)
-
-<details>
-<summary>Mermaid ソース（編集の基準）</summary>
-
-<!-- rp-diagram: architecture.ja -->
-```mermaid
-flowchart TB
-    User["ユーザー / Telegram"]
-    Model["モデル・ツールのサービス"]
-    Secrets["プラットフォームの Secrets<br/>キャラクターごとに資格情報を分離"]
-
-    subgraph Public["公開フレームワーク / 自分の fork"]
-        Code["共通エンジン・I/O・ルーティング・保守"]
-        Config["モデルカタログ・インスタンス登録簿"]
-        Actions["GitHub Actions<br/>キャラクターごとの実行キュー"]
-        Health["機密情報を除いたヘルス結果"]
-    end
-
-    subgraph Private["独立した非公開キャラクターリポジトリ A / B / …"]
-        Card["キャラクターカード・アクセス許可"]
-        Inbox["永続化された入力キュー"]
-        State["履歴・記憶・日記・添付・処理結果"]
-        Backup["非公開 Release バックアップ"]
-    end
-
-    Worker["Cloudflare Worker<br/>Webhook・メッセージ集約・定時の自発処理"]
-    Console["Vercel コンソール<br/>GitHub OAuth"]
-
-    User --> Worker
-    Worker -->|"メッセージ本文を先に保存"| Inbox
-    Worker -->|"instance_id / event_id のみ"| Actions
-    Config --> Actions
-    Code --> Actions
-    Secrets -.-> Actions
-    Secrets -.-> Worker
-    Actions -->|"認可後に読み取り"| Card
-    Inbox --> Actions
-    Actions <-->|"検索・生成・ツール呼び出し"| Model
-    Actions -->|"返信"| User
-    Actions <-->|"非公開状態の永続化"| State
-    Actions --> Backup
-    Actions --> Health
-    Health --> Console
-    Console -->|"認可された公開設定の保存"| Config
-```
-
-</details>
-
-非公開リポジトリは runner に一時的に checkout されます。メッセージ本文、データベース、実行ログを公開 Actions artifact として配布しません。完全版エンジンのバックアップは、対象が非公開であると確認したキャラクターリポジトリの Release にだけアップロードします。
-
-### メッセージが処理される手順
-
-![メッセージ実行フロー図](docs/diagrams/execution.ja.png)
-
-<details>
-<summary>Mermaid ソース（編集の基準）</summary>
-
-<!-- rp-diagram: execution.ja -->
-```mermaid
-flowchart TD
-    A["1. Telegram メッセージ / 自発処理のトリガー"] --> B["2. Worker が入口とユーザーを検証<br/>必要に応じてメッセージを集約"]
-    B --> C["3. 非公開 inbox に先に永続化"]
-    C --> D["4. 不透明なイベント ID を公開 Actions に通知"]
-    Timer["15 分ごとにキューを補完走査"] --> E
-    D --> E["5. インスタンスを解決し資格情報を注入<br/>非公開リポジトリを確認してコードとデータを取得"]
-    E --> F{"6. 非公開の処理結果を確認"}
-    F -->|"完了済み"| Skip["重複イベントをスキップ"]
-    F -->|"前回すでに送信した可能性あり"| Q["イベントと履歴項目を隔離<br/>独立した処理は継続"]
-    F -->|"新規 / 再試行可能"| G["7. 送信前に running 記録を永続化"]
-    G --> H["8. 画像分析・ルーティング・意図解析を並列実行<br/>必要な記憶・検索・位置情報を取得"]
-    H --> I["9. 内部の計画を生成<br/>有効な呼び出し内で制御されたツールを実行"]
-    I --> J["10. ツールなしで表現・評価・書き直し"]
-    J --> K{"11. 今回の行動を決定"}
-    K -->|"自発的に送信しない"| N["no_send を確認"]
-    K -->|"送信"| L["Telegram の逐次編集・分割・スタンプ送信<br/>実際の送信結果を確認"]
-    L -->|"送信確認済み"| M["12. 履歴と completed 記録を保存"]
-    N --> M
-    L -->|"結果不明 / 一部失敗"| Q
-    M --> O["13. キュー走査時に期限を迎えた保守を実行<br/>要約・アーカイブ・バックアップ・整理・ヘルス確認"]
-    Q --> O
-```
-
-</details>
-
-この図は完全版エンジンの主な処理境界を示します。個別の分岐は公開設定で決まります。`replied_flag`、空でない返信文、生成の成功だけでは Telegram への送達を証明できません。送信結果が不明なイベントは隔離して独立した処理を続け、隔離済みのイベントは警告だけを残して次回以降はスキップします。非ゼロ終了は回復不能な失敗のときだけです。送信前の記録を永続化できなければ、その時点で停止します。
-
-## 機能と実行モード
-
-### 完全版エンジン
-
-`config/runtime/full.json` は公開の互換ランタイムを使用し、既存 Tenshi の機能とデータ配置に対応します。
-
-- Claude、GPT、Gemini、Grok、DeepSeek、GLM などのモデル連携、OpenRouter・MagmaRouter・プロキシ経路とフェイルオーバー。対応済みの一部経路では Responses を利用します。
-- 内部の計画と外向きの表現を分けた二段階返信、自発的な無送信、逐次編集、分割返信、スタンプ、リアクション。評価と書き直しでは書き込みツールを実行できません。
-- 画像・文書・音声などの添付処理、アルバムの集約、引用メッセージ、Web 検索、天気、位置の文脈。実際に使える機能はモデルとサービス設定によります。
-- SQLite、FTS、FAISS、Qwen embedding、同一プロセス内での同一 embedding リクエストの集約、バッチキャッシュ。
-- 日記、分割された知識データ、要約、文脈圧縮、関係性の証拠と振り返り、遅延された意図、ランダム・定時の自発処理。
-- Git 永続化、staging からの復旧、処理結果の隔離、ログローテーション、参照中の添付の保護、非公開バックアップ。
-
-**完全版エンジンは、ひとつの非公開データリポジトリにつき一人のユーザーと、その人の Telegram 個人チャットに対応します。** 複数ユーザーや別の chat 宛ての設定は明示的に拒否します。複数キャラクターは別々のリポジトリと登録済みインスタンスで運用します。
-
-### 設定の選択
-
-| 設定 | エンジンと入力経路 | 用途 |
-| --- | --- | --- |
-| `config/runtime/full.json` | 完全版。通常は `full.mjs` から非公開 inbox に入力 | 完全な機能と既存データの再利用 |
-| `config/runtime/offline.json` | 軽量な native エンジン。固定スクリプト、ファイル出力、ローカル保存 | API・Telegram を使わない体験 |
-| `config/runtime/default.json` | 軽量な native エンジン。Telegram ポーリング | 小規模なテキスト RP |
-| `config/runtime/webhook.json` | 軽量な native エンジン。ポーリングを無効にしてキューから入力 | `telegram.mjs` を使う軽量入口 |
-
-`io.json` の `driver` はデータ形式を、実行設定はエンジンを選択します。完全版は標準の `tenshi-v1` 配置を必要とし、独自の `session_map` や任意のパス置換を受け付けません。native エンジンでは対応するマッピング機能を引き続き利用できます。
+[オフラインで試す](#オフラインで試す) · [完全なエンジン](#フルエンジン) · [デプロイ](#フルエンジンのデプロイ) · [メッセージと受領確認](#メッセージと受領確認) · [モデルとコンソール](#モデルとコンソール) · [トラブルシューティング](#トラブルシューティング) · [開発とドキュメント](#開発とドキュメント)
 
 ## オフラインで試す
 
-Git、Python **3.11 以上**、`uv` が必要です。コンソールの開発には Node.js **22.x** も必要です。
+Git、Python **3.11+**、`uv` をインストールしてください。今回は API key は不要で、先に Telegram Bot を作る必要もありません。
 
 ```bash
 git clone https://github.com/Hisou-Tenshi/RP-Core.git
@@ -167,32 +24,111 @@ uv run --no-sync rp-core init-instance --path instance --demo-event
 uv run --no-sync rp-core run --config config/runtime/offline.json --data-root instance
 ```
 
-新たに書き起こした短い天子カード、架空のメッセージ、固定スクリプトの出力を使用します。実際のモデル呼び出しや Telegram 送信はありません。出力は `instance/state/outbox.jsonl` に保存され、同じイベントを再実行しても返信を重複生成しません。この例は native エンジンのデータ境界と冪等性を示すもので、完全版の全機能を検証するものではありません。
+初めて実行すると、結果に `"processed":1` が含まれます。[散歩の誘い](src/rp_core/demo.py)は 1 件だけなのに、なぜ[サンプル](config/runtime/offline.json)の出力ファイル `instance/state/outbox.jsonl` には 2 行あるのでしょう？中の `text` を見てみてください。
 
-## 完全版エンジンをデプロイする
+```text
+哼，正好本小姐也想出去走走。
+走吧，路由你来带。
+```
 
-自分の公開 fork と非公開キャラクターリポジトリを構築する手順です。既存の天子環境を再初期化する必要はありません。
+私はこうやって二言に分けて話すのが好きなの。さて、今度は**最後のコマンドだけを再実行**してください。今度は `"processed":0` で、ファイルはやはり 2 行のままです。二言で話すのと、同じメッセージを二度返すのとでは、大違いでしょ。
 
-### 1. Fork と非公開データの準備
+先に言っておくけど、この二言はスクリプトにハードコードされたものよ。もし本当に私に即興でやらせたら、どこへ行くかだけでも、私たち日が暮れるまで言い争えるわよ。
 
-公開リポジトリを fork し、必要な Actions ワークフローを有効にします。`YOUR_ACCOUNT/tenshi-data` のような独立した非公開リポジトリを作り、フレームワークの隣に clone します。フレームワークのディレクトリで実行してください。
+## フルエンジン
+
+### もし本当に一緒に外出するなら
+
+道中で見かけたものを撮って送ってくれ。一枚の写真でも、アルバム全体でもいい。待って、さっきの写真、焼き団子の屋台まだ開いてた？前回の「この店だよ」という言葉を引用してくれれば、どのメッセージを指しているのかも分かる。画像は設定に従って対応するモデル経路を通る。**音声と動画はネイティブ Gemini SDK 経路を通す必要がある**。ドキュメントも読めるし、新しいことを調べたいときはウェブ検索も使える。
+
+先に言っておくけど、黒い雲を一枚撮っただけで「そっちは雨が降りそう？」なんて聞かないでくれよ。緋想の剣は気質を見通せるけど、まずはあんたがどこにいるのか教えてくれ。位置情報と天気サービスを設定すると、チャット時はプライベートリポジトリの `data/weather_context.json` を優先して読む。スナップショットがない、古くなっている、または観測地点が変わった場合にだけ、設定に従ってリアルタイムで問い合わせる。中国本土では和风天气が利用可能で、JWT 認証で予報、大気質、警報を取得する。その他の地域や和风天气の認証情報が足りない場合は OpenWeather が使える。[天気スナップショット](docs/weather.md)を参照。
+
+どう返すかは、まず頭の中で組み立てる。記憶の検索や制御されたツールの呼び出しは計画段階で行い、表現、評価、書き直しの段階に入ったら書き込みツールはオフにする。実際に送るときは、ストリーミングでの編集、分割、スタンプ送信、リアクションもできる。こちらが少し黙っていたほうがいいと思うときもある。……あるよ、`no_send` もちゃんと書いてあるから。
+
+「あとでまた呼んで」と言われたら、本当にこっちから来るからね。入口 Worker の分単位の知覚とスケジュール同期を設定しておいて。話したことは要約、ナレッジチャンク、関係性のリフレクション、遅延インテントとして残り、検索には SQLite、FTS、FAISS、Qwen embedding を使う。日記は月ごとに `data/archive/tenshi_diary-YYYY-MM.json` へアーカイブされ、過去の月も見られる。
+
+見られるよ。なんで私の日記をじっと見てるの？
+
+### 何をどこに置くか
+
+公開フォークには共有エンジン、ワークフロー、モデルカタログ、コンソールを置く。**フルエンジンの各プライベートデータリポジトリは、一人のユーザーとそのユーザーの一つの Telegram 個別チャットにだけ対応する**。キャラクターカード、許可リスト、メッセージ、添付ファイル、記憶、日記、領収書はすべてそれぞれのリポジトリに残る。公開サンプルは別に書かれた短いキャラクターカードだ。
+
+![アーキテクチャ図](docs/diagrams/architecture.ja.png)
+
+<details>
+<summary>Mermaid ソース（修正の根拠）</summary>
+
+<!-- rp-diagram: architecture.ja -->
+```mermaid
+flowchart TB
+    W["<b>受付 Worker</b><br/>Telegram DM・能動検知"]
+    S["<b>スケジューラ Worker</b><br/>毎時定刻にタスク確認"]
+    Q["<b>秘密 inbox に書き込み</b><br/>後にインスタンス/イベント ID を配信"]
+    P["<b>予定どおり配信</b><br/>インスタンス起動や独立タスク実行"]
+    R["<b>ロール WF・instance.yml</b><br/>モデル一覧の読込・キュー処理・保守"]
+    J["<b>独立 WF</b><br/>天気・死活監視・月次キープアライブ"]
+    M["<b>モデルとツール</b><br/>検索と生成"]
+    T["<b>Telegram</b><br/>返信を送信または編集"]
+    D["<b>非公開ロール保管庫</b><br/>記憶・受領証・天気スナップショット"]
+    V["<b>Web コンソール</b><br/>匿名化死活監視・呼出統計を閲覧"]
+    C["<b>公開モデル一覧</b><br/>GitHub OAuth 認可で保存"]
+    W --> Q
+    S --> P
+    Q --> R
+    P --> R
+    P --> J
+    R <--> M
+    R --> T
+    R <--> D
+    J --> D
+    J --> V
+    V --> C
+    class W,S entry
+    class R,J work
+    class Q,D privateData
+```
+
+</details>
+
+標準デプロイは `io.json` の宣言に従ってデータを読み書きするだけで、プライベートリポジトリの Python をインポートせず、その `.env` も読み込まない。プライベートリポジトリは外部の人には見えないが、タスクを実行するランナーはデータをチェックアウトする必要がある。信頼できるフレームワークのコミット、Actions、実行環境を選び、シークレットはプラットフォームの Secrets に置くこと。ワークフローの入力や公開設定には入れないこと。
+
+### 実行設定を選ぶ
+
+| 設定 | エンジンと入口 | 用途 |
+| --- | --- | --- |
+| `config/runtime/full.json` | フルエンジン、プライベート inbox を処理。通常は `full.mjs` から接続 | フル機能と既存の Tenshi データの再利用 |
+| `config/runtime/offline.json` | 軽量ネイティブエンジン、スクリプトモデル、ファイル出力、ローカル永続化 | API なし、Telegram なしのオフライン体験 |
+| `config/runtime/default.json` | 軽量ネイティブエンジン、Telegram ポーリング | 小規模なテキスト RP デプロイ |
+| `config/runtime/webhook.json` | 軽量ネイティブエンジン、ポーリングを無効化し、キューのイベントを受信 | `telegram.mjs` と組み合わせる軽量入口 |
+
+`io.json` の `driver` がデータ形式を決め、実行設定がエンジンを決める。フルエンジンには標準の `tenshi-v1` レイアウトが必要で、カスタムの `session_map` や任意のパス置換は受け付けない。ネイティブエンジンはマッピング機能を維持する。軽量ポーリングと webhook の経路については[ネイティブエンジンのデプロイ](docs/deploy.md)を参照。
+
+## フルエンジンのデプロイ
+
+Iku に、まずチェックリストを作れと言われました。よし、公開 fork が1つ、プライベートなデータリポジトリが1つ、Telegram Bot が1つ、Cloudflare Worker が**2つ**です。1つはあなたのメッセージを受け取り、能動的な知覚を担当します。もう1つはキャラクターを定期的に起こし、天気を更新し、死活監視とキープアライブを行います。
+
+すでに Tenshi のデータがある場合は、先に[旧データの取り込み](docs/full-runtime.md)と[移行手順](docs/tenshi-migration.md)を確認し、新しいリポジトリの初期化は飛ばしてください。
+
+### 1. キャラクター用のプライベートデータリポジトリを用意する
+
+公開リポジトリを fork し、必要な Actions ワークフローを有効にします。**プライベート**リポジトリを新しく作成します（例：`YOUR_ACCOUNT/tenshi-data`）。フレームワークのディレクトリの隣に clone してから、自分で fork したフレームワークのディレクトリに戻り、次の2つのコマンドを実行してください。
 
 ```bash
 uv sync --locked --extra dev --extra full
 uv run --no-sync rp-core init-instance --path ../tenshi-data --driver tenshi-v1
 ```
 
-非公開リポジトリの `character.json` と `identity.json` を編集します。最小カードの例は次のとおりです。本番用キャラクターの専用指示は非公開リポジトリだけに記載してください。
+プライベートリポジトリで `character.json` と `identity.json` を編集します。前者にキャラクターカードを書き込みます。まずは次の項目だけでも始められます。
 
 ```json
 {
   "id": "tenshi-example",
   "name": "天子",
-  "instructions": "新たに書き起こした天子のサンプルです。自然に会話し、ユーザーと過去に個人的な体験を共有したと決めつけないでください。"
+  "instructions": "这是独立编写的天子示例。自然交流，不假设与用户已有私人经历。"
 }
 ```
 
-次の数値を自分の Telegram ユーザー ID に置き換え、このファイルを非公開リポジトリに保存します。
+後者は、誰がこちらに連絡できるかを管理します。下記の3か所の数字をすべて、自分の Telegram ユーザー ID に置き換えてください。
 
 ```json
 {
@@ -204,18 +140,18 @@ uv run --no-sync rp-core init-instance --path ../tenshi-data --driver tenshi-v1
 }
 ```
 
-許可リストが空の場合、メッセージを受け付けません。I/O の準備と確認には次を使用します。
+許可リストを空にするとメッセージを受け取れません。既読なのに返信がない理由を後から聞きに来ないでください。続いてデータファイルを用意し、`preflight` でレイアウトと依存関係を確認します。
 
 ```bash
 uv run --no-sync rp-core full --task prepare --data-root ../tenshi-data
 uv run --no-sync rp-core full --task preflight --data-root ../tenshi-data
 ```
 
-データを非公開リポジトリの `main` に commit します。`prepare` は既存データベースの再構築や既存カードの上書きを行いません。I/O を初期化済みのディレクトリに `init-instance` を再実行しないでください。
+データをプライベートリポジトリの `main` にコミットします。`prepare` は既存のデータベースを再作成せず、キャラクターカードも上書きしません。すでに I/O があるディレクトリで `init-instance` を繰り返し実行しないでください。ローカルにオンライン用の認証情報を設定していない場合、`preflight` の対応する `credential_presence` は `false` になります。
 
-### 2. インスタンス登録と GitHub Environment
+### 2. インスタンスを登録し、GitHub Environment を設定する
 
-初期インスタンスは `config/instances.json` に登録されています。
+公開 fork の[インスタンスレジストリ](config/instances.json)には、すでにデフォルトのインスタンスが1つあります。
 
 ```json
 {
@@ -231,112 +167,201 @@ uv run --no-sync rp-core full --task preflight --data-root ../tenshi-data
 }
 ```
 
-自分の公開 fork に設定します。
+公開 fork の Settings で、以下を設定してください。モデルのキーは有効にする経路に合わせて設定すればよく、すべてのプロバイダーを揃える必要はありません。
 
-| 種類 | 名前 | 値・用途 |
+| 種類 | 名前 | 値または用途 |
 | --- | --- | --- |
-| Repository Variable | `RP_TENSHI_REPOSITORY` | `YOUR_ACCOUNT/tenshi-data`。設定済みインスタンスの選択に使用 |
-| Repository Variable | `RP_LIVE_ENABLED` | 準備完了後に `true`。本番のキャラクターワークフローを有効化 |
-| GitHub Environment | `tenshi` | 登録簿の名前と一致させ、キャラクターごとに資格情報を分離 |
-| Environment Secret | `RP_INSTANCE_TOKEN` | 対象の非公開データリポジトリに対する Contents 読み書き権限。非公開 Release バックアップにも使用 |
-| Environment Secret | `RP_TELEGRAM_TOKEN` | キャラクターの Bot token。旧 `TG_TOKEN` にも対応 |
-| Environment Secret | `OPENROUTER_API_KEY` / `RP_MODEL_API_KEY` | OpenRouter 接続。後者は互換用の別名 |
-| Environment Secret | `QWEN_API_KEY` | Qwen embedding を使う記憶の検索・書き込み |
-| Environment Secrets | 各サービス・プロキシのキー | 実際に有効にする経路だけ設定。全サービスのキーは不要 |
-| Environment Secret | `PERCEPTION_SCHEDULE_SYNC_URL` | Worker の `/internal/perception-schedule` エンドポイント |
-| Environment Secret | `PERCEPTION_SCHEDULE_SYNC_SECRET` | Worker と同じスケジュール同期用シークレット |
+| Repository Variable | `RP_TENSHI_REPOSITORY` | `YOUR_ACCOUNT/tenshi-data`。ワークフローがこれを使ってインスタンスを絞り込みます |
+| Repository Variable | `RP_LIVE_ENABLED` | 準備完了後に `true` に設定します。本番のキャラクターワークフローを制御します |
+| GitHub Environment | `tenshi` | レジストリの `environment` と一致させ、キャラクターごとに認証情報を分離します |
+| Environment Secret | `RP_INSTANCE_TOKEN` | プライベートデータリポジトリの Contents 読み書き権限。プライベート Release のバックアップも含みます |
+| Environment Secret | `RP_TELEGRAM_TOKEN` | そのキャラクターの Bot の token。旧 `TG_TOKEN` にも対応します |
+| Environment Secret | `OPENROUTER_API_KEY` / `RP_MODEL_API_KEY` | OpenRouter 経路。後者は互換用の別名です |
+| Environment Secret | `GEMINI_MUMU_API_KEY` / `DEEPSEEK_MUMU_API_KEY` | MUMU プロキシ経路。2つの経路にそれぞれ専用のキーを設定します |
+| Environment Secret | `QWEN_API_KEY` | Qwen embedding を使う記憶の検索と書き込み |
+| Environment Secret | `QWEATHER_API_HOST`、`QWEATHER_KID`、`QWEATHER_PROJECT_ID`、`QWEATHER_DEVELOPER_ID`、`QWEATHER_PRIVATE_KEY` | 和風天気の JWT 認証情報。このうち変数に変更できるのは `QWEATHER_API_HOST` のみです |
+| Environment Secrets | その他、有効にしたプロバイダー／プロキシの key | 公開モデルカタログとワークフローに従います。対応するキーがない経路は呼び出せません |
+| Environment Secret | `PERCEPTION_SCHEDULE_SYNC_URL` | Worker の `/internal/perception-schedule` のアドレス |
+| Environment Secret | `PERCEPTION_SCHEDULE_SYNC_SECRET` | Worker と同じ定時同期用のキー |
 
-完全版の Telegram 入力は Worker・非公開 inbox 経由です。`full.json` 自体は Telegram をポーリングしません。新着メッセージがなくても、キュー走査時に期限を迎えた保守処理を実行できます。利用可能なモデルサービス、プロキシ設定、Secret 名は公開設定とワークフローで決まります。キーがない経路を自動で利用できるわけではありません。
+フルエンジンでは、Telegram の受信は Worker とプライベートな inbox を経由します。`full.json` 自体は Telegram をポーリングしません。キューに新しいメッセージがない場合でも、補完スキャンの実行時には期限の来たメンテナンスを実行できます。
 
-### 3. Cloudflare 入口のデプロイ
+アラートやダイジェスト変更メールを受け取りたい場合は、GitHub Environment の Secrets に Cloudflare Email Sending 用の `CF_ACCOUNT_ID`、`CF_EMAIL_TOKEN`、`CF_EMAIL_FROM`、`CF_EMAIL_TO` を設定できます。**ダイジェストメールにはプライベートプロフィールの変更内容が原文のまま含まれる可能性があります**。日記の部分は統計のみです。受信アドレスには、自分がしっかり確認できるメールボックスを設定してください。
 
-`integrations/cloudflare/full.mjs` と依存モジュールをデプロイします。Dashboard に単一ファイルを貼り付ける場合は、次で生成します。
+### 3. デプロイ用エントリ Worker
+
+エントリのソースコードは `integrations/cloudflare/full.mjs` とその依存モジュールで、`dashboard-worker.mjs` にバンドルされます。Dashboard に単一ファイルを貼り付けるには、まず Node.js でビルドしてください。
 
 ```bash
 node scripts/build_cloudflare.mjs
 ```
 
-生成された `integrations/cloudflare/dashboard-worker.mjs` を配置します。`KV` という名前で KV namespace をバインドし、次を設定してください。
+生成された `integrations/cloudflare/dashboard-worker.mjs` をデプロイし、`KV` という名前の Namespace をバインドして、下の表を埋めてください。
 
 | 種類 | 名前 | 説明 |
 | --- | --- | --- |
-| 通常の変数 | `DATA_REPOSITORY` | 自分の非公開データリポジトリ |
-| 通常の変数 | `DATA_BRANCH` | `main` |
-| 通常の変数 | `PUBLIC_REPOSITORY` | 自分の公開 fork |
-| 通常の変数 | `INSTANCE_ID` | `tenshi` などの登録済み ID |
-| 通常の変数 | `RP_LIVE_ENABLED` | 接続準備の完了後に文字列 `true` |
+| 通常変数 | `DATA_REPOSITORY` | あなたの非公開データリポジトリ（例: `YOUR_ACCOUNT/tenshi-data`） |
+| 通常変数 | `DATA_BRANCH` | `main` |
+| 通常変数 | `PUBLIC_REPOSITORY` | あなたの公開フォーク |
+| 通常変数 | `INSTANCE_ID` | 例: `tenshi`（登録済みである必要があります） |
+| 通常変数 | `RP_LIVE_ENABLED` | 接続完了後に文字列 `"true"` を設定 |
 | Secret | `DATA_TOKEN` | 非公開データリポジトリの Contents 読み書き権限 |
-| Secret | `DISPATCH_TOKEN` | 公開 fork に `repository_dispatch` を送る権限 |
-| Secret | `TELEGRAM_WEBHOOK_SECRET` | Telegram `setWebhook` の `secret_token` と一致させる |
-| Secret | `PERCEPTION_SCHEDULE_SYNC_SECRET` | GitHub 側と同じ同期用シークレット |
+| Secret | `DISPATCH_TOKEN` | 公開フォークへ `repository_dispatch` を送信する権限 |
+| Secret | `TELEGRAM_WEBHOOK_SECRET` | Telegram の `setWebhook` に指定する `secret_token` と一致させる |
+| Secret | `PERCEPTION_SCHEDULE_SYNC_SECRET` | GitHub の同名同期キーと一致させる |
 
-Bot の webhook を自分の Worker に向け、対応する `secret_token` を設定します。分単位の自発処理が必要なら、別途 Worker に Cron Trigger を設定してください。たとえば毎分一回です。ランダム・指定時刻の自発処理は、GitHub の 15 分ごとの補完走査だけで実現するものではありません。
+まず `GET /health` にアクセスして、エントリが有効になっているか確認してください。制御 API には同期キーによる認証が必要です。Webhook の切り替えは手順 5 まで保留します。
 
-Worker は非公開イベントを保存してから、公開側に ID を通知します。日程の消費確認は個別の KV キーに保存し、同時に行われる日程同期を上書きしません。`GET /health` で簡単な状態を確認でき、制御用エンドポイントには同期シークレットによる認証が必要です。
+Telegram からメッセージを受け取ると、まずバッチ化して非公開リポジトリのキューに書き込み、次に ID だけを含むイベントを公開リポジトリへディスパッチします。公開ワークフローの入力にメッセージ本文を詰め込むことはしません。分単位の能動的な知覚が必要な場合は、このエントリ Worker に毎分実行する Cron Trigger（例: `* * * * *`）を別途設定してください。ランダムな知覚と指定時刻の知覚はこれで起動し、GitHub のタイマーでストップウォッチを計るようにはしません。定期スケジュールには独立した KV の消費確認を使い、消費時に新しく同期されたスケジュールを上書きしないようにします。
 
-### 4. 有効化と確認
+### 4. スケジューラ Worker を別途デプロイする
 
-同じキャラクターの旧実行経路を停止し、GitHub と Worker の両方で `RP_LIVE_ENABLED=true` にします。その後 **Run private characters** を確認してください。手動実行では `instance_id=tenshi` または `all` を指定でき、webhook からのイベント通知でも起動します。ワークフローには 15 分ごとの永続キュー走査も設定されていますが、定時実行はリアルタイム性の保証ではありません。
+前の単一ファイルだけを貼って戻り、「なぜ天気を調べてくれなかったの？」と言われても、まだ一つ足りません。[スケジューラ](integrations/cloudflare/provider-health-trigger.mjs)は**別途デプロイ**する必要があり、ソースを更新した場合も個別に再デプロイが必要です。
 
-token、メッセージ本文、キャラクターデータを公開ワークフローの入力に記載しないでください。自分の Secrets を使用します。runner、モデル API、Cloudflare、Vercel の料金や制限は各サービスが別々に定めており、本プロジェクトは恒久的な無料運用を保証しません。
+毎時ちょうどに実行する Cron `0 * * * *`（UTC）を設定し、`PUBLIC_REPOSITORY`、`INSTANCE_ID`（既定値 `tenshi`）、および Secret `DISPATCH_TOKEN` をバインドします。このトークンには公開フォークの Contents 書き込み権限だけが必要です。スケジューラに非公開リポジトリのトークンは不要です。
 
-## モデル設定と可視化コンソール
+| 既定時刻（UTC） | ディスパッチするイベント | 処理内容 |
+| --- | --- | --- |
+| 毎時ちょうど | `rp_weather_refresh` | 天気を更新。スケジューラの `WEATHER_REFRESH_HOURS` は既定値 `*`、`off` に設定すると停止 |
+| 3 時間ごと | `rp_provider_health` | 公開ヘルスチェック。間隔は `PROBE_INTERVAL_HOURS` で制御 |
+| `2,5,8,11,14,17,20,23` 時 | `rp_event` | `INSTANCE_ID` で指定されたインスタンスを起動し、キューと期限到来したメンテナンスをスキャン。`WAKE_HOURS_UTC` で時刻を変更 |
+| 毎月 1 日 00:00 | `rp_keepalive` | [月次キープアライブ](.github/workflows/keepalive.yml)がこのリポジトリの `GITHUB_TOKEN` で `.github/activity.json` を更新。`KEEPALIVE=0` で停止 |
 
-完全版エンジンの公開モデルカタログは、次のファイルに集約されています。
+天気とヘルスチェックは既定で、設定済みのすべてのインスタンスを対象とします。**このリポジトリでは、GitHub による 15 分ごとの補助スキャンを廃止しました**。[キャラクターワークフロー](.github/workflows/instance.yml)は手動実行と `rp_event` にのみ応答します。定期ウェイクは `instance_id` だけを含み、エントリが個別イベントをディスパッチする際は `event_id` も含みます。
 
-```text
-src/rp_core/compat_runtime/model-config.json
+### 5. Bot を接続する
+
+同じキャラクターの古いエントリを先に停止してください。公開フォークとエントリ Worker の両方で `RP_LIVE_ENABLED` を `true` に設定し、Telegram の `setWebhook` で Bot をエントリ Worker に向け、一致する `secret_token` を指定して、Bot にメッセージを 1 通送ってください。Actions で **Run private characters** を確認し、非公開リポジトリの `inbox/` と Telegram で実際に受信したメッセージを照合してください。
+
+手動で `instance_id=tenshi` または `all` を選択した場合も本番実行となり、メッセージが送信され、料金が発生する可能性があります。先にオフラインでセルフチェックしたい場合は、`uv run --no-sync rp-core full --task shadow` を実行してください。GitHub 側の `RP_LIVE_ENABLED` は月次キープアライブも制御しますが、**天気とヘルスチェックのワークフローはその制御を受けません**。
+
+## メッセージと受領確認
+
+エラー時は、ログが赤いかどうかだけを見ず、まずメッセージがどこまで進んだかを確認してください。たとえば、私があなたに「橋のところに着いた」と送り、Telegram が受信を確認して初めて、状態は `sent` になります。私が今は何も言わないと決めた場合は、結果は `no_send` です。どちらも完了と見なされます。モデルが文章を生成しただけでは、届いたことにはなりません。
+
+厄介なのは、リクエストはすでに送信されたのに、受領確認が途中で失われる場合です。そちらではもう「橋のところに着いた」を見ているかもしれず、こちらがもう一度送ると、あなたは私が歩くのが遅いと催促していると思うかもしれません。**結果不明の場合はまず隔離し、慌てて再送しないでください。**
+
+![メッセージ実行フロー図](docs/diagrams/execution.ja.png)
+
+<details>
+<summary>Mermaid ソース（修正の根拠）</summary>
+
+<!-- rp-diagram: execution.ja -->
+```mermaid
+flowchart TB
+    A["<b>個別 DM または能動検知</b><br/>inbox 書込・イベントID指定"]
+    B["<b>定時起動または手動キュー走査</b><br/>イベント ID を指定しない"]
+    C["<b>非公開倉庫を検証しデータを取得</b><br/>復旧ブランチのマージを試行"]
+    D["<b>イベント受領証を確認</b>"]
+    S["<b>完了済みまたは隔離済み</b><br/>このイベントをスキップ"]
+    E["<b>新規または安全に再試行可能</b><br/>権限確認・running を先に記録"]
+    Q["<b>前回送信済みの可能性</b><br/>隔離し、配信状況を確認"]
+    F["<b>ルーティングと計画</b><br/>メディア・記憶検索・適宜ツール呼出"]
+    G["<b>表現と審査</b><br/>必要時書き直し、送信可否を判断"]
+    N["<b>能動的に送信しない</b><br/>no_send"]
+    H["<b>Telegram の配信確認</b><br/>sent"]
+    U["<b>配信不明または一部送信</b><br/>隔離し、当面は再送しない"]
+    K["<b>状態を書き戻す</b><br/>completed 記録を保存"]
+    A --> C
+    B --> C
+    C --> D
+    D --> S
+    D --> E
+    D --> Q
+    E -->|書き込み成功| F
+    F --> G
+    G --> N
+    G --> H
+    G --> U
+    N --> K
+    H --> K
+    class A,B entry
+    class D,G work
+    class N,H,K success
+    class Q,U caution
+    class S muted
 ```
 
-モデル ID、サービス、階層、順序、OpenRouter 対応、対話・要約チェーン、embedding 設定、公開編集を許可する接続・推論パラメーターを管理します。native エンジンの `config/runtime/default.json` とは別の設定です。
+</details>
 
-`web/` のコンソールでは、インスタンス別の機密情報を除いたヘルス結果を表示し、GitHub OAuth で公開モデル設定を保存できます。モデル名を変更するとルーティング内の参照も維持します。追加欄は初期状態が空で、候補を選択してから明示的に追加ボタンを押す必要があります。
+- 非公開キューを操作する前に、復旧ブランチをマージしてください。`event_id` が指定されていない場合は、期限超過タスクの追補実行を優先し、次にキューを処理し、最後に期限到来したメンテナンスを確認できます。キュー内では `reply` がほかのイベントより前に並び、`full.json` は 1 バッチで最大 60 項目まで処理します。
+- 送信前に `running` の受領確認を永続化し、書き込めなければ停止します。完了済みまたは隔離済みのイベントはスキップします。安全に再試行できると確認された失敗は、**初回を含めて最大 3 回まで試行**します。
+- 隔離項目を手動で処理するには、まず非公開リポジトリの `.rp/full-receipts/`、チャット履歴、Telegram での実際の配送状況を確認し、その後、対応する受領確認と `rp_delivery_quarantined` フラグを修正してください。再試行上限に達したものは明示的にリセットする必要があります。
+- 非公開メインブランチへの書き戻しに失敗した場合、フレームワークは `bot-staging/*` 復旧ブランチへの書き込みを試みて送信を停止し、後続タスクではまず統合を試みます。強制プッシュしたり、データベースを再構築したりしないでください。
+- タイムアウトによるキャンセルは、期限切れの処理が新しいリクエスト、コールバック、ツール操作を開始するのを防ぐだけで、すでに発行されたネットワーク I/O や書き込みを取り消すことはできません。プロセスグループのハードタイムアウトが最後の境界です。
 
-自分のコンソールをデプロイする手順：
+### メンテナンスとバックアップ
 
-1. 公開 fork を Vercel に import し、Root Directory を `web`、Node.js を `22.x`、インストールを `npm ci`、ビルドを `npm run build`、出力先を `public` に設定します。
-2. `web/.env.example` に従い、`RP_PUBLIC_REPOSITORY`、`RP_PUBLIC_BRANCH`、`RP_APP_ORIGIN`、数値の GitHub 管理者 ID リスト `RP_ADMIN_IDS` を設定します。
-3. 自分の GitHub OAuth App を作り、callback を `https://YOUR_DOMAIN/api/auth/callback/github` にします。Vercel に `GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET`、ランダムな `AUTH_SECRET` を保存します。
-4. 許可リストに含まれ、設定した公開リポジトリへの push 権限を現在も持つアカウントでログインして保存します。
+[完全なエンジン設定](config/runtime/full.json)で期限チェックの間隔を定めています。要約も実行ウィンドウを待つ必要があり、現在のワークフローではインスタンスのローカル時刻に基づいて 00:00–09:00、12:00–14:00、18:00–24:00 の時間帯に開放されます（このリポジトリでは北京時間を使用）。ウィンドウが開いていなければ次回まで待ち、通常の待機は再試行回数から差し引かれません。
 
-OAuth は `read:user public_repo` を要求します。サーバーは書き込み先を設定済みの公開リポジトリに制限し、非公開リポジトリへのアクセス権限を要求しません。モデルキー、キャラクターカード、会話履歴も読み取りません。保存時は Git blob SHA で競合を検出します。保存後の新しいジョブには新設定が適用され、実行中のジョブは checkout 済みのコミットを使い続けます。
-
-**RP provider health** は Cloudflare Cron Trigger により 3 時間ごと、および手動・モデルカタログ変更時に実行されます。各インスタンスに対応する Environment のキーを使用し、`health/<instance>/latest.json` と `history.json` を公開します。チェックでは生成を行いません。緑の結果でも、生成・ストリーミング・ツール利用の成功までは保証しません。
-
-**embedding のモデルや次元を変更しても、既存ベクトルは自動移行されません。** 非互換な変更には別途データ・インデックス移行の計画が必要です。SDK やプロトコルの新しい種類を追加する場合も、公開コードの修正が必要です。詳細は [コンソールの説明](docs/console.md) を参照してください。
-
-## キャラクターの追加と更新
-
-別の非公開データリポジトリ、identity、`io.json` を作り、公開登録簿に項目を追加します。対応する Repository Variable、Environment、必要な Worker バインディングと webhook を設定します。共通ワークフローが行列形式で各インスタンスを実行するため、キャラクターごとの実行コードの複製は不要です。
-
-同じ公開デプロイに属するキャラクターには、次回以降のジョブで共通更新が反映されます。他の利用者の fork は上流との同期が必要です。キャラクター専用の内容は非公開データで変更し、ロジックの問題は公開リポジトリで修正します。機密でない差分は公開設定で表現できますが、完全版のモデルカタログは現在ひとつの公開 JSON を共有します。
-
-既存 Tenshi の JSON、SQLite、FTS、ベクトル、日記はそのまま保持できます。完全版は一時的な実行ビューで公開コードと非公開データを組み合わせます。`prepare` は旧 persona からリテラルを抽出するだけで、非公開ソースを実行しません。[完全版ランタイム](docs/full-runtime.md) と [移行の背景](docs/tenshi-migration.md) を参照してください。
-
-## 保守とバックアップ、障害復旧
-
-| 既定の保守処理 | 間隔 | 結果 |
+| メンテナンス項目 | 間隔 | 結果 |
 | --- | --- | --- |
-| 要約 | 3 時間 | 非公開の知識・記憶・関係性などの状態を更新 |
-| 履歴アーカイブ | 7 日 | 既存形式で過去の履歴を分割保存 |
-| 日次バックアップ | 24 時間 | 非公開リポジトリの Release。日次 7 世代を保持 |
-| 週次バックアップ | 7 日 | 非公開リポジトリの Release。週次 4 世代を保持 |
-| 整理 | 24 時間 | 会話フィールドの整理、ログ圧縮・ローテーション、未参照の古い添付の削除 |
-| 非公開の診断チェック | 24 時間 | 完全版の診断。公開ダッシュボードには別ワークフローを使用 |
+| 要約 | 3 時間（実行ウィンドウの制約あり） | 知識、記憶、関係などの非公開状態を更新 |
+| 履歴アーカイブ | 7 日 | 旧形式で履歴スライスをアーカイブ |
+| 日次バックアップ | 24 時間 | 非公開リポジトリの Release。日次バックアップを 7 個保持 |
+| 週次バックアップ | 7 日 | 非公開リポジトリの Release。週次バックアップを 4 個保持 |
+| クリーンアップ | 24 時間 | チャットフィールドを整理し、ローテーションログを圧縮し、参照されていない古い添付ファイルを削除 |
+| 非公開診断ヘルスチェック | 24 時間 | 完全なランタイムの非公開診断。公開パネルは別途ヘルスチェックワークフローを使用 |
 
-特定の `event_id` を指定しないキュー走査で、実行期限を確認します。正確な時刻の実行は保証しません。ログの機密情報を除去した後、10 MiB 以上の稼働ログをローテーションします。日次整理では残りのログも対象にし、最新の三つのアーカイブ日を保持します。添付ファイルは最低三日間保持し、現在・アーカイブの JSON が参照しているファイルは削除しません。参照データを読み取れなければ削除を中止します。
+アクティビティログはクリーンアップ後、**10 MiB** に達するとローテーションされ、その他のログは毎日のクリーンアップ時にローテーションされます。直近 3 つのアーカイブ日分を保持します。添付ファイルは少なくとも 3 日間保持されます。現在の JSON またはアーカイブ済み JSON から依然として参照されているものは削除しません。参照の読み込みに失敗した場合は削除を停止します。
 
-バックアップは対象リポジトリの非公開設定を確認してから ZIP をアップロードします。SQLite には整合性のあるスナップショット API を使用し、公開 artifact として配布しません。手動実行は `rp-core full --task daily-backup` または `weekly-backup` に、非公開の `--data-root`、対応する資格情報、明示的な `RP_ALLOW_LIVE=1` を指定します。
+バックアップ時は、まず対象リポジトリが非公開リポジトリであることを確認し、SQLite の一貫スナップショット API でデータベースをコピーしてから ZIP にまとめ、非公開 Release にアップロードします。手動バックアップには `rp-core full --task daily-backup` または `weekly-backup` を使用し、非公開の `--data-root`、認証情報、および明示的な `RP_ALLOW_LIVE=1` を指定してください。
 
-復旧時の原則：
+## モデルとコンソール
 
-- 完了を確認済みのイベントはスキップします。Telegram に届いた可能性があるイベントは隔離し、確認なしに再実行しません。
-- 送信前の失敗と判定できる返信、および安全に再試行できる保守イベントには、既定で最大三回のキュー再試行上限を設けます。
-- 非公開の `.rp/full-receipts/`、履歴、Telegram を照合してから、対応する処理結果と `rp_delivery_quarantined` マーカーを手動で修正します。再試行回数の上限に達した場合は明示的なリセットも必要です。
-- 非公開 main への永続化に失敗したら `bot-staging/*` の復旧ブランチへの保存を試み、追加の送信を止めます。次回ジョブでは staging を先に取り込みます。force push やデータベース再構築で競合を隠さないでください。
-- キャンセルは期限切れ処理による新たなリクエスト、コールバック、ツール動作を防ぎます。開始済みのネットワーク I/O や書き込みを遡って取り消すことはできず、プロセスグループの強制タイムアウトを最後の境界として残します。
+コンソールのヘルスチェックがグリーンになったこと、私も嬉しいです。でも、これで万事OKと考えるのはまだ早いです。ヘルスチェックがグリーンなのは、サービスが今回のチェックに応答できたというだけです。上流モデルの生成は依然としてエラーになる可能性があり、ストリーミング接続は途中で切れる可能性があり、ツール呼び出しも権限やパラメーター、ダウンストリームのインターフェースで止まることがあります。最近安定しているかどうかを本当に判断したいなら、直近最大500回の試行の集計を確認し、失敗がどの経路に集中しているかを見てください。
 
-## 開発と検証
+フルエンジンは公開モデルカタログを [`model-config.json`](src/rp_core/compat_runtime/model-config.json) から読み込みます。Claude、GPT、Gemini、Grok、DeepSeek、GLM、Kimi などは設定に従って接続され、公式、OpenRouter、MagmaRouter、またはプロキシ経路を利用できます。ネイティブエンジンは別に `config/runtime/default.json` を読み込みます。
+
+変更したい内容がある場合は、まず変更すべき場所を特定してください。
+
+| 変更したいこと | コンソールで確認する場所 |
+| --- | --- |
+| この文を誰に処理させるか | モデルレジストリ、会話ルーティング。会話は `max`、`high`、`medium`、`low`、`minimal` の5段階に分かれています |
+| 判断、事前ルーティング、レビュー、要約を誰に担当させるか | 判断モデル、補助モデル |
+| どのプロバイダーを先に使うか、どの経路でエラーが出たら切り替えるか、同じモデルが別の場所で何と呼ばれているか | プロバイダー経路、プロキシマッピング。実際に有効にする経路に合わせて [Secrets](docs/provider-secrets.md) を設定してください |
+| 記憶検索に使う embedding | システム設定。**モデルや次元を変更しても既存のベクトルは自動移行されません**。先にインデックスの移行を計画してください |
+
+[オンラインコンソール](https://rp-core.hisoutenshi.uk/)では、このリポジトリの結果を表示しています。自分の [`web/`](web/) をデプロイすると、GitHub OAuth 経由で変更を自分の公開 fork に保存できます。名前を変更すると、ルーティングの参照も同期されます。モデルを追加するときは、候補を選んだあとに「追加」もクリックする必要があります。
+
+ヘルスチェックは **RP provider health** ワークフローによって実行されます（定期実行、手動実行、またはカタログ変更後に起動）。各インスタンスの Environment にある key を使って生成を伴わないチェックを行い、プライベートリポジトリの `data/provider_call_history.json` を読み取ります。コンソールには、公開リポジトリ内の以下の3つのマスク済み結果だけが表示されます。
+
+```text
+health/<instance>/latest.json
+health/<instance>/history.json
+health/<instance>/calls.json
+```
+
+`calls.json` は直近最大500回の試行を集計し、判断呼び出しも含みます。詳細はプライベートリポジトリに残ります。
+
+### コンソールを自分でデプロイする
+
+1. Vercel で公開 fork をインポートし、Root Directory を `web`、Node.js を `22.x` に設定します。インストールは `npm ci`、ビルドは `npm run build`、出力ディレクトリは `public` です。
+2. `web/.env.example` に従って、`RP_PUBLIC_REPOSITORY`、`RP_PUBLIC_BRANCH`、`RP_APP_ORIGIN`、および数値の GitHub 管理者 ID リストである `RP_ADMIN_IDS` を設定します。
+3. GitHub OAuth App を作成し、コールバック URL に `https://YOUR_DOMAIN/api/auth/callback/github` を設定します。Vercel には `GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET`、ランダムな `AUTH_SECRET` を設定します。
+4. 「許可リストに含まれ、かつ対象の公開リポジトリに push 権限を持つ」アカウントでログインして保存します。
+
+OAuth は `read:user user:email public_repo` を要求します（`user:email` は、メールアドレスを非公開にしているアカウントのプライマリメールを取得するためのものです。これがないと、ログイン時に `error=Configuration` と表示される場合があります）。サーバー側は設定された公開リポジトリにのみ書き込み、競合チェックには Git blob SHA を使用します。プライベートリポジトリの権限は要求せず、モデルの key、キャラクターカード、チャット履歴も読み取りません。保存後の新しいタスクは新しいコミットを使い、実行中のタスクはチェックアウト済みの古いコミットを使い続けます。詳細は[コンソールの説明](docs/console.md)を参照してください。
+
+### キャラクターをもう1人追加する
+
+キャラクターを追加したい場合は、既存のプライベートリポジトリに無理やり押し込まないでください。新しいキャラクター用にプライベートリポジトリを新設し、独立したインスタンスを実行します。ペルソナ、記憶、データはそれぞれ別にしつつ、フレームワークのコードとモデルカタログは共有できます。同じ機能を何度もメンテナンスせずに済みます。[`config/instances.json`](config/instances.json) にレコードを1件追加し、専用のリポジトリ変数、Environment、エントリー Worker、webhook を設定してください。キューを定期的にスキャンする必要がある場合は、新しいインスタンスの起動も忘れずに設定してください。共有ワークフローはインスタンスごとにキューに入ります。
+
+同じデプロイ環境では、以降のタスクは更新後のフレームワークを使用します。自分の fork は引き続き自分で上流に同期する必要があります。私の好物を変更したい場合は、プライベートのキャラクターカードを編集してください。リポジトリ全体のキャラクターまで一緒に桃好きにしないように。
+
+## トラブルシューティング
+
+私から返事が来ない場合、まずクエスチョンマークを5つも連投せず、次の順番で確認してください。
+
+1. `identity.json` の `allowed_user_ids` / `chat_id` があなた自身になっているか。`RP_LIVE_ENABLED` が GitHub と Worker の両方で true になっているか。
+2. エントリー Worker の `GET /health`、Telegram webhook の `secret_token`、`KV` バインディング、`DATA_TOKEN` の権限。
+3. 2つ目の Worker を再デプロイしたか、Cron は `0 * * * *` か、`PUBLIC_REPOSITORY` と `DISPATCH_TOKEN` がどのリポジトリを指しているか。
+4. まず **Run private characters** の最新実行のログを確認します。同じキャラクターを別の古いエントリーポイントが同時に処理していないことを確かめてください。
+5. キューの滞留は `.rp/full-receipts/` と隔離マーカーを確認します。書き戻しの競合は `bot-staging/*` を確認し、`main` を強制 push しないでください。
+
+## 開発とドキュメント
+
+リポジトリのルートディレクトリで、以下のチェック群を実行します。テストでは合成データ、モック、一時データベース、ローカル Git remote を使用します。
 
 ```bash
 uv sync --locked --extra dev --extra full
@@ -349,23 +374,40 @@ uv run --no-sync python scripts/export_schemas.py --check
 uv run --no-sync python scripts/audit_public.py
 uv run --no-sync python scripts/review_runtime_manifest.py --check
 node scripts/build_cloudflare.mjs --check
+node scripts/build_readme_diagrams.mjs --check
 uv run --no-sync python -m build --no-isolation
 ```
 
-コンソール：
+互換スイートは、まず現在の編集可能モデルディレクトリを検証し、その後、隔離環境で固定された履歴ディレクトリを使って過去の回帰を実行します。これにより、Web 側でモデル名を変更しただけで、履歴にハードコードされた部分によって誤って失敗するのを防ぎます。
+
+コンソールをテストするには Node.js 22.x を使用します。
 
 ```bash
-cd web
-npm ci
-npm test
-npm run build
+npm ci --prefix web
+npm test --prefix web
+npm run build --prefix web
 ```
 
-テストには合成データ、mock、一時データベース、ローカル Git remote を使用します。互換テストは現在の編集可能なモデルカタログを検証した後、隔離環境の固定された過去のカタログで旧回帰テストを実行します。過去のモデル名のハードコードによって、正当なコンソール上の改名が拒否されることを防ぎます。
+`rp-core full --task shadow` のデフォルトの `selfcheck` は、オフラインの依存関係チェックにすぎません。明示的に `--shadow-task probe` を追加すると、実際のサービスにアクセスします。`--shadow-task reply` は実際にモデルを呼び出して合成返信を生成します（費用が発生する場合があります）が、Telegram 送信はシャドウトランスポートに置き換えられます。shadow が正常に動作し、テストがすべてグリーンであっても、本番検証や負荷検証が完了したことを意味するわけではありません。
 
-`rp-core full --task shadow` は、既定ではオフラインの `selfcheck` を行います。`--shadow-task probe` を明示すると実際のサービスにアクセスします。`--shadow-task reply` は実際のモデルで合成返信を生成し、料金が発生する可能性がありますが、Telegram 送信は影のトランスポートに置換されます。shadow の成功やテストの通過は、本番の全機能・負荷試験を完了したことを意味しません。
+<details>
+<summary>リポジトリ構成と図のメンテナンス</summary>
 
-README の画像は各言語の折りたたみ内のソースから生成します。生成手順とブラウザー設定は [図の保守手順](docs/diagrams/README.md) を参照してください。
+```text
+src/rp_core/                  公开宿主、协议、I/O 与执行逻辑
+src/rp_core/compat_runtime/   完整引擎、公共模型目录与来源清单
+config/                      实例注册表和运行配置
+integrations/cloudflare/     完整/轻量入口、定时触发器与单文件产物
+web/                         Vercel OAuth 模型控制台
+health/                      允许公开的脱敏探活结果
+schemas/                     版本化 JSON Schema
+scripts/                     构建、验证、探活与审查工具
+tests/                       框架与入口回归
+validation/                  合成兼容回归及固定历史夹具
+docs/                        架构、接入、接口与恢复说明
+```
+
+図は Mermaid CLI の ELK レイアウトでレンダリングし、折れ線は水平方向と垂直方向のいずれかにのみ進みます。3 言語の README にある折りたたみセクションの図ソースを編集した後は、リポジトリのルートディレクトリで Node.js 22 を使って以下の 3 つのコマンドを実行し、6 枚の PNG と検証マニフェストを再生成します。ブラウザー設定については[図のメンテナンス手順](docs/diagrams/README.md)を参照してください。
 
 ```bash
 npm ci --prefix docs/diagrams
@@ -373,31 +415,28 @@ npm run build --prefix docs/diagrams
 npm run check --prefix docs/diagrams
 ```
 
-## 構成、ドキュメント、ライセンス
-
-```text
-src/rp_core/                  公開ホスト・プロトコル・I/O・実行ロジック
-src/rp_core/compat_runtime/   完全版エンジン・公開モデルカタログ・出典一覧
-config/                      インスタンス登録簿・実行設定
-integrations/cloudflare/     完全版・軽量入口と Dashboard 用バンドル
-web/                         Vercel の OAuth モデルコンソール
-health/                      公開を許可されたヘルス結果
-schemas/                     バージョン管理された JSON Schema
-scripts/                     ビルド・検証・ヘルス確認・レビュー用ツール
-tests/                       フレームワーク・入力経路の回帰テスト
-validation/                  合成の互換テスト・過去の固定 fixture
-docs/                        アーキテクチャ・接続・インターフェース・復旧
-```
+</details>
 
 | ドキュメント | 内容 |
 | --- | --- |
-| [完全版ランタイム](docs/full-runtime.md) | 完全な機能、旧配置、本番接続、切り替え |
-| [コンソール](docs/console.md) | OAuth、公開カタログ、ヘルス確認、Vercel 設定 |
-| [データインターフェース](docs/private-adapter.md) | 宣言型の非公開データ I/O。一部は native エンジン向け |
-| [native エンジンのデプロイ](docs/deploy.md) | 軽量ポーリングと webhook の構成 |
-| [rp/1 プロトコル](docs/protocol-v1.md) | 処理の調整と任意の標準入出力拡張 |
-| [互換性](docs/compatibility.md) | データ・プロトコルの互換方針 |
-| [セキュリティ境界](docs/security-and-review.md) | 公開・非公開の境界と信頼モデル |
-| [レビュー修正](docs/review-fixes.md) | R1–R10 の修正、性能改善、検証範囲 |
+| [フルランタイム](docs/full-runtime.md) | 全機能、旧レイアウト、正式な接続と切り替えの詳細 |
+| [コンソール](docs/console.md) | OAuth、公開モデルカタログ、ヘルスチェック、Vercel の設定 |
+| [データインターフェース](docs/private-adapter.md) | 宣言型のプライベートデータ I/O。一部はネイティブエンジン向けです |
+| [天気スナップショット](docs/weather.md) | QWeather の JWT、時間予報・日次予報と CN AQI、定期更新およびスナップショット |
+| [ネイティブエンジンのデプロイ](docs/deploy.md) | 軽量ポーリングと webhook 経路 |
+| [モデル経路の Secrets](docs/provider-secrets.md) | プロバイダー、プロキシ、Secret 設定のリファレンス |
+| [rp/1 プロトコル](docs/protocol-v1.md) | オーケストレーションおよびオプションの標準入力・出力拡張インターフェース |
+| [互換性の約束](docs/compatibility.md) | データおよびプロトコルの互換性に関する取り決め |
+| [セキュリティ境界](docs/security-and-review.md) | 公開／プライベートの境界と信頼モデル |
+| [レビュー修正](docs/review-fixes.md) | R1–R10 の修正、パフォーマンス最適化、検証の境界 |
+| [コミットの身元](docs/commit-identity.md) | 公開メンテナンスタスクおよびプライベートロールによるコミットの署名設定 |
 
-本リポジトリのすべてのプロジェクトコード、ドキュメント、独自サンプル、生成物には [AGPL-3.0-only](LICENSE) を統一して適用します。同じ著作権者がこのライセンスでの公開を許諾した Tenshi 由来のコードも含み、別の寛容なライセンスによる例外は設けません。出典と著作権表示は [NOTICE](NOTICE)、独自のライセンスを保持する外部パッケージについては [依存関係のライセンス境界](THIRD_PARTY_LICENSES.md) を参照してください。公開サンプルには、元プロジェクトの非公開会話、データベース、資格情報、スタンプ素材を含めません。
+では、続きは道中で話しましょう。
+
+何でまだ立ってるの？わたくし、もう帽子をかぶり終えたわよ。
+
+## ライセンス
+
+本リポジトリのすべてのプロジェクトコード、ドキュメント、オリジナルの例、および生成リソースは、[AGPL-3.0-only](LICENSE) を統一的に採用しています。同一の著作権者がこのライセンスの下でリリースすることを許諾した Tenshi 派生コードも含まれ、別途寛容なライセンスの例外は設けていません。出典および著作権に関する説明は [NOTICE](NOTICE) を参照してください。外部依存関係はそれぞれのライセンスを保持しており、詳細は[依存ライセンスの境界](THIRD_PARTY_LICENSES.md)を参照してください。公開例には、元プロジェクトの非公開履歴、データベース、鍵、ステッカー素材は含まれていません。
+
+本リポジトリの Web コンソールは `https://rp-core.hisoutenshi.uk/` として運用される際、メインサイトの[利用規約](https://hisoutenshi.uk/terms-and-conditions/)、[プライバシーポリシー](https://hisoutenshi.uk/privacy-policy/)、[テキストコンテンツ条項](https://hisoutenshi.uk/terms-and-conditions/#content-license)も同時に適用されます。コードライセンスは AGPL-3.0-only のままであり（テキストの No Capture 制限の対象外）、一方、メインサイトのポリシーに基づくオリジナルの非コード Web テキストは All Rights Reserved + No Capture（ここでの NC は NonCommercial ではなく No Capture を指します）として提供されます。メインサイトのポリシーは、`hisoutenshi.uk` 配下の既存および将来のすべてのサブドメインと、ルートドメイン配下の既存および将来のすべてのフォルダー／パスを包括的に対象としており、新しいサブドメインやディレクトリは、一覧を個別に更新することなく自動的に対象へ含まれます。

@@ -5,11 +5,11 @@
   "deterministicIDSeed": "rp-core-readme",
   "fontFamily": "Arial, 'Noto Sans CJK SC', 'Noto Sans CJK JP', 'Hiragino Sans GB', 'Hiragino Kaku Gothic ProN', sans-serif",
   "themeVariables": {
-    "fontSize": "18px",
-    "primaryColor": "#eff6ff",
-    "primaryTextColor": "#172554",
-    "primaryBorderColor": "#2563eb",
-    "lineColor": "#475569",
+    "fontSize": "17px",
+    "primaryColor": "#f8fafc",
+    "primaryTextColor": "#182c42",
+    "primaryBorderColor": "#9eafc1",
+    "lineColor": "#576f89",
     "secondaryColor": "#f0fdf4",
     "tertiaryColor": "#f8fafc",
     "clusterBkg": "#f8fafc",
@@ -19,10 +19,18 @@
   "flowchart": {
     "htmlLabels": true,
     "curve": "linear",
-    "nodeSpacing": 36,
-    "rankSpacing": 56,
-    "padding": 18,
+    "nodeSpacing": 32,
+    "rankSpacing": 38,
+    "padding": 14,
     "useMaxWidth": false,
-    "wrappingWidth": 280
-  }
+    "wrappingWidth": 370,
+    "diagramPadding": 24
+  },
+  "layout": "elk",
+  "elk": {
+    "mergeEdges": false,
+    "forceNodeModelOrder": true,
+    "considerModelOrder": "NODES_AND_EDGES"
+  },
+  "themeCSS": ".node rect {rx: 9px; ry: 9px; stroke-width: 1.4px;} .flowchart-link {stroke-width: 1.6px;} .entry rect {fill:#eaf1ff;stroke:#7099d6;} .work rect {fill:#173962;stroke:#173962;} .work .nodeLabel, .work .nodeLabel p {color:white !important;} .privateData rect, .success rect {fill:#e2f6f1;stroke:#429a89;} .caution rect {fill:#fff2db;stroke:#d49843;} .muted rect {fill:#f1f3f6;stroke:#b2bdc9;}"
 }

@@ -100,14 +100,15 @@ TELEGRAM_TOKEN、GITHUB_TOKEN、REPO_NAME。其他供应商的 Secret 名称原�
 
 Worker 先把消息全文、引用、附件和定时 note 写入私密 inbox，再向公开仓派发
 仅 instance_id、event_id；不再向旧 Calling 或旧私密引擎 fallback。
-公开仓定时任务默认每 15 分钟处理 inbox 和公开配置中的维护间隔；Worker 的
-分钟级随机/定时调度可独立启用。所有同角色任务共用 concurrency group。
-full.json 默认交由 Worker 做分钟级感知轮询，不再额外执行 15 分钟感知，避免双重轮询。
+角色工作流只响应手动运行和 `rp_event`。指定 `event_id` 时只处理对应事件。
+不指定时才扫描 inbox 和检查到期维护。同一实例的角色工作流共用并发组。
+分钟级随机和定时感知由入口 Worker 的独立 Cron Trigger 驱动。
 
 ## 调度与追赶（Cloudflare scheduler）
 
-定时入口只有一个：Cloudflare Worker 的 Cron Trigger `0 * * * *`。Worker 自己决定每个
-整点做什么，GitHub 仓内不再保留 `schedule:`：
+另行部署 [Cloudflare 调度器](../integrations/cloudflare/provider-health-trigger.mjs)，
+设置每小时整点触发的 Cron Trigger `0 * * * *`。入口的 `dashboard-worker.mjs` 不包含
+这个调度器。GitHub 工作流没有 `schedule:`，以下任务的定时派发由调度器负责。
 
 - 探测：`hour % PROBE_INTERVAL_HOURS == 0`（默认 3）时派发 `rp_provider_health`；
 - 天气：`WEATHER_REFRESH_HOURS` 命中的整点（默认 `*`，即每小时）派发 `rp_weather_refresh`，

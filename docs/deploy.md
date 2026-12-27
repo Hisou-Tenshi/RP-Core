@@ -4,14 +4,17 @@
 
 ## 不需要服务器的路径
 
-Fork 公开框架 + 私密角色数据仓 + 凭证配置，即可使用 GitHub-hosted runner 的 Telegram 轮询模式。默认每 15 分钟检查一次；定时运行可能延迟，不提供实时性承诺。
+使用 Telegram 轮询时，在公开 fork 的 `config/instances.json` 中将目标实例的
+`runtime` 设为 `config/runtime/default.json`，并使用原生引擎的私密数据仓。
+每次启动角色工作流才会轮询。当前工作流没有 GitHub 定时任务，可手动运行，
+或按[主 README](../README.md#部署完整引擎)部署独立调度器来派发不带 `event_id` 的 `rp_event`。
 
 GitHub 当前对公开仓的标准 hosted runner 免费；这不包括模型 API、较大型 runner 或其他服务费用。官方说明：
 
 - https://docs.github.com/en/actions/concepts/billing-and-usage
 - https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows
 
-Fork 后定时工作流默认禁用，需要在 Actions 启用。公开仓长期无活动也可能停用定时工作流，应检查运行状态。
+在 fork 的 Actions 中启用工作流，完成配置后将仓库变量 `RP_LIVE_ENABLED` 设为 `true`。
 
 ## 配置一次角色
 
@@ -47,7 +50,7 @@ Fork 后定时工作流默认禁用，需要在 Actions 启用。公开仓长期
 
 ## 可选低延迟 webhook
 
-公开 integrations/cloudflare/telegram.mjs 可部署到自己的 Cloudflare Worker；私密角色仓不新增代码。该模式仍需要自己的 Cloudflare 账户，属于轮询之外的可选入口。
+将实例的 `runtime` 改为 `config/runtime/webhook.json`，把公开仓的 `integrations/cloudflare/telegram.mjs` 部署到自己的 Cloudflare Worker。私密角色仓不新增代码。
 
 Worker 普通变量：DATA_REPOSITORY、PUBLIC_REPOSITORY、INSTANCE_ID，可选 DATA_BRANCH=main。DATA_REPOSITORY 指自己的私密数据仓，PUBLIC_REPOSITORY 指自己的公开 fork。
 

@@ -1,163 +1,20 @@
 # RP-Core
 
-**One public roleplay framework. Multiple private repositories containing character data only.**
+[简体中文](README.md) · [English](README.en.md) · [日本語](README.ja.md)　｜　[Model & Liveness Console](https://rp-core.hisoutenshi.uk/)
 
-[简体中文](README.md) · [English](README.en.md) · [日本語](README.ja.md)
+> Tenshi, let's go for a walk today.
 
-RP-Core centralizes model integrations, routing, tools, memory, messaging, maintenance, and workflows in a public repository. Character cards, personal conversations, diaries, databases, and runtime state live in separate private repositories. Deployment platforms inject credentials through Secrets. A shared framework update reaches every character in that deployment on subsequent runs.
+Sure. Wait while I grab a hat. ... What? You're using that line to test the program?
 
-The project uses **AGPL-3.0-only**. The current package version is **0.3.0**. Tenshi is an independently written example; the original user's private character instructions and personal history are not included.
+Then I'm going too. The invitation's already written into the example—no backing out now.
 
-[Model and health console](https://rp-core-console.vercel.app) · [Full runtime](docs/full-runtime.md) · [Console deployment](docs/console.md) · [Review fixes](docs/review-fixes.md) · [Commit identity](docs/commit-identity.md)
+**RP-Core is a framework for letting a character stay with you over the long term in a Telegram private chat.** One public codebase can host several characters, each with their persona, memory, and diary stored in separate repositories. Try me first, why don't you—once you've seen how I reply, you can decide who gets the space.
 
-## Contents
+[Offline Demo](#offline-demo) · [Full Engine](#full-engine) · [Deployment](#deploy-the-full-engine) · [Messages and Receipts](#messages-and-receipts) · [Models and Console](#models-and-console) · [Troubleshooting](#troubleshooting) · [Development and Docs](#development-and-documentation)
 
-- [Design and data boundaries](#design-and-data-boundaries)
-- [Architecture and execution flow](#architecture-and-execution-flow)
-- [Capabilities and runtime modes](#capabilities-and-runtime-modes)
-- [Offline quick start](#offline-quick-start)
-- [Deploy the full engine](#deploy-the-full-engine)
-- [Model configuration and visual console](#model-configuration-and-visual-console)
-- [Add characters and upgrade](#add-characters-and-upgrade)
-- [Maintenance, backups, and recovery](#maintenance-backups-and-recovery)
-- [Development and verification](#development-and-verification)
-- [Repository layout, documentation, and licensing](#repository-layout-documentation-and-licensing)
+## Offline Demo
 
-## Design and data boundaries
-
-| Location | Contents |
-| --- | --- |
-| Public RP-Core repository or your public fork | All execution code, built-in I/O drivers, public model catalog, nonsecret endpoints and routing settings, shared prompt templates, Workers, console, and Actions workflows |
-| A separate private repository for each character | Character identity and specific instructions, authorized users, conversations, diaries, knowledge, relationship state, SQLite/vector caches, attachments, sticker catalog, inbox, and execution receipts |
-| GitHub Environment / Cloudflare / Vercel Secrets | Model keys, Telegram tokens, private repository credentials, OAuth credentials, and session secrets |
-| Public `health/` directory | Allowlisted health results, public model identifiers, timestamps, and numeric statistics; no raw upstream responses or credentials |
-
-A private repository's `io.json` declares a version, data format, and permitted file bindings. New characters do not need copies of Python adapters, model gateways, database implementations, or workflows. Standard deployment does not import private Python modules or load the private repository's `.env`.
-
-Public code must read private data during execution. Owners therefore still need to trust the selected framework commit, Actions, and execution platform. A private repository's visibility does not hide its data from an authorized runtime.
-
-## Architecture and execution flow
-
-The Mermaid source in this README is authoritative. Regenerate the images after editing it; do not edit images separately.
-
-### Architecture
-
-![Architecture diagram](docs/diagrams/architecture.en.png)
-
-<details>
-<summary>Mermaid source (authoritative)</summary>
-
-<!-- rp-diagram: architecture.en -->
-```mermaid
-flowchart TB
-    User["User / Telegram"]
-    Model["Model and tool services"]
-    Secrets["Platform Secrets<br/>Credentials isolated by character"]
-
-    subgraph Public["Public framework repository / your fork"]
-        Code["Shared engine, I/O, routing and maintenance"]
-        Config["Model catalog and instance registry"]
-        Actions["GitHub Actions<br/>Separate queue per character"]
-        Health["Sanitized health results"]
-    end
-
-    subgraph Private["Separate private character repositories A / B / …"]
-        Card["Character card and authorization"]
-        Inbox["Durable inbox"]
-        State["History, memory, diary, attachments and receipts"]
-        Backup["Private Release backups"]
-    end
-
-    Worker["Cloudflare Worker<br/>Webhook, batching and scheduled perception"]
-    Console["Vercel console<br/>GitHub OAuth"]
-
-    User --> Worker
-    Worker -->|"Persist message content first"| Inbox
-    Worker -->|"instance_id / event_id only"| Actions
-    Config --> Actions
-    Code --> Actions
-    Secrets -.-> Actions
-    Secrets -.-> Worker
-    Actions -->|"Read after authorization"| Card
-    Inbox --> Actions
-    Actions <-->|"Retrieval, generation and tool calls"| Model
-    Actions -->|"Reply"| User
-    Actions <-->|"Private state persistence"| State
-    Actions --> Backup
-    Actions --> Health
-    Health --> Console
-    Console -->|"Authorized public config commits"| Config
-```
-
-</details>
-
-The private repository is temporarily checked out on the runner. Message content, databases, and runtime logs are not published as public Actions artifacts. Full-engine backups are uploaded only to Releases in the character repository after verifying that repository is private.
-
-### How a message is processed
-
-![Message execution flowchart](docs/diagrams/execution.en.png)
-
-<details>
-<summary>Mermaid source (authoritative)</summary>
-
-<!-- rp-diagram: execution.en -->
-```mermaid
-flowchart TD
-    A["1. Telegram message / perception trigger"] --> B["2. Worker validates ingress and identity<br/>Messages may be batched"]
-    B --> C["3. Persist to the private inbox first"]
-    C --> D["4. Dispatch an opaque event ID to public Actions"]
-    Timer["Queue recovery scan every 15 minutes"] --> E
-    D --> E["5. Resolve the instance and inject credentials<br/>Verify private repo; check out code and data"]
-    E --> F{"6. Inspect the private receipt"}
-    F -->|"Completed"| Skip["Skip duplicate event"]
-    F -->|"Previous delivery may have occurred"| Q["Quarantine event and history entry<br/>Continue independent work"]
-    F -->|"New / retry allowed"| G["7. Persist running receipt before delivery"]
-    G --> H["8. Parallel image analysis, routing and intent<br/>Retrieve memory, search and location as needed"]
-    H --> I["9. Generate an inner plan<br/>Execute controlled tools within an active call"]
-    I --> J["10. Tool-free wording, evaluation and rewriting"]
-    J --> K{"11. Decide this turn's action"}
-    K -->|"Choose not to send"| N["Confirm no_send"]
-    K -->|"Send"| L["Telegram streaming edits / segments / stickers<br/>Check actual delivery results"]
-    L -->|"Confirmed delivery"| M["12. Persist history and completed receipt"]
-    N --> M
-    L -->|"Unknown result / partial failure"| Q
-    M --> O["13. Run due maintenance during queue scans<br/>Summary, archive, backup, cleanup and probe"]
-    Q --> O
-```
-
-</details>
-
-The diagram shows the full engine's main boundaries; public configuration controls individual branches. `replied_flag`, nonempty reply text, and successful generation alone do not prove Telegram delivery. Ambiguous delivery is quarantined while independent tasks continue; an isolated event only leaves a warning and is skipped on later runs, so a nonzero exit status is reserved for unrecoverable failures. Failure to persist the guard before delivery stops execution immediately.
-
-## Capabilities and runtime modes
-
-### Full engine
-
-`config/runtime/full.json` uses the public compatibility runtime for the existing Tenshi feature set and data layout:
-
-- Claude, GPT, Gemini, Grok, DeepSeek, GLM, and other configured models, with OpenRouter, MagmaRouter, proxies, and failover. Selected adapted routes support Responses.
-- Two-stage inner planning and outward expression, intentional silence, streaming edits, segmented replies, stickers, and reactions. Evaluation and rewriting cannot execute write tools.
-- Image, document, and audio attachment handling, album batching, quoted messages, web search, weather, and location context. Actual capabilities depend on the selected models and services.
-- SQLite, FTS, FAISS, Qwen embeddings, process-local deduplication of identical embedding requests, and batch caching.
-- Diaries, partitioned knowledge, summaries, context compression, relationship evidence and reflection, deferred intent, and random/scheduled perception.
-- Git persistence and staging recovery, receipt quarantine, log rotation, attachment reference protection, and private backups.
-
-**The full engine supports one user and that user's private Telegram chat per private data repository.** Multiple users or different chat targets are rejected explicitly. Multiple characters use separate repositories and registered instances.
-
-### Choose a configuration
-
-| Configuration | Engine and ingress | Intended use |
-| --- | --- | --- |
-| `config/runtime/full.json` | Full engine; consumes private inbox, usually fed by `full.mjs` | Full capabilities and existing data reuse |
-| `config/runtime/offline.json` | Smaller native engine; scripted model, file output, local persistence | Offline demo without APIs or Telegram |
-| `config/runtime/default.json` | Smaller native engine; Telegram polling | Lightweight text roleplay |
-| `config/runtime/webhook.json` | Smaller native engine; polling disabled, queued events | Lightweight ingress using `telegram.mjs` |
-
-The `driver` in `io.json` selects the data format; runtime configuration selects the engine. The full engine requires canonical `tenshi-v1` bindings and rejects custom `session_map` or arbitrary path replacements. The native engine retains its mapping support.
-
-## Offline quick start
-
-Install Git, Python **3.11+**, and `uv`. Console development additionally requires Node.js **22.x**.
+Install Git, Python **3.11+**, and `uv`. You won't need an API key this time, and you don't have to set up a Telegram bot first.
 
 ```bash
 git clone https://github.com/Hisou-Tenshi/RP-Core.git
@@ -167,32 +24,111 @@ uv run --no-sync rp-core init-instance --path instance --demo-event
 uv run --no-sync rp-core run --config config/runtime/offline.json --data-root instance
 ```
 
-This uses a newly written short Tenshi card, a fictional message, and fixed scripted output. It does not call a real model or send Telegram messages. Output is written to `instance/state/outbox.jsonl`; replaying the same event does not generate another reply. The example demonstrates the native engine's data boundary and idempotency, not every full-engine capability.
+On the first run, the result contains `"processed":1`. The [walk invitation](src/rp_core/demo.py) has only one entry—so why are there two lines in the output file `instance/state/outbox.jsonl` for the [example](config/runtime/offline.json)? Take a look at the `text` inside.
+
+```text
+哼，正好本小姐也想出去走走。
+走吧，路由你来带。
+```
+
+I just like saying it in two messages. Now **rerun only the last command**; this time it's `"processed":0`, and the file still has two lines. Saying two things is a far cry from replying to the same message twice, isn't it?
+
+Let's be clear: those two lines are hard-coded in the script. If you leave it to me to improvise, we could argue about where to go until dark.
+
+## Full Engine
+
+### If You Really Do Come Out with Me
+
+Send me photos of whatever you see along the way—single photos or whole albums are both fine. Wait, in that last one, was the grilled dango stall still open? If you quote that earlier line, “This is the place,” I can see which message you mean, too. Images use the corresponding model route according to the configuration, while **audio and video go through the native Gemini SDK route**. I can read documents, and if you need to look up something new, I can use web search as well.
+
+First, don't just send me a photo of a dark cloud and ask whether it's going to rain where you are. The Sword of Hisou can read temperaments, but you need to tell me where you are. Once location and weather services are configured, chat first reads `data/weather_context.json` from the private repository. Only when the snapshot is missing, stale, or the observation point has changed does it query in real time according to the configuration. Mainland China can use QWeather, obtaining forecasts, air quality, and alerts through JWT authentication; other regions, or cases where QWeather credentials are incomplete, can use OpenWeather. See [Weather Snapshots](docs/weather.md).
+
+I think through how to respond first. Memory lookups and calls to controlled tools are both placed in the planning stage; once it reaches expression, evaluation, and rewriting, write-capable tools are turned off. When it's actually sent, I can stream-edit, split messages, send stickers, or add reactions. There are also times when I feel I should be quiet for a while. ... There are—`no_send` is written in there too.
+
+If you say “call me later,” I really will come find you. Remember to configure minute-level sensing and schedule synchronization for the ingress Worker. Things we've talked about leave behind summaries, knowledge chunks, relationship reflections, and deferred intentions; retrieval uses SQLite, FTS, FAISS, and Qwen embedding. Diaries are archived by month to `data/archive/tenshi_diary-YYYY-MM.json`, and I can look back through earlier months too.
+
+I can look through them. What are you staring at my diary for?
+
+### What Goes Where
+
+The public fork contains the shared engine, workflows, model catalog, and console. **Each private data repository in the full engine serves only one user and that user's single Telegram private chat**; character cards, authorization lists, messages, attachments, memories, diaries, and receipts all stay in their own repositories. The public example is a separately written short character card.
+
+![Architecture diagram](docs/diagrams/architecture.en.png)
+
+<details>
+<summary>Mermaid source (basis for modifications)</summary>
+
+<!-- rp-diagram: architecture.en -->
+```mermaid
+flowchart TB
+    W["<b>Entry Worker</b><br/>Telegram DM · proactive sensing"]
+    S["<b>Scheduler Worker</b><br/>Hourly task check on the hour"]
+    Q["<b>Write to private inbox</b><br/>Dispatch instance and event IDs"]
+    P["<b>Dispatch by schedule</b><br/>Wake instance or run standalone job"]
+    R["<b>Role workflow · instance.yml</b><br/>Read catalog · queues · maintenance"]
+    J["<b>Standalone workflow</b><br/>Weather · probe · monthly keepalive"]
+    M["<b>Models & tools</b><br/>Retrieval & generation"]
+    T["<b>Telegram</b><br/>Send or edit replies"]
+    D["<b>Private role repo</b><br/>Memory · receipts · weather snapshots"]
+    V["<b>Web console</b><br/>View redacted liveness & call stats"]
+    C["<b>Public model catalog</b><br/>Authorize and save via GitHub OAuth"]
+    W --> Q
+    S --> P
+    Q --> R
+    P --> R
+    P --> J
+    R <--> M
+    R --> T
+    R <--> D
+    J --> D
+    J --> V
+    V --> C
+    class W,S entry
+    class R,J work
+    class Q,D privateData
+```
+
+</details>
+
+Standard deployment reads and writes data only as declared in `io.json`; it does not import the private repository's Python or load its `.env`. The private repository is not visible to outsiders, but the runner executing the task still has to check out the data. Choose framework commits, Actions, and execution environments you trust; put keys in platform Secrets, and don't enter them in workflow inputs or public configuration.
+
+### Choose a Runtime Configuration
+
+| Configuration | Engine and entry point | Purpose |
+| --- | --- | --- |
+| `config/runtime/full.json` | Full engine, processes the private inbox, usually wired in through `full.mjs` | Full functionality and reuse of existing Tenshi data |
+| `config/runtime/offline.json` | Minimal native engine, scripted model, file output, local persistence | Offline experience with no API or Telegram |
+| `config/runtime/default.json` | Minimal native engine, Telegram polling | Smaller text RP deployment |
+| `config/runtime/webhook.json` | Minimal native engine, polling disabled, receives queue events | Lightweight entry point paired with `telegram.mjs` |
+
+The `driver` in `io.json` determines the data format, and the runtime configuration determines the engine. The full engine requires the standard `tenshi-v1` layout and does not accept a custom `session_map` or arbitrary path substitutions. The native engine retains mapping capabilities. For lightweight polling and webhook paths, see [Native Engine Deployment](docs/deploy.md).
 
 ## Deploy the full engine
 
-Use this path for your own public fork and private character repository. An existing Tenshi installation does not need to be initialized again.
+Iku wants me to make a checklist first. Fine: one public fork, one private data repository, one Telegram Bot, and **two** Cloudflare Workers. One receives your messages and performs proactive perception; the other periodically wakes the character, refreshes the weather, performs liveness checks, and keeps things alive.
 
-### 1. Fork and prepare private data
+If you already have Tenshi data, first see [Legacy data integration](docs/full-runtime.md) and [Migration guide](docs/tenshi-migration.md), and skip initializing a new repository.
 
-Fork this public repository and enable the required Actions workflows. Create a separate private repository, such as `YOUR_ACCOUNT/tenshi-data`, clone it next to the framework, and run from the framework directory:
+### 1. Prepare a private data repository for the character
+
+Fork the public repository and enable the Actions workflows you need. Create a new **private** repository, for example `YOUR_ACCOUNT/tenshi-data`, clone it next to the framework directory, then return to the framework directory in your own fork and run the following two commands.
 
 ```bash
 uv sync --locked --extra dev --extra full
 uv run --no-sync rp-core init-instance --path ../tenshi-data --driver tenshi-v1
 ```
 
-Edit `character.json` and `identity.json` in the private repository. A minimal card is shown below; production character instructions belong only in the private repository:
+Edit `character.json` and `identity.json` in the private repository. The former holds the character card; the following fields are enough to get started.
 
 ```json
 {
   "id": "tenshi-example",
-  "name": "Tenshi",
-  "instructions": "An independently written Tenshi example. Talk naturally without assuming an existing personal history with the user."
+  "name": "天子",
+  "instructions": "这是独立编写的天子示例。自然交流，不假设与用户已有私人经历。"
 }
 ```
 
-Replace the example numbers below with your own Telegram user ID, and keep this file private:
+The latter controls who can contact me. Replace all three numbers below with your own Telegram user ID.
 
 ```json
 {
@@ -204,18 +140,18 @@ Replace the example numbers below with your own Telegram user ID, and keep this 
 }
 ```
 
-An empty authorization list does not accept messages. Prepare and inspect the interface with:
+An empty authorization list means no messages will be received—don't come back and ask me why I left you on read. Next, prepare the data files and use `preflight` to check the layout and dependencies.
 
 ```bash
 uv run --no-sync rp-core full --task prepare --data-root ../tenshi-data
 uv run --no-sync rp-core full --task preflight --data-root ../tenshi-data
 ```
 
-Commit data to the private repository's `main` branch. `prepare` neither rebuilds an existing database nor overwrites an existing card. Do not rerun `init-instance` against an already initialized I/O directory.
+Commit the data to the private repository's `main` branch. `prepare` will not rebuild an existing database or overwrite the character card. **Do not** run `init-instance` again on a directory with existing I/O. If production credentials are not configured locally, the corresponding `credential_presence` in `preflight` will be `false`.
 
-### 2. Register the instance and configure its GitHub Environment
+### 2. Register the instance and configure the GitHub Environment
 
-The default instance is registered in `config/instances.json`:
+The public fork's [instance registry](config/instances.json) already contains a default instance.
 
 ```json
 {
@@ -231,112 +167,201 @@ The default instance is registered in `config/instances.json`:
 }
 ```
 
-Configure your public fork:
+Configure the following in the public fork's Settings. Fill in model keys according to the channels you enable; there is no need to bring in every provider.
 
 | Type | Name | Value or purpose |
 | --- | --- | --- |
-| Repository Variable | `RP_TENSHI_REPOSITORY` | `YOUR_ACCOUNT/tenshi-data`; used to select configured instances |
-| Repository Variable | `RP_LIVE_ENABLED` | Set to `true` when ready to enable production character workflows |
-| GitHub Environment | `tenshi` | Must match the registry; isolates credentials per character |
-| Environment Secret | `RP_INSTANCE_TOKEN` | Contents read/write access to the selected private data repository, including private Release backups |
-| Environment Secret | `RP_TELEGRAM_TOKEN` | The character's Bot token; legacy `TG_TOKEN` is supported |
-| Environment Secret | `OPENROUTER_API_KEY` / `RP_MODEL_API_KEY` | OpenRouter access; the latter is a compatibility alias |
-| Environment Secret | `QWEN_API_KEY` | Memory retrieval/writes using Qwen embeddings |
-| Environment Secrets | Configured provider and proxy keys | Supply keys for routes you actually enable; every provider is not required |
-| Environment Secret | `PERCEPTION_SCHEDULE_SYNC_URL` | The Worker's `/internal/perception-schedule` endpoint |
-| Environment Secret | `PERCEPTION_SCHEDULE_SYNC_SECRET` | Must match the Worker's schedule-sync secret |
+| Repository Variable | `RP_TENSHI_REPOSITORY` | `YOUR_ACCOUNT/tenshi-data`. The workflow uses it to filter instances |
+| Repository Variable | `RP_LIVE_ENABLED` | Set to `true` after preparation is complete. Controls the production character workflow |
+| GitHub Environment | `tenshi` | Matches `environment` in the registry and isolates credentials by character |
+| Environment Secret | `RP_INSTANCE_TOKEN` | Read/write access to Contents in the private data repository, including private Release backups |
+| Environment Secret | `RP_TELEGRAM_TOKEN` | Token for this character's Bot. Compatible with legacy `TG_TOKEN` |
+| Environment Secret | `OPENROUTER_API_KEY` / `RP_MODEL_API_KEY` | OpenRouter channel. The latter is a compatibility alias |
+| Environment Secret | `GEMINI_MUMU_API_KEY` / `DEEPSEEK_MUMU_API_KEY` | MUMU proxy channels; each channel uses its own key |
+| Environment Secret | `QWEN_API_KEY` | Memory retrieval and writing using Qwen embeddings |
+| Environment Secret | `QWEATHER_API_HOST`, `QWEATHER_KID`, `QWEATHER_PROJECT_ID`, `QWEATHER_DEVELOPER_ID`, `QWEATHER_PRIVATE_KEY` | QWeather JWT credentials. Only `QWEATHER_API_HOST` can alternatively be configured as a variable |
+| Environment Secrets | Other enabled provider/proxy keys | Follow the public model catalog and workflows; channels without the corresponding key cannot be called |
+| Environment Secret | `PERCEPTION_SCHEDULE_SYNC_URL` | Worker's `/internal/perception-schedule` address |
+| Environment Secret | `PERCEPTION_SCHEDULE_SYNC_SECRET` | The same scheduled sync secret as the Worker |
 
-The full engine receives Telegram input through the Worker/private inbox. `full.json` does not poll Telegram itself. Queue scans can run due maintenance even without incoming messages. Public configuration and workflows define the available providers, proxy parameters, and secret slots; a route without credentials does not gain API access automatically.
+Telegram inbox delivery for the full engine comes from the Worker and the private inbox; `full.json` does not poll Telegram itself. Even when there are no new messages in the queue, catch-up scan runs can still perform due maintenance.
 
-### 3. Deploy the Cloudflare ingress
+If you want to receive alerts and digest-change emails, configure Cloudflare Email Sending's `CF_ACCOUNT_ID`, `CF_EMAIL_TOKEN`, `CF_EMAIL_FROM`, and `CF_EMAIL_TO` in the GitHub Environment's Secrets. **Digest emails may include the original text of changes to private files**; the diary section only provides statistics. Set the recipient address to a mailbox you can reliably monitor.
 
-Deploy `integrations/cloudflare/full.mjs` with its dependency modules. For a single-file Dashboard deployment:
+### 3. Deploy the entry Worker
+
+The entrypoint source is `integrations/cloudflare/full.mjs` and its dependency modules, bundled into `dashboard-worker.mjs`. To paste a single file into the Dashboard, first build it with Node.js.
 
 ```bash
 node scripts/build_cloudflare.mjs
 ```
 
-Deploy the generated `integrations/cloudflare/dashboard-worker.mjs`. Bind a KV namespace named `KV` and configure:
+Deploy the generated `integrations/cloudflare/dashboard-worker.mjs`, bind a namespace named `KV`, and fill in the table below.
 
-| Type | Name | Purpose |
+| Type | Name | Description |
 | --- | --- | --- |
-| Variable | `DATA_REPOSITORY` | Your private data repository |
-| Variable | `DATA_BRANCH` | `main` |
-| Variable | `PUBLIC_REPOSITORY` | Your public fork |
-| Variable | `INSTANCE_ID` | A registered ID, such as `tenshi` |
-| Variable | `RP_LIVE_ENABLED` | Set to the string `true` after setup |
-| Secret | `DATA_TOKEN` | Contents read/write access to the private data repository |
-| Secret | `DISPATCH_TOKEN` | Permission to send `repository_dispatch` to your public fork |
-| Secret | `TELEGRAM_WEBHOOK_SECRET` | Must match Telegram `setWebhook`'s `secret_token` |
-| Secret | `PERCEPTION_SCHEDULE_SYNC_SECRET` | Must match the GitHub schedule-sync secret |
+| Plain variable | `DATA_REPOSITORY` | Your private data repository, such as `YOUR_ACCOUNT/tenshi-data` |
+| Plain variable | `DATA_BRANCH` | `main` |
+| Plain variable | `PUBLIC_REPOSITORY` | Your public fork |
+| Plain variable | `INSTANCE_ID` | For example, `tenshi`; must already be registered |
+| Plain variable | `RP_LIVE_ENABLED` | Set to the string `"true"` after setup is complete |
+| Secret | `DATA_TOKEN` | Contents read and write access to the private data repository |
+| Secret | `DISPATCH_TOKEN` | Permission to send `repository_dispatch` to the public fork |
+| Secret | `TELEGRAM_WEBHOOK_SECRET` | Must match the `secret_token` used in Telegram's `setWebhook` |
+| Secret | `PERCEPTION_SCHEDULE_SYNC_SECRET` | Must match the sync secret of the same name in GitHub |
 
-Point the Bot's webhook at your Worker and set the matching `secret_token`. For minute-level perception, separately configure a Worker Cron Trigger, for example once per minute. Random and scheduled perception are not supplied by GitHub's 15-minute recovery scan itself.
+First visit `GET /health` to check whether the entrypoint is enabled. Control endpoints require sync-secret authentication. Leave switching the webhook until Step 5.
 
-The Worker saves the private event before dispatching its public ID. Scheduled entries use separate KV acknowledgement keys so consumption cannot overwrite a concurrent schedule sync. `GET /health` exposes a small status response; control endpoints require schedule-secret authentication.
+When it receives Telegram messages, it batches them first, writes them to the private repository queue, and then dispatches an event containing only IDs to the public repository, so message bodies are never placed in public workflow inputs. For minute-level proactive perception, configure a separate once-per-minute Cron Trigger on this entry Worker (for example, `* * * * *`). Random and scheduled-time perception rely on it to fire rather than GitHub timers trying to hit the exact second. Scheduled entries use a separate KV consumption acknowledgment, so consuming them does not overwrite newly synced schedules.
 
-### 4. Enable and inspect
+### 4. Deploy a separate scheduler Worker
 
-Stop the old execution path for this character, set `RP_LIVE_ENABLED=true` in both GitHub and the Worker, and inspect **Run private characters**. Run it manually with `instance_id=tenshi` or `all`, or let a webhook dispatch an event. The workflow also scans the durable queue every 15 minutes; scheduled execution is not a real-time service guarantee.
+If you paste only that single file above and then come back asking why I haven't checked the weather for you—you're still missing one. The [scheduler](integrations/cloudflare/provider-health-trigger.mjs) must be **deployed separately**, and must also be redeployed separately whenever its source is updated.
 
-Do not place tokens, message content, or character data in public workflow inputs. Use your own Secrets. Runner, model API, Cloudflare, and Vercel usage and limits are determined separately by those services; this project does not promise permanently free hosting.
+Configure it with an hourly-on-the-hour Cron Trigger `0 * * * *` (UTC), and bind `PUBLIC_REPOSITORY`, `INSTANCE_ID` (default `tenshi`), and the Secret `DISPATCH_TOKEN`. This token only needs Contents write access to the public fork. The scheduler does not need the private repository token.
 
-## Model configuration and visual console
+| Default time (UTC) | Dispatched event | What it does |
+| --- | --- | --- |
+| Every hour on the hour | `rp_weather_refresh` | Refresh the weather. The scheduler's `WEATHER_REFRESH_HOURS` defaults to `*`; set it to `off` to disable |
+| Every 3 hours | `rp_provider_health` | Public health checks. The interval is controlled by `PROBE_INTERVAL_HOURS` |
+| At hours `2,5,8,11,14,17,20,23` | `rp_event` | Wake the instance specified by `INSTANCE_ID` to scan the queue and run due maintenance. Use `WAKE_HOURS_UTC` to change the times |
+| 00:00 on the 1st of each month | `rp_keepalive` | [Monthly keepalive](.github/workflows/keepalive.yml) uses this repository's `GITHUB_TOKEN` to update `.github/activity.json`; set `KEEPALIVE=0` to disable |
 
-The full engine's single public model catalog is:
+Weather and health checks cover all configured instances by default. **This repository has removed the GitHub 15-minute catch-up scan**; the [role workflow](.github/workflows/instance.yml) responds only to manual runs and `rp_event`. Scheduled wake events carry only `instance_id`; when the entrypoint dispatches an individual event, it also includes `event_id`.
 
-```text
-src/rp_core/compat_runtime/model-config.json
+### 5. Connect the Bot
+
+First stop the old entrypoint for the same role. Set `RP_LIVE_ENABLED` to `true` in both the public fork and the entry Worker, then use Telegram's `setWebhook` to point the Bot at the entry Worker with the matching `secret_token`, and send a message to the Bot. Go to Actions and check **Run private characters**, then verify `inbox/` in the private repository against the messages actually received by Telegram.
+
+Manually selecting `instance_id=tenshi` or `all` also triggers a live run and may send messages and incur costs. To run an offline self-check first, run `uv run --no-sync rp-core full --task shadow`. The GitHub-side `RP_LIVE_ENABLED` also controls monthly keepalive; **the weather and health-check workflows are not controlled by it**.
+
+## Messages and receipts
+
+When something goes wrong, don't just look at whether the logs are red; first determine how far the message actually got. For example, I send you “I've reached the bridge.” Telegram confirms receipt, and only then is the status `sent`. If I decide not to say anything right now, the result is `no_send`. Both count as completed. Merely having the model generate text does not mean it was delivered.
+
+The tricky part is when the request has been sent but the receipt is lost partway through. You may have seen “I've reached the bridge” long ago; if I send it again here, you might think I'm complaining that you're walking too slowly. **When the outcome is unknown, quarantine first; don't rush to resend.**
+
+![Message execution flowchart](docs/diagrams/execution.en.png)
+
+<details>
+<summary>Mermaid source (basis for edits)</summary>
+
+<!-- rp-diagram: execution.en -->
+```mermaid
+flowchart TB
+    A["<b>DM or proactive sensing</b><br/>Write to inbox with event ID"]
+    B["<b>Scheduled wake or manual queue scan</b><br/>No event ID specified"]
+    C["<b>Verify private repo · check out data</b><br/>Try to merge recovery branch"]
+    D["<b>Check event receipts</b>"]
+    S["<b>Completed or quarantined</b><br/>Skip this event"]
+    E["<b>New event or safe to retry</b><br/>Check access · write running receipt"]
+    Q["<b>Last send may have succeeded</b><br/>Quarantine · verify delivery"]
+    F["<b>Routing & planning</b><br/>Media · recall · tools on demand"]
+    G["<b>Expression & review</b><br/>Rewrite as needed · decide to send"]
+    N["<b>Intentionally do not send</b><br/>no_send"]
+    H["<b>Telegram confirms delivery</b><br/>sent"]
+    U["<b>Delivery unclear or partially sent</b><br/>Quarantine · do not resend yet"]
+    K["<b>Write back status</b><br/>Save completed receipt"]
+    A --> C
+    B --> C
+    C --> D
+    D --> S
+    D --> E
+    D --> Q
+    E -->|Write succeeded| F
+    F --> G
+    G --> N
+    G --> H
+    G --> U
+    N --> K
+    H --> K
+    class A,B entry
+    class D,G work
+    class N,H,K success
+    class Q,U caution
+    class S muted
 ```
 
-It defines model IDs, providers, tiers, ordering, OpenRouter mappings, dialogue and summary chains, embedding settings, and allowlisted public connection/reasoning parameters. This is separate from the native engine's `config/runtime/default.json`.
+</details>
 
-The console in `web/` displays sanitized per-instance health results and saves public model configuration through GitHub OAuth. Renaming a model preserves routing references. Add controls start empty; choosing a candidate requires an explicit Add action.
+- Before making changes to the private queue, merge the recovery branch first. When `event_id` is not specified, you may prioritize catching up on overdue tasks, then process the queue, and finally check for due maintenance. In the queue, `reply` comes before other events; `full.json` processes at most 60 items per batch.
+- Before sending, persist the `running` receipt; if it cannot be written, stop. Skip events that are already completed or quarantined. For failures confirmed safe to retry, **make at most 3 attempts, including the first**.
+- To handle a quarantined item manually, first verify `.rp/full-receipts/` in the private repository, the chat history, and actual Telegram delivery, then correct the corresponding receipt and the `rp_delivery_quarantined` marker. Items that have reached the retry limit require an explicit reset.
+- If write-back to the private main branch fails, the framework attempts to write a recovery branch `bot-staging/*` and stops sending further messages; subsequent tasks first attempt to merge it back. Do not force-push or rebuild the database.
+- Timeout cancellation only prevents stale work from initiating new requests, callbacks, or tool actions; it cannot undo network I/O and writes already issued. A hard process-group timeout is the final boundary.
 
-Deploy your own console:
+### Maintenance and backups
 
-1. Import your public fork into Vercel. Set Root Directory to `web`, Node.js to `22.x`, install to `npm ci`, build to `npm run build`, and output to `public`.
-2. Following `web/.env.example`, configure `RP_PUBLIC_REPOSITORY`, `RP_PUBLIC_BRANCH`, `RP_APP_ORIGIN`, and `RP_ADMIN_IDS`, a list of numeric GitHub administrator IDs.
-3. Create your GitHub OAuth App with callback `https://YOUR_DOMAIN/api/auth/callback/github`; store `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, and a random `AUTH_SECRET` in Vercel.
-4. Sign in using an allowlisted account that still has push permission on the configured public repository.
+The [full engine configuration](config/runtime/full.json) sets the interval for checking due items. Summarization must also wait for the execution window. The current workflow opens 00:00–09:00, 12:00–14:00, and 18:00–24:00 in instance local time (this repository uses Beijing time). If the window is closed, wait for the next one; normal waiting does not consume retry attempts.
 
-OAuth requests `read:user public_repo`. The server restricts writes to its configured public repository and does not request private repository access or read model keys, character cards, or conversations. Saves use the Git blob SHA for conflict detection. New jobs use the committed configuration; running jobs retain the commit they checked out.
-
-**RP provider health** runs every three hours from a Cloudflare Cron Trigger, on manual dispatch, and on model-catalog changes. It uses the corresponding instance Environment's keys and publishes `health/<instance>/latest.json` and `history.json`. Checks are non-generating; a green result does not guarantee successful generation, streaming, or tool use.
-
-**Changing the embedding model or dimensions does not migrate existing vectors.** Plan a separate data/index migration for incompatible changes. Adding an SDK or protocol family still requires public code changes. See [console documentation](docs/console.md) for details.
-
-## Add characters and upgrade
-
-Create another private data repository, identity, and `io.json`. Add a public registry entry, its Repository Variable and Environment, and the required Worker bindings/webhook. The shared workflow expands instances into a matrix; each character does not need its own execution code.
-
-Characters in the same public deployment use shared updates on subsequent jobs. Other users' forks must sync upstream. Change character-specific content in private data and fix logic in the public repository. Public configuration can express nonsecret differences; the full engine currently shares one public model-catalog JSON.
-
-Existing Tenshi JSON, SQLite, FTS, vectors, and diaries can be retained. The full engine projects public code and private data into a temporary runtime view. `prepare` extracts literals from a legacy persona without executing private source. See [full runtime](docs/full-runtime.md) and [migration background](docs/tenshi-migration.md).
-
-## Maintenance, backups, and recovery
-
-| Default maintenance | Interval | Result |
+| Maintenance item | Interval | Result |
 | --- | --- | --- |
-| Summary | 3 hours | Updates private knowledge, memory, relationship state, and related data |
-| History archive | 7 days | Archives historical slices in the existing format |
+| Summarization | 3 hours (subject to the execution window) | Updates private state such as knowledge, memory, and relationships |
+| History archiving | 7 days | Archives history slices in the old format |
 | Daily backup | 24 hours | Private repository Release; retains 7 daily backups |
 | Weekly backup | 7 days | Private repository Release; retains 4 weekly backups |
-| Cleanup | 24 hours | Cleans chat fields, compresses/rotates logs, removes old unreferenced attachments |
-| Private diagnostic probe | 24 hours | Full-runtime diagnostics; public dashboard probes have their own workflow |
+| Cleanup | 24 hours | Tidies chat fields, compresses and rotates logs, and cleans up unreferenced old attachments |
+| Private diagnostic health check | 24 hours | Full-runtime private diagnostics. The public dashboard uses a separate health-check workflow |
 
-Due maintenance is checked on queue scans without a specific `event_id`, not at guaranteed wall-clock times. After sanitization, active logs reaching 10 MiB are rotated. Daily cleanup rotates the remaining logs and keeps the latest three archive dates. Attachments are kept for at least three days, and files referenced by current/archived JSON are preserved. Unreadable reference data stops deletion.
+Activity logs rotate once they reach **10 MiB** after sanitization; other logs rotate during the daily cleanup, retaining the three most recent days of archives. Attachments are retained for at least three days. Anything still referenced by current or archived JSON is not deleted; if reading references fails, stop deleting.
 
-Backups verify the destination is private before uploading ZIPs. SQLite uses a consistent snapshot API, and backups are not published as public artifacts. Manual backups use `rp-core full --task daily-backup` or `weekly-backup` with the private `--data-root`, appropriate credentials, and explicit `RP_ALLOW_LIVE=1`.
+For backups, first verify that the destination repository is private, copy the database using SQLite's consistent snapshot API, then package it into a ZIP and upload it to a private Release. For manual backups, use `rp-core full --task daily-backup` or `weekly-backup`, and include the private `--data-root`, credentials, and an explicit `RP_ALLOW_LIVE=1`.
 
-Recovery principles:
+## Models and Console
 
-- Skip confirmed completed events. Isolate events that may already have reached Telegram; never blindly replay them.
-- Reply failures known to occur before delivery and safely retryable maintenance events have bounded queue retries, up to three attempts by default.
-- Reconcile private `.rp/full-receipts/`, history, and Telegram before manually correcting the receipt and `rp_delivery_quarantined` marker. Exhausted retry counters require an explicit reset.
-- If private main-branch persistence fails, attempt a `bot-staging/*` recovery branch and stop further delivery. Subsequent jobs reconcile staging first. Do not hide conflicts with a force push or database rebuild.
-- Cancellation prevents expired work from starting new requests, callbacks, or tool actions. It cannot undo network I/O or writes already started; a process-group hard timeout remains the final boundary.
+When the liveness check in the console turns green, I’m happy for you too, but don’t assume that means everything is fine. A green check only means the service can respond to this probe. Upstream model generation may still fail, streaming connections may drop midway, and tool calls may get stuck on permissions, parameters, or downstream APIs. To really judge how stable things have been lately, look through the summary of the most recent 500 attempts and see where failures are concentrated.
 
-## Development and verification
+The full engine reads the public model catalog from [`model-config.json`](src/rp_core/compat_runtime/model-config.json). Claude, GPT, Gemini, Grok, DeepSeek, GLM, Kimi, etc. are integrated according to the configuration and can go through official, OpenRouter, MagmaRouter, or proxy routes. The native engine separately reads `config/runtime/default.json`.
+
+Before changing anything, find the right place first.
+
+| What you want to change | Where to look in the console |
+| --- | --- |
+| Who handles this message | Model registry, conversation routing. Conversations are divided into five tiers: `max`, `high`, `medium`, `low`, and `minimal` |
+| Who makes judgments, performs pre-routing, reviews, or summarizes | Decision models, auxiliary models |
+| Which provider to try first, which to switch to on failure, and what the same model is called elsewhere | Provider routes, proxy mappings. Configure [Secrets](docs/provider-secrets.md) for the paths actually enabled |
+| Which embedding to use for memory retrieval | System settings. **Changing the model or dimensions will not automatically migrate existing vectors**; plan the index migration first |
+
+[The online console](https://rp-core.hisoutenshi.uk/) displays this repository’s results. After deploying your own [`web/`](web/), you can use GitHub OAuth to save changes to your own public fork. Renaming a model updates route references. When adding a model, choose the candidates and then click “Add”.
+
+Liveness checks are run by the **RP provider health** workflow (triggered on a schedule, manually, or after catalog changes). It uses the keys in each instance’s Environment to perform non-generation checks and reads `data/provider_call_history.json` from the private repository. The console only displays these three sanitized results from the public repository.
+
+```text
+health/<instance>/latest.json
+health/<instance>/history.json
+health/<instance>/calls.json
+```
+
+`calls.json` tracks up to the most recent 500 attempts, including decision calls. Detailed records remain in the private repository.
+
+### Deploying your own console
+
+1. Import your public fork into Vercel, set Root Directory to `web`, Node.js `22.x`, install with `npm ci`, build with `npm run build`, and set the output directory to `public`.
+2. Configure `RP_PUBLIC_REPOSITORY`, `RP_PUBLIC_BRANCH`, `RP_APP_ORIGIN`, and the list of numeric GitHub admin IDs `RP_ADMIN_IDS` according to `web/.env.example`.
+3. Create a GitHub OAuth App and set the callback URL to `https://YOUR_DOMAIN/api/auth/callback/github`. Configure `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, and a random `AUTH_SECRET` in Vercel.
+4. Sign in and save with an account that is on the allowlist and has push permission on the target public repository.
+
+OAuth requests `read:user user:email public_repo` (`user:email` is used to retrieve a primary email address for accounts with a hidden email; without it, login may fail with `error=Configuration`). The server only writes to the configured public repository, uses Git blob SHAs for conflict checks, requests no private repository permissions, and does not read model keys, character cards, or chat history. New tasks after saving use the new commit, while tasks already running continue using the old commit they checked out. See [Console documentation](docs/console.md) for more.
+
+### Adding another character
+
+If you want to add another character, don't cram it into an existing private repo. Create a new private repo for the new character and run an independent instance, so its persona, memory, and data remain separate. Framework code and the model catalog can be shared, saving you from maintaining the same capabilities multiple times. Add a record to [`config/instances.json`](config/instances.json), with its own repository variables, Environment, entry Worker, and webhook. If you need scheduled queue scans, remember to set up wake-ups for the new instance as well. Shared workflows are queued per instance.
+
+Under the same deployment, subsequent tasks will use the updated framework. You still need to sync your own fork with upstream yourself. If you want to change what I like to eat, edit the private character card—don't casually make every character across the whole repo love peaches.
+
+## Troubleshooting
+
+Not getting a reply from me? Don't fire off five question marks in a row—check in this order.
+
+1. Whether `allowed_user_ids` / `chat_id` in `identity.json` refer to you. Whether `RP_LIVE_ENABLED` is true on both GitHub and the Worker.
+2. The entry Worker's `GET /health`, the Telegram webhook's `secret_token`, the `KV` binding, and `DATA_TOKEN` permissions.
+3. Whether the second Worker has been redeployed, whether Cron is `0 * * * *`, and which repo `PUBLIC_REPOSITORY` and `DISPATCH_TOKEN` point to.
+4. First check the log from the latest run of **Run private characters**. Confirm that no other old entry point is still consuming the same character at the same time.
+5. For queue backlog, check `.rp/full-receipts/` and quarantine markers. For write-back conflicts, check `bot-staging/*`; don't force-push `main`.
+
+## Development and Documentation
+
+Run the following checks from the repository root. The tests use synthetic data, mocks, temporary databases, and local Git remotes.
 
 ```bash
 uv sync --locked --extra dev --extra full
@@ -349,23 +374,40 @@ uv run --no-sync python scripts/export_schemas.py --check
 uv run --no-sync python scripts/audit_public.py
 uv run --no-sync python scripts/review_runtime_manifest.py --check
 node scripts/build_cloudflare.mjs --check
+node scripts/build_readme_diagrams.mjs --check
 uv run --no-sync python -m build --no-isolation
 ```
 
-Console:
+The compatibility suite first validates the current editable model catalog, then runs legacy regressions against a fixed historical catalog in an isolated environment, so that a model rename on the website will not cause false failures due to hard-coded historical values.
+
+Use Node.js 22.x to test the console.
 
 ```bash
-cd web
-npm ci
-npm test
-npm run build
+npm ci --prefix web
+npm test --prefix web
+npm run build --prefix web
 ```
 
-Tests use synthetic data, mocks, temporary databases, and local Git remotes. The compatibility suite first validates the current editable catalog, then runs imported regressions against a fixed historical catalog in an isolated environment. Historical hardcoded model IDs therefore do not incorrectly reject valid console renames.
+The default `selfcheck` for `rp-core full --task shadow` is only an offline dependency check. Explicitly adding `--shadow-task probe` accesses real services. `--shadow-task reply` actually calls the model to generate synthetic replies (which may incur charges), but Telegram delivery is replaced with shadow transport. A successful shadow run and an all-green test suite do not mean production or stress validation is complete.
 
-`rp-core full --task shadow` defaults to the offline `selfcheck`. Explicit `--shadow-task probe` accesses real services. `--shadow-task reply` uses real models to generate a synthetic reply and may incur charges, while Telegram delivery is replaced with a shadow transport. Shadow success and passing tests do not establish complete production or load-test coverage.
+<details>
+<summary>Repository layout and diagram maintenance</summary>
 
-README images are generated from each language’s folded source blocks. See [diagram maintenance](docs/diagrams/README.md) for generation and browser settings:
+```text
+src/rp_core/                  公开宿主、协议、I/O 与执行逻辑
+src/rp_core/compat_runtime/   完整引擎、公共模型目录与来源清单
+config/                      实例注册表和运行配置
+integrations/cloudflare/     完整/轻量入口、定时触发器与单文件产物
+web/                         Vercel OAuth 模型控制台
+health/                      允许公开的脱敏探活结果
+schemas/                     版本化 JSON Schema
+scripts/                     构建、验证、探活与审查工具
+tests/                       框架与入口回归
+validation/                  合成兼容回归及固定历史夹具
+docs/                        架构、接入、接口与恢复说明
+```
+
+Diagrams are rendered with Mermaid CLI's ELK layout, and connector lines run only horizontally or vertically. After changing diagram sources in the collapsible sections of the trilingual READMEs, run the following three commands from the repository root with Node.js 22 to regenerate the six PNGs and the verification manifest. For browser setup, see the [diagram maintenance instructions](docs/diagrams/README.md).
 
 ```bash
 npm ci --prefix docs/diagrams
@@ -373,33 +415,28 @@ npm run build --prefix docs/diagrams
 npm run check --prefix docs/diagrams
 ```
 
-## Repository layout, documentation, and licensing
+</details>
 
-```text
-src/rp_core/                  Public host, protocol, I/O and execution logic
-src/rp_core/compat_runtime/   Full engine, public model catalog and source manifest
-config/                      Instance registry and runtime configurations
-integrations/cloudflare/     Full/lightweight ingress and Dashboard bundle
-web/                         Vercel OAuth model console
-health/                      Allowlisted public health results
-schemas/                     Versioned JSON Schemas
-scripts/                     Build, validation, probe and review tools
-tests/                       Framework and ingress regressions
-validation/                  Synthetic compatibility tests and historical fixtures
-docs/                        Architecture, integration, interfaces and recovery
-```
-
-| Documentation | Coverage |
+| Document | Contents |
 | --- | --- |
-| [Full runtime](docs/full-runtime.md) | Full capabilities, legacy layout, production setup and cutover |
-| [Console](docs/console.md) | OAuth, public catalog, health checks and Vercel settings |
-| [Data interface](docs/private-adapter.md) | Declarative private data I/O; some sections concern the native engine |
-| [Native deployment](docs/deploy.md) | Lightweight polling and webhook paths |
-| [rp/1 protocol](docs/protocol-v1.md) | Orchestration and optional standard-input/output extensions |
-| [Compatibility](docs/compatibility.md) | Data and protocol compatibility commitments |
+| [Full runtime](docs/full-runtime.md) | Full features, legacy layout, production onboarding, and cutover details |
+| [Console](docs/console.md) | OAuth, public model catalog, health probes, and Vercel setup |
+| [Data interface](docs/private-adapter.md) | Declarative private data I/O. Some sections apply to the native engine |
+| [Weather snapshots](docs/weather.md) | QWeather JWT, hourly/daily forecasts and CN AQI, scheduled refreshes, and snapshots |
+| [Native engine deployment](docs/deploy.md) | Lightweight polling and webhook paths |
+| [Model-path Secrets](docs/provider-secrets.md) | Reference for provider, proxy, and Secret configuration |
+| [rp/1 protocol](docs/protocol-v1.md) | Orchestration and optional standard input/output extension interfaces |
+| [Compatibility commitments](docs/compatibility.md) | Data and protocol compatibility commitments |
 | [Security boundaries](docs/security-and-review.md) | Public/private boundaries and trust model |
-| [Review fixes](docs/review-fixes.md) | R1–R10 corrections, performance improvements and verification limits |
+| [Review fixes](docs/review-fixes.md) | R1–R10 fixes, performance optimizations, and validation boundaries |
+| [Commit identity](docs/commit-identity.md) | Attribution settings for public maintenance tasks and private role commits |
 
-All project code, documentation, original examples, and generated project assets in this repository use [AGPL-3.0-only](LICENSE), including Tenshi-derived code authorized for release under that license by the same copyright holder. There is no separate permissive-license exception for those portions. See [NOTICE](NOTICE) for attribution and [dependency license boundaries](THIRD_PARTY_LICENSES.md) for external packages, which retain their own licenses. Public examples do not distribute the original project's private conversations, databases, credentials, or sticker assets.
+All right, we can talk more on the way.
 
-When this web console is served at `https://rp-core.hisoutenshi.uk/`, the main website’s [Terms and Conditions](https://hisoutenshi.uk/terms-and-conditions/), [Privacy Policy](https://hisoutenshi.uk/privacy-policy/) and [Original Content Licence](https://hisoutenshi.uk/terms-and-conditions/#content-license) also apply. Code stays under AGPL-3.0-only (unaffected by No Capture); original non-code website prose under the main-site policy is provided All Rights Reserved with No Capture (where NC means No Capture, not NonCommercial). Those policies cover `hisoutenshi.uk`, every current and future subdomain and every current and future folder or path automatically, regardless of which repository supplies the source.
+Why are you still standing there? I've already put my hat on.
+
+## License
+
+All project code, documentation, original examples, and generated assets in this repository are licensed uniformly under [AGPL-3.0-only](LICENSE), including Tenshi derivative code released under this license with authorization from the same copyright holder, with no separate permissive-license exception. See [NOTICE](NOTICE) for provenance and copyright information. External dependencies retain their respective licenses; see [dependency license boundaries](THIRD_PARTY_LICENSES.md). Public examples do not contain the original project's private history, databases, keys, or sticker assets.
+
+When the web console in this repository runs at `https://rp-core.hisoutenshi.uk/`, the main site's [Terms of Service](https://hisoutenshi.uk/terms-and-conditions/), [Privacy Policy](https://hisoutenshi.uk/privacy-policy/), and [Text Content Terms](https://hisoutenshi.uk/terms-and-conditions/#content-license) also apply. The code license remains AGPL-3.0-only (not subject to the text's No Capture restriction), while original non-code web text under the main site's policies is provided under All Rights Reserved + No Capture (NC means No Capture, not NonCommercial). The main site's policies apply generally to all existing and future subdomains under `hisoutenshi.uk` and all existing and future folders/paths of the root domain; new subdomains or directories are included automatically without having to update a list entry by entry.

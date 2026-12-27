@@ -5,12 +5,20 @@ The Mermaid code inside `README.md`, `README.en.md`, and `README.ja.md` is the
 corresponding source inside a `<details>` block. Edit that source, then regenerate
 all six images. Do not edit the PNGs or `manifest.json` by hand.
 
-三语 README 中的 Mermaid 代码是唯一修改依据。正文显示 PNG，折叠区保留代码；
+三语 README 中的 Mermaid 代码是唯一修改依据。正文显示 PNG，折叠区保留代码。
 修改代码后重新生成图片，不单独改图片或校验清单。
 
 三言語の README 内の Mermaid ソースを正とします。本文には PNG を表示し、
 ソースは折りたたみ内に保持します。ソース変更後は画像を再生成し、PNG や
 チェック用 manifest を手動で書き換えないでください。
+
+## 布局与连线
+
+用 Mermaid CLI 加载 [mermaid.config.json](mermaid.config.json)，由 ELK 分层排版、横竖走线。三种语言共用同一套节点 ID、连线和配色，只换标签。
+
+- 先按同一行从左到右的顺序声明节点，再写连线。`forceNodeModelOrder` 固定左右次序，`mergeEdges: false` 让各分支的箭头分开。
+- 主线从上往下，跳过和隔离就近结束。只把需要保存完成回执的分支连到写回节点。标签用 `<br/>` 主动换行，减少跨层长线。
+- 下面的构建命令会用 Chromium 渲染六张 PNG。改图后打开图片检查交叉、折行和字形，`check` 只校验文件和源码的一致性。
 
 ## Generate
 
@@ -47,8 +55,10 @@ and Chinese/Japanese glyphs.
 | `README.ja.md` | `architecture.ja.png` | `execution.ja.png` |
 
 `<!-- rp-diagram: architecture.zh -->` and equivalent markers identify each block.
-Keep those markers and the fenced `mermaid` language when editing. Rendering
-style lives in `mermaid.config.json`; diagram content remains in the READMEs.
+Keep those markers and the fenced `mermaid` language when editing. The shared
+`mermaid.config.json` selects ELK for orthogonal routing. Declare nodes in
+left-to-right order before connecting them. Keep the main path vertical and
+end skip and quarantine branches locally.
 
 The generator uses a white background and a 1.5x output scale. `manifest.json`
 records source hashes, build-input hashes, PNG hashes, dimensions and byte sizes.
