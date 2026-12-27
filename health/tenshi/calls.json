@@ -1,13 +1,13 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-27T15:01:02+00:00",
+  "generated_at_utc": "2026-12-27T18:01:16+00:00",
   "window": 500,
   "sample_size": 500,
   "providers": {
     "decision": {
       "perplexity/pplx-decider-v1.3:free": {
-        "calls": 92,
-        "success": 53,
+        "calls": 93,
+        "success": 54,
         "failure": 39
       },
       "celeris/celeris-1.1-decision": {
@@ -25,14 +25,14 @@
     },
     "gemini": {
       "dragon": {
-        "calls": 43,
-        "success": 32,
+        "calls": 44,
+        "success": 33,
         "failure": 11
       },
       "mumu": {
-        "calls": 62,
-        "success": 56,
-        "failure": 6
+        "calls": 60,
+        "success": 55,
+        "failure": 5
       },
       "codeyu": {
         "calls": 8,
