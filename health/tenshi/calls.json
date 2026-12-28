@@ -1,38 +1,19 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-28T15:01:13+00:00",
+  "generated_at_utc": "2026-12-28T18:01:02+00:00",
   "window": 500,
   "sample_size": 500,
   "providers": {
-    "decision": {
-      "perplexity/pplx-decider-v1.3:free": {
-        "calls": 91,
-        "success": 51,
-        "failure": 40
-      },
-      "celeris/celeris-1.1-decision": {
-        "calls": 40,
-        "success": 40,
-        "failure": 0
-      }
-    },
-    "openrouter": {
-      "decisions": {
-        "calls": 131,
-        "success": 91,
-        "failure": 40
-      }
-    },
     "gemini": {
-      "dragon": {
-        "calls": 53,
-        "success": 39,
-        "failure": 14
-      },
       "mumu": {
-        "calls": 54,
-        "success": 45,
-        "failure": 9
+        "calls": 50,
+        "success": 42,
+        "failure": 8
+      },
+      "dragon": {
+        "calls": 52,
+        "success": 38,
+        "failure": 14
       },
       "codeyu": {
         "calls": 12,
@@ -45,17 +26,36 @@
         "failure": 3
       }
     },
+    "decision": {
+      "celeris/celeris-1.1-decision": {
+        "calls": 40,
+        "success": 40,
+        "failure": 0
+      },
+      "perplexity/pplx-decider-v1.3:free": {
+        "calls": 91,
+        "success": 51,
+        "failure": 40
+      }
+    },
+    "openrouter": {
+      "decisions": {
+        "calls": 130,
+        "success": 90,
+        "failure": 40
+      }
+    },
     "qwen": {
       "official": {
-        "calls": 45,
-        "success": 45,
+        "calls": 44,
+        "success": 44,
         "failure": 0
       }
     },
     "deepseek": {
       "mumu": {
-        "calls": 56,
-        "success": 55,
+        "calls": 54,
+        "success": 53,
         "failure": 1
       },
       "dragon": {
@@ -66,9 +66,9 @@
     },
     "magmarouter": {
       "official": {
-        "calls": 8,
-        "success": 8,
-        "failure": 0
+        "calls": 17,
+        "success": 16,
+        "failure": 1
       }
     },
     "claude": {
