@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import gzip
+import hashlib
 import json
+import math
 import re
 import shutil
 import sqlite3
@@ -20,8 +22,8 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from rp_core.protocol import RPCError
 
 
-def _attachment_references(root: Path) -> set[Path]:
-    """Keep any attachment still referenced by live or archived structured data."""
+def _attachment_references(root: Path, retained_events: list[dict]) -> set[Path]:
+    """Protect active model inputs and pending events. Historical media moves to Releases."""
     references = set()
 
     def visit(value):
@@ -32,13 +34,17 @@ def _attachment_references(root: Path) -> set[Path]:
             for item in value:
                 visit(item)
         elif isinstance(value, str):
-            # Legacy entries contain absolute temporary-view paths as well as
-            # relative paths. Their downloads suffix is the stable data binding.
-            suffix = value.replace("\\", "/").split("downloads/", 1)
-            if len(suffix) == 2:
-                references.add((root / "downloads" / suffix[1]).resolve())
+            normalized = value.replace("\\", "/")
+            name = normalized.split("downloads/", 1)[-1]
+            if "downloads/" in normalized or re.match(r"^\d{10}(?:\.\d+)?_", name):
+                references.add(root / "downloads" / name)
+                references.add(root / "downloads" / Path(name).name)
 
-    for path in (root / "data").rglob("*"):
+    for event in retained_events:
+        visit(event)
+    for path in [root / "Tenshi.json", root / "character.json", *(root / "data").rglob("*")]:
+        if (root / "data/archive") in path.parents:
+            continue
         if not path.is_file() or not (
             path.name.endswith(".json") or path.name.endswith(".json.gz")
         ):
@@ -85,21 +91,125 @@ def rotate_logs(root: Path, *, now: float | None = None, min_bytes=1) -> int:
     return rotated
 
 
-def cleanup(root: Path, *, now: float | None = None) -> dict:
-    now = time.time() if now is None else now
-    references = _attachment_references(root)
-    rotated = rotate_logs(root, now=now)
-    removed = 0
-    for path in (root / "downloads").rglob("*"):
+def archive_candidates(root: Path, now: float) -> list[Path]:
+    """Use durable event/attachment timestamps. Git checkouts reset filesystem mtimes."""
+    expired = []
+    retained = []
+    for path in sorted((root / "inbox").glob("*.json")):
+        event = json.loads(path.read_bytes())
+        identifier = event.get("event", {}).get("id", path.stem)
+        key = hashlib.sha256(identifier.encode()).hexdigest()
+        receipt = root / ".rp/full-receipts" / (key + ".json")
+        record = json.loads(receipt.read_bytes()) if receipt.is_file() else {}
+        completed = record.get("updated_at")
         if (
-            path.is_file()
-            and path.name != ".gitkeep"
-            and path.resolve() not in references
-            and now - path.stat().st_mtime >= 3 * 86400
+            record.get("status") == "completed"
+            and record.get("event_id") == identifier
+            and record.get("task") == event.get("full_task", "reply")
+            and type(completed) in (float, int)
+            and math.isfinite(completed)
+            and 0 < completed <= now - 7 * 86400
         ):
-            path.unlink()
-            removed += 1
-    return {"rotated": rotated, "attachments_removed": removed}
+            expired.append(path)
+        else:
+            retained.append(event)
+
+    references = _attachment_references(root, retained)
+    for path in sorted((root / "downloads").rglob("*")):
+        stamp = re.match(r"^(\d{10}(?:\.\d+)?)_", path.name)
+        if (
+            stamp
+            and path.is_file()
+            and now - float(stamp[1]) >= 3 * 86400
+            and path not in references
+        ):
+            expired.append(path)
+    return expired
+
+
+def archive_bundle(root: Path, paths: list[Path], destination: Path) -> str:
+    """Stable ZIP bytes allow a retry to reuse an already verified upload."""
+    with zipfile.ZipFile(destination, "w") as archive:
+        for path in sorted(paths):
+            relative = path.relative_to(root)
+            if path.is_symlink() or not path.resolve().is_relative_to(root.resolve()):
+                raise RPCError("cleanup_failed", "Invalid private archive path.")
+            info = zipfile.ZipInfo(relative.as_posix())
+            info.compress_type = zipfile.ZIP_DEFLATED
+            with path.open("rb") as source, archive.open(info, "w") as target:
+                shutil.copyfileobj(source, target)
+    with destination.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _upload_archive(root: Path, env: dict, paths: list[Path], now: float):
+    prefix = _private_repository(env)
+    stamp = datetime.fromtimestamp(now, UTC).date().isoformat()
+    tag = "rp-core-archive-" + stamp
+    release = _github(env, prefix + "/releases/tags/" + tag)
+    if release is None:
+        release = _github(
+            env,
+            prefix + "/releases",
+            method="POST",
+            payload={
+                "tag_name": tag,
+                "name": "RP private archive " + stamp,
+                "target_commitish": env.get("RP_DATA_BRANCH") or "main",
+                "draft": False,
+                "prerelease": False,
+                "make_latest": "false",
+            },
+        )
+    with tempfile.TemporaryDirectory(prefix="rp-private-archive-") as temporary:
+        bundle = Path(temporary) / "archive.zip"
+        digest = archive_bundle(root, paths, bundle)
+        name = "rp-retired-" + digest + ".zip"
+        asset = next((a for a in release.get("assets", []) if a.get("name") == name), None)
+        if asset is None:
+            asset = _github(
+                env,
+                prefix + f"/releases/{int(release['id'])}/assets?name=" + name,
+                method="POST",
+                payload=bundle.read_bytes(),
+                content_type="application/zip",
+            )
+        if (
+            not asset
+            or asset.get("state") != "uploaded"
+            or asset.get("size") != bundle.stat().st_size
+            or asset.get("digest") != "sha256:" + digest
+        ):
+            raise RPCError("cleanup_failed", "Private archive verification failed.", retryable=True)
+        with zipfile.ZipFile(bundle) as archive:
+            for path in paths:
+                if path.read_bytes() != archive.read(path.relative_to(root).as_posix()):
+                    raise RPCError("cleanup_failed", "Archive source changed during upload.")
+
+
+def cleanup(root: Path, *, env: dict, now: float | None = None) -> dict:
+    now = time.time() if now is None else now
+    paths = archive_candidates(root, now)
+    # Keep uploads bounded even when cleaning a backlog. No deletion on partial failure.
+    batch = []
+    size = 0
+    for path in paths:
+        length = path.stat().st_size
+        if batch and size + length > 64 * 1024 * 1024:
+            _upload_archive(root, env, batch, now)
+            batch, size = [], 0
+        batch.append(path)
+        size += length
+    if batch:
+        _upload_archive(root, env, batch, now)
+    for path in paths:
+        path.unlink()
+    events = sum(path.parent == root / "inbox" for path in paths)
+    return {
+        "rotated": rotate_logs(root, now=now),
+        "attachments_removed": len(paths) - events,
+        "events_removed": events,
+    }
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -149,7 +259,7 @@ def build_backup(root: Path, destination: Path):
         paths = [
             root / name for name in ("character.json", "identity.json", "io.json", "Tenshi.json")
         ]
-        for directory in ("data", "logs", "downloads", ".rp", "inbox"):
+        for directory in ("data", "system", "logs", "downloads", ".rp", "inbox"):
             paths.extend(path for path in (root / directory).rglob("*") if path.is_file())
         for path in paths:
             if not path.is_file() or path.is_symlink() or path.name.endswith(("-wal", "-shm")):
@@ -170,7 +280,7 @@ def build_backup(root: Path, destination: Path):
                 archive.write(path, relative)
 
 
-def backup(root: Path, env: dict, *, weekly=False, now=None) -> dict:
+def _private_repository(env: dict) -> str:
     repository = env.get("REPO_NAME", "")
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
         raise RPCError("backup_failed", "The selected private repository is invalid.")
@@ -184,6 +294,11 @@ def backup(root: Path, env: dict, *, weekly=False, now=None) -> dict:
         raise RPCError(
             "backup_failed", "Backup destination must be the selected private repository."
         )
+    return prefix
+
+
+def backup(root: Path, env: dict, *, weekly=False, now=None) -> dict:
+    prefix = _private_repository(env)
     today = datetime.fromtimestamp(time.time() if now is None else now, UTC)
     kind = "weekly" if weekly else "daily"
     stamp = today.strftime("%G-W%V" if weekly else "%Y-%m-%d")

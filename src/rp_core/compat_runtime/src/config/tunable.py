@@ -17,7 +17,7 @@
 
 import os
 
-from config.fixed import PROJECT_ROOT
+from config.fixed import PROJECT_ROOT, SYSTEM_DIR
 
 
 
@@ -471,7 +471,7 @@ DEFERRED_INTENT_STORE = os.getenv("DEFERRED_INTENT_STORE") or os.path.join(
     PROJECT_ROOT, "data", "deferred_intents.json"
 )
 DEFERRED_PILOT_STATS = os.getenv("DEFERRED_PILOT_STATS") or os.path.join(
-    PROJECT_ROOT, "data", "choice_layer_pilot_stats.json"
+    SYSTEM_DIR, "choice_layer_pilot_stats.json"
 )
 
 STYLE_GUARD_ENABLED = (os.getenv("STYLE_GUARD_ENABLED") or "1").strip() not in ("0", "false", "no")

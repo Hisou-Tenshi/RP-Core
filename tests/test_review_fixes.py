@@ -115,19 +115,28 @@ def test_maintenance_persists_task_and_ledger_once(data, monkeypatch):
     assert "cleanup" in saved[0]
 
 
-def test_cleanup_keeps_referenced_attachments_and_rotates_logs(data):
+def test_cleanup_keeps_referenced_attachments_and_rotates_logs(data, monkeypatch):
     (data / "data").mkdir()
     (data / "downloads").mkdir()
     (data / "logs").mkdir()
-    keep, remove = data / "downloads/keep.png", data / "downloads/old.png"
+    keep, remove = data / "downloads/1700000000.5_keep.png", data / "downloads/1700000000_old.png"
     keep.write_bytes(b"synthetic")
     remove.write_bytes(b"synthetic")
     os.utime(keep, (1, 1))
-    os.utime(remove, (1, 1))
-    write_json(data / "data/tenshi_log.json", [{"local_files": ["/old-view/downloads/keep.png"]}])
+    os.utime(remove, (1_800_000_000, 1_800_000_000))
+    write_json(data / "data/archive/history.json", ["downloads/" + remove.name])
+    write_json(
+        data / "data/tenshi_log.json",
+        [{"local_files": ["/old-view/downloads/1700000000.5_keep.png"]}],
+    )
     (data / "logs/full-process.log").write_text("synthetic private log")
-    result = maintenance.cleanup(data, now=1_800_000_000)
-    assert result == {"rotated": 1, "attachments_removed": 1}
+    saved = []
+    monkeypatch.setattr(
+        maintenance, "_upload_archive", lambda r, e, paths, now: saved.extend(paths)
+    )
+    result = maintenance.cleanup(data, env={}, now=1_800_000_000)
+    assert saved == [remove]
+    assert result == {"rotated": 1, "attachments_removed": 1, "events_removed": 0}
     assert keep.exists() and not remove.exists()
     assert (data / "logs/full-process.log").read_bytes() == b""
     assert list((data / "logs/archive").rglob("*.gz"))

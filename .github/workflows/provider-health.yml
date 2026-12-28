@@ -103,13 +103,18 @@ jobs:
           repository: ${{ env.RP_DATA_REPOSITORY }}
           token: ${{ env.RP_DATA_TOKEN }}
           path: character-data
-          sparse-checkout: data/provider_call_history.json
+          sparse-checkout: |
+            /system/provider_call_history.json
+            /data/provider_call_history.json
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Probe RP keys and publish allowlisted results
         env:
           RP_HEALTH_INSTANCE: ${{ matrix.id }}
-        run: uv run --no-sync python scripts/probe_public_health.py --instance "$RP_HEALTH_INSTANCE" --call-history "$GITHUB_WORKSPACE/character-data/data/provider_call_history.json"
+        run: |
+          history="$GITHUB_WORKSPACE/character-data/system/provider_call_history.json"
+          if [ ! -f "$history" ]; then history="$GITHUB_WORKSPACE/character-data/data/provider_call_history.json"; fi
+          uv run --no-sync python scripts/probe_public_health.py --instance "$RP_HEALTH_INSTANCE" --call-history "$history"
       - name: Persist sanitized status only
         env:
           RP_COMMIT_NAME: ${{ vars.RP_COMMIT_NAME || 'RP-Core maintenance' }}

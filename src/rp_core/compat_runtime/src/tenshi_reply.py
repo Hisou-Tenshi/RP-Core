@@ -1816,10 +1816,8 @@ def _format_project_tree_and_purpose(max_depth: int = 3) -> str:
         "scripts/cleanup_memory_db.py": "记忆库维护/清理脚本。对 SQLite 中的经验与事件做去重与对账（reconcile/dedupe/reconcile_events 等），并处理 embedding cache 的一致性或孤儿清理，确保向量索引与结构化知识的对应关系正确。",
         "scripts/tenshi_notes_crypto.py": "私密笔记加密/解密的开发工具。把 Tenshi.json 的加密 JSON 与可读的 Markdown 之间互转，保证离线编辑时仍能使用运行时同一套加密方案；用于开发者手工维护笔记内容。",
         "data/knowledge_base.json": "长期知识库（结构化记忆总仓）。包含用户身份事实、身体/偏好信息、关系动态（昵称等）、叙事记忆（显著事件/共享经验索引）、运维/承诺相关的 operational log、以及 Telegram 最新定位 user_location（经纬度+逆地理地名）；由 log_update.py 持续更新，定位由 telegram 入口单独写入，并被 RAG 检索读取。",
-        "data/knowledge_base.json.bak": "知识库备份快照。与 knowledge_base.json 同结构，用于在安全写入/更新失败或误操作时回滚或对照。",
         "data/world_history.json": "世界历史/百科类本地知识源。按 history 与 encyclopedia 两个集合存储事实条目（当前可为空），供 RAG 在需要“外部常识/背景知识”时检索补充。",
         "data/tenshi_log.json": "对话日志主数据文件。以数组形式保存每个 conversation_id 的聊天记录；每条消息包含用户输入、天子输出、定位/附件信息、是否触发感知层、总结标记、重要性分数、以及图片分析结果等；由 telegram_tenshi_logger.py 追加，由 log_update.py 归并总结，并被内存系统迁移/检索使用。",
-        "data/tenshi_log.json.bak": "对话日志备份快照。与 tenshi_log.json 同结构，用于在写入/总结/归档流程中出现异常时提供恢复依据。",
         ".github/workflows/manual_db_update.yml": "手动触发的数据库迁移/更新工作流。用于在维护场景下运行迁移脚本（src/migrate_memory.py 或等价流程），并把生成的数据库/日志作为 artifact 上传，同时把更新后的内容提交回仓库并推送。",
         ".github/workflows/schedule_update.yml": "总结工作流（日常由 Calling 仓库每小时在北京时间 22:11–07:11 触发）。运行 src/log_update.py：仅在本地 22:00–08:00 且最近 45 分钟无有效对话时总结昨天记忆日，更新 KB/SQLite，成功后才推进 summary_cursor 并提交推送。",
         ".github/workflows/perception_trigger.yml": "感知层触发工作流。通过 repository_dispatch 或手动 dispatch 触发 src/perception_layer.py（可带 --force），把感知生成与日志更新写回仓库，并发控制以避免与其他并发任务冲突。",
@@ -1940,7 +1938,7 @@ def schedule_perception(
     interval_hours: int = 0,
     entries: list | None = None,
 ):
-    """登记定时感知触发队列（本仓库 data/perception_schedule.json + KV）。"""
+    """登记定时感知触发队列（本仓库 system/perception_schedule.json + KV）。"""
     logger.info("Executing schedule_perception tool")
     return _schedule_perception_impl(
         note=note,
@@ -3799,7 +3797,7 @@ def _is_claude_proxy_dead_this_round(proxy_name: str) -> bool:
     """[已退役] 每次对话前的 Claude 代理预检已去掉（2026-10）。
 
     现在以「每日 provider 探活 + 单次调用超时」为准：
-      * data/provider_health.json 由每日探活在**最外层** ban 掉红通路
+      * system/provider_health.json 由每日探活在**最外层** ban 掉红通路
         （见 src/provider_health.py，call_claude 里也会 filter_paths）；
       * 单次调用有硬超时（api_resilience），卡住即判失败并降级。
     本函数与 _claude_proxy_health* 状态仅为兼容旧测试/旧调用保留，
@@ -6559,7 +6557,7 @@ def _current_reply_retry_attempt() -> int:
 def _schedule_failed_reply_retry(reason: str = "") -> str | None:
     """全链 + 最后手段都失败时，不再干等下一次触发，登记一条近程重试。
 
-    复用主模型 prompt 里的 `schedule_perception`（写 data/perception_schedule.json + 同步
+    复用主模型 prompt 里的 `schedule_perception`（写 system/perception_schedule.json + 同步
     Cloudflare KV）：cron 进入触发窗（预订时刻前 1 分钟～过期后 15 分钟）后带
     scheduled_force 推送 perception_trigger，感知层认出 REPLY_RETRY_NOTE_PREFIX 标记会补跑
     一次回复引擎（见 perception_layer.run_perception）。

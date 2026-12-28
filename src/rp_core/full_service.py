@@ -333,6 +333,7 @@ def persist(
             "io.json",
             "Tenshi.json",
             "data",
+            "system",
             "logs",
             "downloads",
             ".rp",
@@ -708,7 +709,7 @@ def run_queue(root: Path, config: dict, *, event_id=None, require_remote=False):
             counts["failed" if safe else "quarantined"] += 1
             continue
         outcome = result.get("status") if isinstance(result, dict) else None
-        if task == "summary" and outcome == "deferred":
+        if task in ("summary", "archive") and outcome == "deferred":
             save_receipt(receipt, identifier, task, "deferred", attempts - 1)
             record_task_health(root, task, ok=False)
             counts["deferred"] += 1

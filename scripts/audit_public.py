@@ -9,7 +9,17 @@ import re
 import subprocess
 from pathlib import Path
 
-DENIED_ROOTS = {"data", "logs", "downloads", "secure_failures", "reports", "instance"}
+DENIED_ROOTS = {
+    "data",
+    "system",
+    ".rp",
+    "inbox",
+    "logs",
+    "downloads",
+    "secure_failures",
+    "reports",
+    "instance",
+}
 DENIED_SUFFIXES = {
     ".db",
     ".sqlite",

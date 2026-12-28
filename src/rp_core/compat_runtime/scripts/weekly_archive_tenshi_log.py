@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import math
 import json
 import os
 import shutil
@@ -332,13 +333,16 @@ def main() -> int:
             "yes",
             "on",
         )
-        cursor_path = os.path.join(os.path.dirname(log_path), "summary_cursor.json")
+        cursor_path = os.path.join(os.environ.get("RP_SYSTEM_DIR") or os.path.dirname(log_path), "summary_cursor.json")
         try:
             with open(cursor_path, "r", encoding="utf-8") as fh:
                 last_summarized = float(json.load(fh).get("last_summarized_time") or 0)
         except Exception:
             last_summarized = 0.0
-        if not allow_behind and last_summarized > 0:
+        if not allow_behind and (not math.isfinite(last_summarized) or last_summarized <= 0):
+            print("[weekly_archive] 总结游标缺失或无效，保留原消息并延后归档。", file=sys.stderr)
+            return 75
+        if not allow_behind:
             unread = 0
             for conv in current_data:
                 if not isinstance(conv, dict):

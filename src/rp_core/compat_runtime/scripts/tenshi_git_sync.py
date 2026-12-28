@@ -114,7 +114,7 @@ DIRECT_TIERS = ("reply", "summary", "perceive")
 
 
 
-LOCAL_WINS_PATHS = ("data/provider_health.json",)
+LOCAL_WINS_PATHS = ("data/provider_health.json", "system/provider_health.json")
 LOCAL_WINS_PREFIXES = ("reports/provider_health/",)
 
 

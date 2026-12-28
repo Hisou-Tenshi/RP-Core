@@ -223,6 +223,10 @@ def save_json_safely(data, filepath):
 
     tmp_path = filepath + ".tmp"
     bak_path = filepath + ".bak"
+    if os.environ.get("RP_SYSTEM_DIR") and os.path.basename(filepath) in (
+        "knowledge_base.json", "tenshi_log.json", "summary_cursor.json"
+    ):
+        bak_path = os.path.join(os.environ["RP_SYSTEM_DIR"], os.path.basename(bak_path))
 
     try:
 

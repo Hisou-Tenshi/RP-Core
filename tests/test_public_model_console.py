@@ -240,7 +240,10 @@ def test_health_publisher_drops_credentials_urls_bodies_and_freeform_errors():
 def test_public_probe_reads_only_private_call_counters_without_telegram_credentials():
     text = (ROOT / ".github/workflows/provider-health.yml").read_text()
     assert "repository: ${{ env.RP_DATA_REPOSITORY }}" in text
-    assert "sparse-checkout: data/provider_call_history.json" in text
+    assert (
+        "sparse-checkout: |\n            /system/provider_call_history.json\n            /data/provider_call_history.json"
+        in text
+    )
     assert "persist-credentials: false" in text
     assert 'gh api "repos/$RP_DATA_REPOSITORY" --jq .private' in text
     assert 'test "$private" = true' in text

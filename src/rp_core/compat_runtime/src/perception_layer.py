@@ -270,7 +270,7 @@ def get_last_perception_silence_time_from_log() -> int:
 def get_last_perception_silence_time() -> int:
     """上次感知层选择 SILENCE 的时间戳（冷却/触发间隔计算的输入）。
 
-    数据源已从对话日志挪到 data/perception_state.json（纯沉默不再存档），
+    数据源已从对话日志挪到 system/perception_state.json（纯沉默不再存档），
     但返回值的语义与口径保持不变；状态文件缺失时回退扫历史日志。
     """
     return get_last_silence_at()
@@ -285,7 +285,7 @@ def _is_pure_silence_record(*, thinking_content: str, clipped_body: str, tool_mu
       * 本轮没有产生副作用的工具调用（note_patch 改 Tenshi.json / schedule_perception 改定时队列）。
 
     纯沉默不写 data/tenshi_log.json（省掉对上下文窗口的纯噪声），但沉默时刻照旧写
-    data/perception_state.json —— 该文件必然变动，工作流照旧 commit + push。
+    system/perception_state.json —— 该文件必然变动，工作流照旧 commit + push。
     """
     if (thinking_content or "").strip():
         return False
@@ -301,14 +301,14 @@ def _snapshot_mutation_targets() -> dict | None:
 
     覆盖的三处工具落地：
       * Tenshi.json          —— note_patch
-      * data/perception_schedule.json —— schedule_perception
+      * system/perception_schedule.json —— schedule_perception
       * data/tenshi_log.json —— note_patch 等工具可能触发的日志写入
         （注意：纯沉默自身不写日志，所以这里不会被本次存档行为误判）
     """
     try:
         targets = [
             os.path.join(tenshi_config.PROJECT_ROOT, _TENSHI_NOTE_FILENAME),
-            os.path.join(tenshi_config.PROJECT_ROOT, "data", "perception_schedule.json"),
+            os.path.join(os.environ.get("RP_SYSTEM_DIR") or os.path.join(tenshi_config.PROJECT_ROOT, "data"), "perception_schedule.json"),
             tenshi_config.LOG_FILE_PATH,
         ]
         shot = {}
@@ -395,7 +395,7 @@ def _warn_silence_state_unavailable_once() -> bool:
     """冷却因取不到沉默时刻而失效时，首次告警；返回本次是否发出了告警。
 
     这条路径曾经完全静默：清理掉 tenshi_log 里的 SILENCE 记录后，「回退扫日志」
-    已无数据源，于是 data/perception_state.json 一旦丢失，冷却会无声消失、日志里
+    已无数据源，于是 system/perception_state.json 一旦丢失，冷却会无声消失、日志里
     不留痕迹。现在首次遇到就 WARNING，让状态丢失在 Actions 日志里可见。
     """
     global _cooldown_unavailable_warned
@@ -478,7 +478,7 @@ def save_perception_log(user_id, prompt, response_text, is_silence=False, thinki
         那条消息**更晚**，于是排到 chat_history 最前面，把回复引擎的边界扫描挡住，
         用户消息被静默丢掉（2026-09-16 ca141f1）。
 
-    沉默时刻照旧写 data/perception_state.json（冷却与触发间隔的输入；该文件必然变动，
+    沉默时刻照旧写 system/perception_state.json（冷却与触发间隔的输入；该文件必然变动，
     工作流照旧 commit + push，下一次全新 checkout 才读得到）；「正文 + SILENCE」组合里
     被截出来的正文仍走 note_patch 进私密笔记（调用方负责）。
 
@@ -489,7 +489,7 @@ def save_perception_log(user_id, prompt, response_text, is_silence=False, thinki
         logger.info(
             "SILENCE 不写对话日志"
             f"（{'纯沉默' if pure_silence else '含额外信息'}，内心独白 {thinking_len} 字）；"
-            "沉默时刻只记 data/perception_state.json。"
+            "沉默时刻只记 system/perception_state.json。"
         )
         return
 

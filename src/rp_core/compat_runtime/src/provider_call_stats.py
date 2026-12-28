@@ -103,7 +103,7 @@ def route_id(provider: str, path: dict) -> str:
 
 def _history_path() -> Path:
     data_root = Path(os.environ.get("RP_DATA_ROOT") or os.environ.get("RP_RUNTIME_ROOT") or ".")
-    return data_root / "data" / "provider_call_history.json"
+    return Path(os.environ.get("RP_SYSTEM_DIR") or data_root / "data") / "provider_call_history.json"
 
 
 def _append_row(row: dict) -> None:

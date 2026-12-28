@@ -53,11 +53,24 @@ io.json，以及历史、日记、知识、记忆数据库、向量缓存、贴�
     Tenshi.json                   原日记（最新月份；更早月份在 data/archive/tenshi_diary-YYYY-MM.json/.gz）
     data/tenshi_log.json          原历史
     data/tenshi_memory.db         原 SQLite/FTS/向量
-    data/embedding_cache.pkl      原向量缓存
+    system/embedding_cache.pkl    向量缓存
     data/knowledge_base.json      原 KB；月分片等整个 data 目录保留
     data/stickers.json            私密贴纸目录
-    inbox/<opaque-id>.json        待处理原始事件
+    system/                       调度、冷却、统计、路由、游标和回滚快照
+    inbox/<opaque-id>.json        原始事件，完成后保留七天
     .rp/full-receipts/            JSON 执行回执，不新建替代记忆数据库
+
+### 资料和系统状态
+
+`data/` 保存能提供模型上下文的正文和直接来源，包括知识库与分片、对话与归档、关系状态与账本、压缩上下文、世界历史、天气、贴纸、图片描述和可检索正文的 SQLite 记忆库。`system/` 放向量缓存、感知日程与冷却、话题状态、选择层统计、供应商健康与计数、总结游标和写入前的备份。宿主单独向运行模块传入 `RP_SYSTEM_DIR`，不把该目录挂入模型的文件视图。`.rp/` 仍由框架管理回执、维护账本和摘要基线。
+
+已上线的旧仓没有 `system/` 时继续用原路径。先更新公开仓，在没有写入任务时用 `uv run --no-sync python scripts/migrate_system.py --data-root ../private-data` 一次性迁移。确认私仓的忽略规则放行 `system/`，在同一次提交中包含两个目录的变化。不要单独创建空目录来切换旧仓。日备份和周备份均包含新目录。
+
+### 事件与附件归档
+
+每日清理按回执的完成时间筛选满七天的事件。缺回执、状态不明、隔离、重试中或无有效时间的事件留在队列。回执始终保留，重复派发仍可去重。附件按下载文件名的 Unix 时间保留至少三天。当前资料和保留事件中的引用继续保护原件，历史分片中的引用由私密归档承接。时间不明的附件保留。
+
+清理前按仓库相对路径打包到私有 Release `rp-core-archive-YYYY-MM-DD`（UTC）。服务器确认上传、大小与 SHA-256 一致，且本地文件内容仍一致后才移除。归档独立于日、周滚动备份，长期保留。需要恢复时，下载对应 ZIP 并按路径提取，保留现有回执。
 
 新角色仓运行 rp-core init-instance --path <目录> --driver tenshi-v1，
 编辑角色卡与 identity，然后 rp-core full --task prepare --data-root <目录>。
@@ -151,7 +164,7 @@ summary → archive → weekly-backup → daily-backup → cleanup → probe：
   `reset --hard` 冲掉。
 
 归档保护：`weekly_archive_tenshi_log.py` 默认保留 8 周，且在把消息移出
-`tenshi_log.json` 前检查 `data/summary_cursor.json`；只要将归档的消息晚于游标就
+`tenshi_log.json` 前检查 `system/summary_cursor.json`；游标缺失、无效或将归档的消息晚于游标时
 exit 75 延后本轮，等总结补齐。归档完成后会回读日志与分片做一致性校验。
 
 严重告警：引擎在强制补跑失败、维护任务连续失败时打印 Actions `::error`，并通过
@@ -193,7 +206,7 @@ HTML 报告的核对对象与统计口径和原纯文本方法完全一致：长
 （`data/knowledge_base.json`）、重大事件（`data/knowledge_base_events/`）、共同经历
 （`data/knowledge_base_shared_experience/`）、关系状态（`data/bond_state.json`）、关系
 账本（`data/bond_ledger.json`）、记忆数据库（按类型计数与合计）、日记（只统计条目数、
-总字数、改动/新增/移除篇数，不展示正文）、总结游标（`data/summary_cursor.json`）、
+总字数、改动/新增/移除篇数，不展示正文）、总结游标（`system/summary_cursor.json`）、
 世界历史 / 延迟意图，以及本次新增的总结日志摘录（感知状态不参与核对）。主题与页首时间
 取自触发邮件的总结提交标题（如 `记忆｜卷宗摘要已更新 · 12-22 13:01:10 [skip ci]`），
 正文开头第一行明确写出该提交标题；提交与邮件共用同一个标题，不再使用本地时间或游标

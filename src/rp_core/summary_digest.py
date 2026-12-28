@@ -22,6 +22,7 @@ from pathlib import Path
 
 from rp_core import identity
 from rp_core.mail import send_cf_email
+from rp_core.storage import system_dir
 
 DEFAULT_FROM_NAME = "天子·卷宗"
 DEFAULT_TO_NAME = "大小姐"
@@ -149,7 +150,7 @@ def snapshot(root: Path) -> dict:
         "shared_experience": _month_files(root / "data/knowledge_base_shared_experience"),
         "bond_state": _read_json(root / "data/bond_state.json", {}),
         "bond_ledger": _read_json(root / "data/bond_ledger.json", {}),
-        "summary_cursor": _read_json(root / "data/summary_cursor.json", {}),
+        "summary_cursor": _read_json(system_dir(root) / "summary_cursor.json", {}),
         "world_history": _read_json(root / "data/world_history.json", {}),
         "deferred_intents": _read_json(root / "data/deferred_intents.json", {}),
         "memory_counts": _memory_counts(root / "data/tenshi_memory.db"),
@@ -837,7 +838,7 @@ def build_digest(
         after.get("diary", {}),
     )
     add(
-        "总结游标 · data/summary_cursor.json",
+        "总结游标 · summary_cursor.json",
         _render_cursor,
         before.get("summary_cursor", {}),
         after.get("summary_cursor", {}),

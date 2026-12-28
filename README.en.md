@@ -303,7 +303,7 @@ The [full engine configuration](config/runtime/full.json) sets the interval for 
 | Cleanup | 24 hours | Tidies chat fields, compresses and rotates logs, and cleans up unreferenced old attachments |
 | Private diagnostic health check | 24 hours | Full-runtime private diagnostics. The public dashboard uses a separate health-check workflow |
 
-Activity logs rotate once they reach **10 MiB** after sanitization; other logs rotate during the daily cleanup, retaining the three most recent days of archives. Attachments are retained for at least three days. Anything still referenced by current or archived JSON is not deleted; if reading references fails, stop deleting.
+Activity logs rotate once they reach **10 MiB** after sanitization; other logs rotate during the daily cleanup, retaining the three most recent days of archives. After seven days, completed events move to a verified private Release. Attachments without active references follow after three days. Deduplication receipts remain in the repository.
 
 For backups, first verify that the destination repository is private, copy the database using SQLite's consistent snapshot API, then package it into a ZIP and upload it to a private Release. For manual backups, use `rp-core full --task daily-backup` or `weekly-backup`, and include the private `--data-root`, credentials, and an explicit `RP_ALLOW_LIVE=1`.
 
@@ -324,7 +324,7 @@ Before changing anything, find the right place first.
 
 [The online console](https://rp-core.hisoutenshi.uk/) displays this repository’s results. After deploying your own [`web/`](web/), you can use GitHub OAuth to save changes to your own public fork. Renaming a model updates route references. When adding a model, choose the candidates and then click “Add”.
 
-Liveness checks are run by the **RP provider health** workflow (triggered on a schedule, manually, or after catalog changes). It uses the keys in each instance’s Environment to perform non-generation checks and reads `data/provider_call_history.json` from the private repository. The console only displays these three sanitized results from the public repository.
+Liveness checks are run by the **RP provider health** workflow (triggered on a schedule, manually, or after catalog changes). It uses the keys in each instance’s Environment to perform non-generation checks and reads `system/provider_call_history.json` from the private repository. The console only displays these three sanitized results from the public repository.
 
 ```text
 health/<instance>/latest.json

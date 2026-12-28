@@ -78,7 +78,7 @@ _TRIGGER_AT_RE = re.compile(
 
 
 def schedule_file_path() -> str:
-    return os.path.join(tenshi_config.PROJECT_ROOT, "data", SCHEDULE_FILENAME)
+    return os.path.join(os.environ.get("RP_SYSTEM_DIR") or os.path.join(tenshi_config.PROJECT_ROOT, "data"), SCHEDULE_FILENAME)
 
 
 def _local_tz() -> timezone:

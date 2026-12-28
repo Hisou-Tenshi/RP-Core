@@ -1897,7 +1897,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     )
     parser.add_argument("--timeout", type=float, default=20.0, help="单次网络操作超时（秒）")
     parser.add_argument(
-        "--json", default=str(ROOT / "data" / "provider_health.json"), help="健康 JSON 输出路径"
+        "--json", default=str(pathlib.Path(os.environ.get("RP_SYSTEM_DIR") or ROOT / "data") / "provider_health.json"), help="健康 JSON 输出路径"
     )
     parser.add_argument("--report", default=None, help="Markdown 报告输出路径（可选）")
     parser.add_argument("--history", default=None, help="追加历史 JSONL 路径（可选；默认不写）")

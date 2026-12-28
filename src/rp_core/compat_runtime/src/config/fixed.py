@@ -22,6 +22,8 @@ from config.env_boot import PROJECT_ROOT
 
 from config.providers import *
 
+SYSTEM_DIR = os.environ.get("RP_SYSTEM_DIR") or os.path.join(PROJECT_ROOT, "data")
+NSFW_TOPIC_STATE_FILE_PATH = os.path.join(SYSTEM_DIR, "nsfw_topic_state.json")
 LOG_FILE_NAME = 'tenshi_log.json'
 LOG_FILE_PATH = os.path.join(PROJECT_ROOT, 'data', LOG_FILE_NAME)
 LOCK_FILE_PATH = os.path.join(PROJECT_ROOT, 'data', LOG_FILE_NAME)
@@ -38,7 +40,7 @@ BOND_LEDGER_FILE_PATH = os.path.join(PROJECT_ROOT, 'data', 'bond_ledger.json')
 HISTORY_FILE_PATH = os.path.join(PROJECT_ROOT, 'data', 'world_history.json')
 DOWNLOAD_DIR_NAME = 'downloads'
 DOWNLOAD_DIR_PATH = os.path.join(PROJECT_ROOT, DOWNLOAD_DIR_NAME)
-CACHE_FILE_PATH = os.path.join(PROJECT_ROOT, 'data', 'embedding_cache.pkl')
+CACHE_FILE_PATH = os.path.join(SYSTEM_DIR, 'embedding_cache.pkl')
 SYNC_LOG_PATH = os.path.join(PROJECT_ROOT, 'logs', 'sync_log.txt')
 DEBUG_LOG_PATH = os.path.join(PROJECT_ROOT, 'logs', 'debug.log')
 
@@ -46,9 +48,9 @@ LLM_TRACE_PATH = os.path.join(PROJECT_ROOT, 'logs', 'llm_trace.jsonl')
 
 
 
-PERCEPTION_STATE_FILE_PATH = os.path.join(PROJECT_ROOT, 'data', 'perception_state.json')
+PERCEPTION_STATE_FILE_PATH = os.path.join(SYSTEM_DIR, 'perception_state.json')
 
-SUMMARY_CURSOR_FILE = os.path.join(PROJECT_ROOT, 'data', 'summary_cursor.json')
+SUMMARY_CURSOR_FILE = os.path.join(SYSTEM_DIR, 'summary_cursor.json')
 SUMMARY_LOCK_FILE_PATH = SUMMARY_CURSOR_FILE
 SUMMARY_UPDATE_LOG_PATH = os.path.join(PROJECT_ROOT, 'logs', 'summary_update.log')
 SUMMARY_LLM_TRACE_PATH = os.path.join(PROJECT_ROOT, 'logs', 'summary_llm_trace.jsonl')

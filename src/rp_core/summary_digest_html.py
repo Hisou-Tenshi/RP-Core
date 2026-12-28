@@ -1391,7 +1391,7 @@ def build_report(
     add_object(
         "summary_cursor",
         "总结游标",
-        "data/summary_cursor.json",
+        "summary_cursor.json",
         _build_cursor,
         before.get("summary_cursor", {}),
         after.get("summary_cursor", {}),

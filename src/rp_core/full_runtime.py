@@ -22,6 +22,7 @@ from rp_core.legacy import write_json
 from rp_core.persona_export import export_persona
 from rp_core.protocol import RPCError, validate
 from rp_core.settings import DEFAULT_FILES, IDENTITY_SCHEMA, load_io, read_json
+from rp_core.storage import system_dir
 
 CODE = Path(__file__).parent / "compat_runtime"
 SUMMARY_DEFERRED_EXIT = 75  # log_update.py paused at a batch boundary.
@@ -145,12 +146,12 @@ def validate_layout(root: Path):
             "unsupported_full_layout",
             "The full engine requires canonical tenshi-v1 bindings; no database was changed.",
         )
-    for name in ("data", "logs", "downloads", ".rp", "inbox", "Tenshi.json"):
-        if not (root / name).resolve().is_relative_to(root.resolve()):
+    for name in ("data", "system", "logs", "downloads", ".rp", "inbox", "Tenshi.json"):
+        if (root / name).is_symlink() or not (root / name).resolve().is_relative_to(root.resolve()):
             raise RPCError(
                 "invalid_data_io", "Full-runtime data must stay inside its private root."
             )
-    for directory in ("data", "logs", "downloads", "inbox", ".rp"):
+    for directory in ("data", "system", "logs", "downloads", "inbox", ".rp"):
         if (root / directory).exists():
             for path in (root / directory).rglob("*"):
                 if path.is_symlink():
@@ -189,6 +190,8 @@ def view(root: Path):
         for name in ("data", "logs", "downloads"):
             (root / name).mkdir(parents=True, exist_ok=True)
             (workspace / name).symlink_to(root / name, target_is_directory=True)
+        # State is addressed by trusted runtime modules via RP_SYSTEM_DIR only.
+        # Do not expose it in the model's project tree.
         for name in ("src", "scripts", "skills"):
             (workspace / name).symlink_to(CODE / name, target_is_directory=True)
         public_root = Path(__file__).resolve().parents[2]
@@ -225,6 +228,7 @@ def environment(root: Path, workspace: Path, *, shadow: bool, payload: dict | No
             "RP_RUNTIME_ROOT": str(workspace),
             "RP_CHARACTER_PATH": str(root / "character.json"),
             "RP_DATA_ROOT": str(root),
+            "RP_SYSTEM_DIR": str(system_dir(root)),
             "RP_EXTERNAL_PERSISTENCE": "1",
             "RP_SHADOW": "1" if shadow else "0",
             "RP_SHADOW_TRACE": str(root / "logs/shadow-delivery.jsonl"),
@@ -265,7 +269,7 @@ def environment(root: Path, workspace: Path, *, shadow: bool, payload: dict | No
     kb = root / "data/knowledge_base.json"
     env["RP_KB_BASE_SHA"] = hashlib.sha256(kb.read_bytes()).hexdigest() if kb.exists() else ""
     env["GITHUB_OUTPUT"] = str(root / "logs/runtime-outputs.txt")
-    env["PROVIDER_HEALTH_PATH"] = str(root / "data/provider_health.json")
+    env["PROVIDER_HEALTH_PATH"] = str(system_dir(root) / "provider_health.json")
     instance = env.get("RP_INSTANCE_ID", "")
     if not shadow and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", instance):
         env["PROVIDER_HEALTH_PATH"] = str(public_repo / "health" / instance / "latest.json")
@@ -525,7 +529,7 @@ def run_full(
                 "public_code_only": True,
             }
         skipped = task in ("perception", "force-perception", "summary") and code == 2
-        deferred = task == "summary" and code == SUMMARY_DEFERRED_EXIT
+        deferred = task in ("summary", "archive") and code == SUMMARY_DEFERRED_EXIT
         if code != 0 and not (skipped or deferred):
             raise RPCError(
                 "full_runtime_failed",
@@ -535,7 +539,7 @@ def run_full(
         if task == "cleanup":
             from rp_core.maintenance import cleanup
 
-            cleanup(root)
+            cleanup_result = cleanup(root, env=env)
         result = {
             "engine": "full",
             "task": task,
@@ -543,6 +547,8 @@ def run_full(
             "shadow": shadow,
             "public_code_only": True,
         }
+        if task == "cleanup":
+            result.update(cleanup_result)
         if task == "summary":
             result["archive_completed"] = code == 0 and _summary_archive_completed(
                 github_output_path, github_output_offset
@@ -620,7 +626,7 @@ def synthetic_shadow(*, task="selfcheck"):
             for item in deliveries
         )
         if task in ("probe", "reply"):
-            health = read_json(root / "data/provider_health.json", {}).get("providers", {})
+            health = read_json(system_dir(root) / "provider_health.json", {}).get("providers", {})
             result["providers"] = {
                 name: {
                     "enabled": bool(entry.get("enabled")),

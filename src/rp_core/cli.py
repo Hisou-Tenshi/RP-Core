@@ -211,6 +211,10 @@ def main(argv: list[str] | None = None) -> int:
             from rp_core.data_init import initialize_data
 
             initialize_data(args.path, demo_event=args.demo_event, driver=args.driver)
+            if args.driver == "tenshi-v1" and not (args.path / "data").exists():
+                from rp_core.storage import migrate_system
+
+                migrate_system(args.path)
             print(dumps({"initialized": True, "mode": "data-only"}))
         elif args.command == "run":
             from rp_core.runtime import run_data

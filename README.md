@@ -303,7 +303,7 @@ flowchart TB
 | 清理 | 24 小时 | 整理聊天字段、压缩轮转日志、清理未引用旧附件 |
 | 私密诊断探活 | 24 小时 | 完整运行时私密诊断。公共面板另走探活工作流 |
 
-活动日志清洗后达到 **10 MiB** 就轮转，其余日志每天清理时轮转，保留最近三个归档日。附件至少保留三天。仍被当前或归档 JSON 引用的不删，引用读取失败就停止删除。
+活动日志清洗后达到 **10 MiB** 就轮转，其余日志每天清理时轮转，保留最近三个归档日。已完成满七天的事件、满三天且无活跃引用的附件会先存入私有 Release，校验后移出主分支。去重回执保留。详见[数据布局与归档](docs/full-runtime.md)。
 
 备份时先核实目标仓为私密仓，用 SQLite 的一致快照 API 复制数据库，再打包成 ZIP 上传到私密 Release。手动备份用 `rp-core full --task daily-backup` 或 `weekly-backup`，带好私密 `--data-root`、凭据和显式 `RP_ALLOW_LIVE=1`。
 
@@ -324,7 +324,7 @@ flowchart TB
 
 [线上控制台](https://rp-core.hisoutenshi.uk/)展示本仓的结果。部署自己的 [`web/`](web/) 后，可通过 GitHub OAuth 把修改保存到自己的公开 fork。改名会同步路由引用。新增模型时，选好候选还得点一下“添加”。
 
-探活由 **RP provider health** 工作流执行（定时、手动或目录变更后触发）。它使用各实例 Environment 里的 key 做非生成检查，读取私密仓 `data/provider_call_history.json`。控制台只展示公开仓里这三份脱敏结果。
+探活由 **RP provider health** 工作流执行（定时、手动或目录变更后触发）。它使用各实例 Environment 里的 key 做非生成检查，读取私密仓 `system/provider_call_history.json`。控制台只展示公开仓里这三份脱敏结果。
 
 ```text
 health/<instance>/latest.json
