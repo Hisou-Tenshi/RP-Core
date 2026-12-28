@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 from rp_core import identity, summary_digest
@@ -51,6 +51,16 @@ ESCALATION_SECONDS = {
     "probe": 3 * 86400,
 }
 FORCED_TIMEOUT = 5400  # 90 minutes; the worker's cron slots are hours apart.
+
+
+def maintenance_due(task: str, interval: int, last: float, now: float) -> bool:
+    """Match the standard backup tag period even when a scheduled wake runs late."""
+    if (task, interval) in (("daily-backup", 86400), ("weekly-backup", 604800)):
+        pattern = "%G-W%V" if task == "weekly-backup" else "%Y-%m-%d"
+        return datetime.fromtimestamp(last, UTC).strftime(pattern) != datetime.fromtimestamp(
+            now, UTC
+        ).strftime(pattern)
+    return now - last >= interval
 
 
 def _porcelain_paths(status: bytes) -> list[str]:
@@ -752,7 +762,7 @@ def run_queue(root: Path, config: dict, *, event_id=None, require_remote=False):
                 continue
             if task == "summary" and summary_attempted:
                 continue
-            if time.time() - done.get(task, 0) < interval:
+            if not maintenance_due(task, interval, done.get(task, 0), time.time()):
                 continue
             result = None
             before = _summary_before(root, task)

@@ -13,7 +13,7 @@ import sqlite3
 import tempfile
 import time
 import zipfile
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
@@ -127,44 +127,91 @@ def archive_candidates(root: Path, now: float) -> list[Path]:
     return expired
 
 
-def archive_bundle(root: Path, paths: list[Path], destination: Path) -> str:
-    """Stable ZIP bytes allow a retry to reuse an already verified upload."""
+MEDIA_ZONE = timezone(timedelta(hours=8))
+MEDIA_LIMIT = 64 * 1024 * 1024
+BACKUP_ASSET = "rp-private-state.zip"
+
+
+def media_week(timestamp: float) -> str:
+    return datetime.fromtimestamp(timestamp, MEDIA_ZONE).strftime("%G-W%V")
+
+
+def media_release(week: str, branch: str) -> dict:
+    start = date.fromisoformat(week + "-1")
+    end = start + timedelta(days=6)
+    return {
+        "tag_name": f"rp-media-{week}",
+        "name": f"【永久保存 · 聊天附件】{week} ｜ {start:%m.%d}–{end:%m.%d}",
+        "body": (
+            f"按北京时间的下载周归档，{start} 至 {end}。永久保留，不参与日备或周备轮换。"
+            "同一周可有多个独立 ZIP。按包内 manifest.json 核对文件名和 SHA-256，"
+            "按需还原 downloads/ 下的原件。"
+        ),
+        "target_commitish": branch,
+        "draft": False,
+        "prerelease": False,
+        "make_latest": "false",
+    }
+
+
+def media_batches(paths: list[Path]):
+    batch = []
+    size = 0
+    for path in sorted(paths):
+        length = path.stat().st_size
+        if batch and size + length > MEDIA_LIMIT:
+            yield batch
+            batch, size = [], 0
+        batch.append(path)
+        size += length
+    if batch:
+        yield batch
+
+
+def archive_bundle(root: Path, paths: list[Path], destination: Path, week: str) -> str:
+    """Include only restorable chat files. Keep the ZIP deterministic across retries."""
+    entries = []
     with zipfile.ZipFile(destination, "w") as archive:
         for path in sorted(paths):
             relative = path.relative_to(root)
-            if path.is_symlink() or not path.resolve().is_relative_to(root.resolve()):
-                raise RPCError("cleanup_failed", "Invalid private archive path.")
+            if (
+                relative.parts[0] != "downloads"
+                or ".." in relative.parts
+                or path.is_symlink()
+                or not path.resolve().is_relative_to((root / "downloads").resolve())
+            ):
+                raise RPCError("cleanup_failed", "Invalid attachment path.")
             info = zipfile.ZipInfo(relative.as_posix())
             info.compress_type = zipfile.ZIP_DEFLATED
+            checksum = hashlib.sha256()
             with path.open("rb") as source, archive.open(info, "w") as target:
-                shutil.copyfileobj(source, target)
+                while chunk := source.read(1024 * 1024):
+                    checksum.update(chunk)
+                    target.write(chunk)
+            entries.append(
+                {"path": info.filename, "size": info.file_size, "sha256": checksum.hexdigest()}
+            )
+        manifest = {"schema_version": 1, "week": week, "timezone": "UTC+08:00", "files": entries}
+        archive.writestr(
+            zipfile.ZipInfo("manifest.json"),
+            json.dumps(manifest, ensure_ascii=False, indent=2).encode(),
+        )
     with destination.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def _upload_archive(root: Path, env: dict, paths: list[Path], now: float):
+def _upload_archive(root: Path, env: dict, paths: list[Path], week: str):
     prefix = _private_repository(env)
-    stamp = datetime.fromtimestamp(now, UTC).date().isoformat()
-    tag = "rp-core-archive-" + stamp
-    release = _github(env, prefix + "/releases/tags/" + tag)
+    spec = media_release(week, env.get("RP_DATA_BRANCH") or "main")
+    release = _github(env, prefix + "/releases/tags/" + spec["tag_name"])
     if release is None:
-        release = _github(
-            env,
-            prefix + "/releases",
-            method="POST",
-            payload={
-                "tag_name": tag,
-                "name": "RP private archive " + stamp,
-                "target_commitish": env.get("RP_DATA_BRANCH") or "main",
-                "draft": False,
-                "prerelease": False,
-                "make_latest": "false",
-            },
-        )
+        release = _github(env, prefix + "/releases", method="POST", payload=spec)
+    if not release or release.get("tag_name") != spec["tag_name"] or release.get("draft"):
+        raise RPCError("cleanup_failed", "Permanent media release is unavailable.")
     with tempfile.TemporaryDirectory(prefix="rp-private-archive-") as temporary:
         bundle = Path(temporary) / "archive.zip"
-        digest = archive_bundle(root, paths, bundle)
-        name = "rp-retired-" + digest + ".zip"
+        digest = archive_bundle(root, paths, bundle, week)
+        name = f"media-{week}-{digest}.zip"
         asset = next((a for a in release.get("assets", []) if a.get("name") == name), None)
         if asset is None:
             asset = _github(
@@ -190,18 +237,19 @@ def _upload_archive(root: Path, env: dict, paths: list[Path], now: float):
 def cleanup(root: Path, *, env: dict, now: float | None = None) -> dict:
     now = time.time() if now is None else now
     paths = archive_candidates(root, now)
-    # Keep uploads bounded even when cleaning a backlog. No deletion on partial failure.
-    batch = []
-    size = 0
+    weeks = {}
     for path in paths:
-        length = path.stat().st_size
-        if batch and size + length > 64 * 1024 * 1024:
-            _upload_archive(root, env, batch, now)
-            batch, size = [], 0
-        batch.append(path)
-        size += length
-    if batch:
-        _upload_archive(root, env, batch, now)
+        if path.parent == root / "inbox":
+            continue
+        # Derived JPEGs can be recreated. Preserve an orphaned preview if
+        # it is the only remaining copy of an attachment.
+        if path.name.endswith(".vision.jpg") and path.with_name(path.name[:-11]).is_file():
+            continue
+        week = media_week(float(path.name.split("_", 1)[0]))
+        weeks.setdefault(week, []).append(path)
+    for week, files in sorted(weeks.items()):
+        for batch in media_batches(files):
+            _upload_archive(root, env, batch, week)
     for path in paths:
         path.unlink()
     events = sum(path.parent == root / "inbox" for path in paths)
@@ -238,7 +286,7 @@ def _github(env: dict, path: str, *, method="GET", payload=None, content_type=No
         },
     )
     try:
-        with build_opener(_NoRedirect()).open(request, timeout=120) as response:
+        with build_opener(_NoRedirect()).open(request, timeout=600) as response:
             data = response.read()
             return json.loads(data) if data else None
     except HTTPError as error:
@@ -297,6 +345,48 @@ def _private_repository(env: dict) -> str:
     return prefix
 
 
+def backup_title(kind: str, stamp: str) -> str:
+    return ("【轮换周备 · 保留 4 份】" if kind == "weekly" else "【轮换日备 · 保留 7 份】") + stamp
+
+
+def _verified_snapshot(asset: dict) -> bool:
+    return bool(
+        asset.get("name") == BACKUP_ASSET
+        and asset.get("state") == "uploaded"
+        and asset.get("size", 0) > 0
+        and re.fullmatch(r"sha256:[a-f0-9]{64}", asset.get("digest") or "")
+    )
+
+
+def _rotate_backups(env: dict, prefix: str, kind: str):
+    # Only finalized, single-asset snapshots of this exact class can be retired.
+    pattern = (
+        r"rp-core-weekly-\d{4}-W\d{2}" if kind == "weekly" else r"rp-core-daily-\d{4}-\d{2}-\d{2}"
+    )
+    retained = 4 if kind == "weekly" else 7
+    snapshots = []
+    page = 1
+    while True:
+        batch = _github(env, prefix + f"/releases?per_page=100&page={page}") or []
+        for item in batch:
+            assets = item.get("assets", [])
+            if (
+                not item.get("draft")
+                and re.fullmatch(pattern, item.get("tag_name", ""))
+                and len(assets) == 1
+                and _verified_snapshot(assets[0])
+            ):
+                snapshots.append(item)
+        if len(batch) < 100:
+            break
+        page += 1
+    for old in sorted(snapshots, key=lambda item: item["tag_name"], reverse=True)[retained:]:
+        tag = old["tag_name"]
+        _github(env, prefix + f"/releases/{int(old['id'])}", method="DELETE")
+        if _github(env, prefix + "/git/ref/tags/" + tag):
+            _github(env, prefix + "/git/refs/tags/" + tag, method="DELETE")
+
+
 def backup(root: Path, env: dict, *, weekly=False, now=None) -> dict:
     prefix = _private_repository(env)
     today = datetime.fromtimestamp(time.time() if now is None else now, UTC)
@@ -304,12 +394,19 @@ def backup(root: Path, env: dict, *, weekly=False, now=None) -> dict:
     stamp = today.strftime("%G-W%V" if weekly else "%Y-%m-%d")
     tag = f"rp-core-{kind}-{stamp}"
     release = _github(env, prefix + "/releases/tags/" + tag)
-    asset_name = "rp-private-state.zip"
-    if release and any(
-        asset.get("name") == asset_name and asset.get("state") == "uploaded"
-        for asset in release.get("assets", [])
+    asset_name = BACKUP_ASSET
+    if (
+        release
+        and not release.get("draft")
+        and any(_verified_snapshot(asset) for asset in release.get("assets", []))
     ):
+        _rotate_backups(env, prefix, kind)
         return {"status": "already_completed", "kind": kind}
+    if release and (
+        release.get("draft")
+        or any(asset.get("state") == "uploaded" for asset in release.get("assets", []))
+    ):
+        raise RPCError("backup_failed", "Refusing to overwrite an unverified snapshot.")
     with tempfile.TemporaryDirectory(prefix="rp-private-backup-") as temporary:
         bundle = Path(temporary) / asset_name
         build_backup(root, bundle)
@@ -320,7 +417,9 @@ def backup(root: Path, env: dict, *, weekly=False, now=None) -> dict:
                 method="POST",
                 payload={
                     "tag_name": tag,
-                    "name": f"RP {kind} private backup {stamp}",
+                    "name": backup_title(kind, stamp),
+                    "body": "私有状态快照，随同类备份滚动清理。历史聊天附件请查看 rp-media- 年周归档。",
+                    "make_latest": "false",
                     "target_commitish": env.get("RP_DATA_BRANCH") or "main",
                     "draft": False,
                     "prerelease": False,
@@ -336,25 +435,17 @@ def backup(root: Path, env: dict, *, weekly=False, now=None) -> dict:
             payload=bundle.read_bytes(),
             content_type="application/zip",
         )
-        if not uploaded or uploaded.get("state") != "uploaded":
+        with bundle.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        if (
+            not uploaded
+            or uploaded.get("state") != "uploaded"
+            or uploaded.get("size") != bundle.stat().st_size
+            or uploaded.get("digest") != "sha256:" + digest
+        ):
+            # Never let a mismatched server copy count towards the retention quota.
+            if uploaded and uploaded.get("id"):
+                _github(env, prefix + f"/releases/assets/{int(uploaded['id'])}", method="DELETE")
             raise RPCError("backup_failed", "The private backup upload was not confirmed.")
-    # Delete only this framework's old backup releases after a confirmed upload.
-    retained = 4 if weekly else 7
-    releases = []
-    page = 1
-    while True:
-        batch = _github(env, prefix + f"/releases?per_page=100&page={page}") or []
-        releases.extend(
-            item
-            for item in batch
-            if re.fullmatch(
-                rf"rp-core-{kind}-" + (r"\d{4}-W\d{2}" if weekly else r"\d{4}-\d{2}-\d{2}"),
-                item.get("tag_name", ""),
-            )
-        )
-        if len(batch) < 100:
-            break
-        page += 1
-    for old in sorted(releases, key=lambda item: item["tag_name"], reverse=True)[retained:]:
-        _github(env, prefix + f"/releases/{int(old['id'])}", method="DELETE")
+    _rotate_backups(env, prefix, kind)
     return {"status": "completed", "kind": kind}

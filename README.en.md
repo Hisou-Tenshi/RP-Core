@@ -298,12 +298,12 @@ The [full engine configuration](config/runtime/full.json) sets the interval for 
 | --- | --- | --- |
 | Summarization | 3 hours (subject to the execution window) | Updates private state such as knowledge, memory, and relationships |
 | History archiving | 7 days | Archives history slices in the old format |
-| Daily backup | 24 hours | Private repository Release; retains 7 daily backups |
-| Weekly backup | 7 days | Private repository Release; retains 4 weekly backups |
+| Daily backup | Each UTC day | Private repository Release; retains 7 daily backups |
+| Weekly backup | Each UTC week | Private repository Release; retains 4 weekly backups |
 | Cleanup | 24 hours | Tidies chat fields, compresses and rotates logs, and cleans up unreferenced old attachments |
 | Private diagnostic health check | 24 hours | Full-runtime private diagnostics. The public dashboard uses a separate health-check workflow |
 
-Activity logs rotate once they reach **10 MiB** after sanitization; other logs rotate during the daily cleanup, retaining the three most recent days of archives. After seven days, completed events move to a verified private Release. Attachments without active references follow after three days. Deduplication receipts remain in the repository.
+Activity logs rotate once they reach **10 MiB** after sanitization; other logs rotate during the daily cleanup, retaining the three most recent days of archives. Completed inbox entries expire after seven days. Deduplication receipts stay in the repository. Attachments without active references move after three days to verified permanent Releases grouped by download week (UTC+8, `rp-media-YYYY-Www`). Daily and weekly snapshot rotation never deletes these Releases.
 
 For backups, first verify that the destination repository is private, copy the database using SQLite's consistent snapshot API, then package it into a ZIP and upload it to a private Release. For manual backups, use `rp-core full --task daily-backup` or `weekly-backup`, and include the private `--data-root`, credentials, and an explicit `RP_ALLOW_LIVE=1`.
 

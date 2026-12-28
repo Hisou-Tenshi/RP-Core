@@ -69,20 +69,33 @@ def test_archive_only_completed_with_stable_age_and_verified_private_asset(tmp_p
         write_json(root / "downloads" / name, {})
     old = root / "inbox/old.json"
     assert maintenance.archive_candidates(root, now) == [old]
+    original = root / "downloads/1700000000_photo.jpg"
+    original.write_bytes(b"photo")
+    preview = original.with_name(original.name + ".vision.jpg")
+    preview.write_bytes(b"generated")
     asset = {}
     uploads = []
 
     def github(env, path, *, method="GET", payload=None, **kwargs):
         if path == "repos/example/private":
             return {"private": env["private"], "full_name": "example/private"}
-        if "/releases/tags/rp-core-archive-" in path:
-            return {"id": 42, "assets": [asset]} if asset else None
+        if "/releases/tags/rp-media-2023-W46" in path:
+            return {"id": 42, "tag_name": "rp-media-2023-W46", "assets": [asset]} if asset else None
         if path.endswith("/releases"):
-            return {"id": 42}
+            assert payload["tag_name"] == "rp-media-2023-W46"
+            assert "永久保存" in payload["name"]
+            return {"id": 42, **payload}
         assert method == "POST" and "releases/42/assets?name=" in path
         with zipfile.ZipFile(io.BytesIO(payload)) as z:
-            assert z.namelist() == ["inbox/old.json"]
-            assert z.read("inbox/old.json") == old.read_bytes()
+            assert z.namelist() == ["downloads/1700000000_photo.jpg", "manifest.json"]
+            assert z.read(z.namelist()[0]) == original.read_bytes()
+            assert json.loads(z.read("manifest.json"))["files"] == [
+                {
+                    "path": "downloads/1700000000_photo.jpg",
+                    "size": 5,
+                    "sha256": hashlib.sha256(b"photo").hexdigest(),
+                }
+            ]
         uploads.append(payload)
         asset.update(state="uploaded", size=len(payload), digest="wrong", name=path.split("=")[1])
         return asset
@@ -95,10 +108,11 @@ def test_archive_only_completed_with_stable_age_and_verified_private_asset(tmp_p
     env["private"] = True
     with pytest.raises(RPCError, match="verification"):
         maintenance.cleanup(root, env=env, now=now)
-    assert old.exists()
+    assert old.exists() and original.exists() and preview.exists()
     asset["digest"] = "sha256:" + hashlib.sha256(uploads[0]).hexdigest()
     assert maintenance.cleanup(root, env=env, now=now)["events_removed"] == 1
     assert len(uploads) == 1 and not old.exists()
+    assert not original.exists() and not preview.exists()
     assert len(list((root / ".rp/full-receipts").glob("*.json"))) == 6
     assert maintenance.cleanup(root, env=env, now=now)["events_removed"] == 0
 
@@ -115,3 +129,128 @@ def test_deferred_archive_keeps_event_pending(tmp_path, monkeypatch):
     receipt = next((tmp_path / ".rp/full-receipts").glob("*.json"))
     value = json.loads(receipt.read_bytes())
     assert value["status"] == "deferred" and value["attempts"] == 0
+
+
+def test_inbox_only_cleanup_never_creates_release(tmp_path, monkeypatch):
+    write_json(tmp_path / "inbox/finished.json", {"full_task": "summary"})
+    key = hashlib.sha256(b"finished").hexdigest()
+    write_json(
+        tmp_path / ".rp/full-receipts" / (key + ".json"),
+        {
+            "event_id": "finished",
+            "task": "summary",
+            "status": "completed",
+            "updated_at": 1,
+        },
+    )
+    monkeypatch.setattr(maintenance, "_github", lambda *a, **kw: pytest.fail("unexpected upload"))
+    assert maintenance.cleanup(tmp_path, env={}, now=900000)["events_removed"] == 1
+    assert not (tmp_path / "inbox/finished.json").exists()
+
+
+def test_attachment_week_is_local_and_crosses_iso_year(tmp_path, monkeypatch):
+    from datetime import datetime
+
+    boundary = int(datetime.fromisoformat("2025-12-29T00:00:00+08:00").timestamp())
+    (tmp_path / "downloads").mkdir()
+    old = tmp_path / f"downloads/{boundary - 1}_a.mp4"
+    new = tmp_path / f"downloads/{boundary}_b.jpg.vision.jpg"
+    old.write_bytes(b"one")
+    new.write_bytes(b"two")
+    groups = {}
+
+    def save(root, env, paths, week):
+        groups[week] = paths
+        if week == "2026-W01":
+            raise RPCError("cleanup_failed", "stopped")
+
+    monkeypatch.setattr(maintenance, "_upload_archive", save)
+    with pytest.raises(RPCError, match="stopped"):
+        maintenance.cleanup(tmp_path, env={}, now=boundary + 86400 * 4)
+    assert groups == {"2025-W52": [old], "2026-W01": [new]}
+    assert old.is_file() and new.is_file()
+
+
+def test_rotation_retries_across_pages_and_never_touches_media(tmp_path, monkeypatch):
+    asset = {
+        "name": "rp-private-state.zip",
+        "state": "uploaded",
+        "size": 12,
+        "digest": "sha256:" + "a" * 64,
+    }
+    deleted = []
+
+    def github(env, path, *, method="GET", **kwargs):
+        if method == "DELETE":
+            deleted.append(path)
+            return None
+        if path == "repos/example/private":
+            return {"private": True, "full_name": "example/private"}
+        if "/releases/tags/" in path:
+            return {"assets": [asset]}
+        if "/git/ref/" in path:
+            return {"object": {}}
+        if path.endswith("&page=1"):
+            return [{"tag_name": "rp-media-2025-W01", "assets": [asset], "id": 9}] * 100
+        assert path.endswith("&page=2")
+        return [
+            {"tag_name": f"rp-core-weekly-2026-W0{w}", "assets": [asset], "id": w}
+            for w in range(1, 6)
+        ] + [
+            {
+                "tag_name": "rp-core-weekly-2025-W52",
+                "assets": [asset, {"name": "permanent.zip"}],
+                "id": 42,
+            },
+            {"tag_name": "rp-core-weekly-2026-W06", "assets": [], "id": 43},
+            {"tag_name": "rp-core-daily-2025-01-01", "assets": [asset], "id": 44},
+            {"tag_name": "rp-core-archive-2024-01-01", "assets": [asset], "id": 45},
+        ]
+
+    monkeypatch.setattr(maintenance, "_github", github)
+    result = maintenance.backup(tmp_path, {"REPO_NAME": "example/private"}, weekly=True)
+    assert result["status"] == "already_completed"
+    assert deleted == [
+        "repos/example/private/releases/1",
+        "repos/example/private/git/refs/tags/rp-core-weekly-2026-W01",
+    ]
+
+
+def test_backup_wake_uses_the_tag_calendar_and_respects_custom_intervals():
+    from datetime import datetime
+
+    from rp_core.full_service import maintenance_due
+
+    monday = datetime.fromisoformat("2025-12-29T00:00:00+00:00").timestamp()
+    for task, seconds in (("daily-backup", 86400), ("weekly-backup", 604800)):
+        assert maintenance_due(task, seconds, monday - 30, monday + 10)
+        assert not maintenance_due(task, seconds, monday, monday + 10)
+        assert not maintenance_due(task, 60, monday - 30, monday + 10)
+    assert not maintenance_due("cleanup", 86400, monday - 30, monday + 10)
+
+
+def test_bad_backup_digest_never_retires_a_prior_snapshot(tmp_path, monkeypatch):
+    calls = []
+
+    def github(env, path, *, method="GET", payload=None, **kw):
+        calls.append((path, method))
+        if path == "repos/example/private":
+            return {"full_name": "example/private", "private": True}
+        if "/releases/tags/" in path:
+            return None
+        if path.endswith("/releases"):
+            assert "轮换日备" in payload["name"]
+            return {"id": 12, "assets": []}
+        if method == "POST":
+            return {
+                "state": "uploaded",
+                "id": 55,
+                "size": len(payload),
+                "digest": "sha256:" + "0" * 64,
+            }
+        return None
+
+    monkeypatch.setattr(maintenance, "_github", github)
+    with pytest.raises(RPCError, match="confirmed"):
+        maintenance.backup(tmp_path, {"REPO_NAME": "example/private"})
+    assert [p for p, m in calls if m == "DELETE"] == ["repos/example/private/releases/assets/55"]

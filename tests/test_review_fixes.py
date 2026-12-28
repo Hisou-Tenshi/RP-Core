@@ -180,10 +180,26 @@ def test_release_backup_verifies_private_upload_and_retains_only_own_tags(data, 
             return {"id": 1, "assets": []}
         if "assets?name=" in path:
             assert zipfile.is_zipfile(__import__("io").BytesIO(payload))
-            return {"state": "uploaded"}
+            return {
+                "state": "uploaded",
+                "size": len(payload),
+                "digest": "sha256:" + hashlib.sha256(payload).hexdigest(),
+            }
         if "?per_page=" in path:
             return [
-                {"id": day, "tag_name": f"rp-core-daily-2026-01-{day:02d}"} for day in range(1, 10)
+                {
+                    "id": day,
+                    "tag_name": f"rp-core-daily-2026-01-{day:02d}",
+                    "assets": [
+                        {
+                            "name": "rp-private-state.zip",
+                            "state": "uploaded",
+                            "size": 12,
+                            "digest": "sha256:" + "a" * 64,
+                        }
+                    ],
+                }
+                for day in range(1, 10)
             ] + [{"id": 99, "tag_name": "unrelated-release"}]
         return None
 
