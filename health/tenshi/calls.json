@@ -1,43 +1,43 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-28T00:00:59+00:00",
+  "generated_at_utc": "2026-12-28T03:00:59+00:00",
   "window": 500,
   "sample_size": 500,
   "providers": {
     "decision": {
-      "celeris/celeris-1.1-decision": {
-        "calls": 39,
-        "success": 39,
-        "failure": 0
-      },
       "perplexity/pplx-decider-v1.3:free": {
         "calls": 91,
-        "success": 52,
-        "failure": 39
+        "success": 51,
+        "failure": 40
+      },
+      "celeris/celeris-1.1-decision": {
+        "calls": 40,
+        "success": 40,
+        "failure": 0
       }
     },
     "openrouter": {
       "decisions": {
-        "calls": 130,
+        "calls": 131,
         "success": 91,
-        "failure": 39
+        "failure": 40
       }
     },
     "gemini": {
       "mumu": {
-        "calls": 60,
-        "success": 55,
+        "calls": 56,
+        "success": 51,
         "failure": 5
       },
-      "dragon": {
-        "calls": 44,
-        "success": 33,
-        "failure": 11
-      },
       "codeyu": {
-        "calls": 8,
-        "success": 7,
+        "calls": 11,
+        "success": 10,
         "failure": 1
+      },
+      "dragon": {
+        "calls": 48,
+        "success": 34,
+        "failure": 14
       },
       "official": {
         "calls": 4,
@@ -45,10 +45,17 @@
         "failure": 4
       }
     },
+    "qwen": {
+      "official": {
+        "calls": 44,
+        "success": 44,
+        "failure": 0
+      }
+    },
     "deepseek": {
       "mumu": {
-        "calls": 57,
-        "success": 56,
+        "calls": 55,
+        "success": 54,
         "failure": 1
       },
       "dragon": {
@@ -57,25 +64,18 @@
         "failure": 0
       }
     },
-    "qwen": {
-      "official": {
-        "calls": 46,
-        "success": 46,
-        "failure": 0
-      }
-    },
-    "claude": {
-      "dragon": {
-        "calls": 5,
-        "success": 4,
-        "failure": 1
-      }
-    },
     "magmarouter": {
       "official": {
         "calls": 12,
         "success": 12,
         "failure": 0
+      }
+    },
+    "claude": {
+      "dragon": {
+        "calls": 4,
+        "success": 3,
+        "failure": 1
       }
     }
   }
