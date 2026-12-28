@@ -1,43 +1,43 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-28T06:01:08+00:00",
+  "generated_at_utc": "2026-12-28T09:01:16+00:00",
   "window": 500,
   "sample_size": 500,
   "providers": {
     "decision": {
       "perplexity/pplx-decider-v1.3:free": {
-        "calls": 91,
-        "success": 51,
-        "failure": 40
+        "calls": 92,
+        "success": 53,
+        "failure": 39
       },
       "celeris/celeris-1.1-decision": {
-        "calls": 40,
-        "success": 40,
+        "calls": 39,
+        "success": 39,
         "failure": 0
       }
     },
     "openrouter": {
       "decisions": {
         "calls": 131,
-        "success": 91,
-        "failure": 40
+        "success": 92,
+        "failure": 39
       }
     },
     "gemini": {
       "mumu": {
-        "calls": 56,
+        "calls": 55,
         "success": 51,
-        "failure": 5
+        "failure": 4
       },
       "codeyu": {
-        "calls": 11,
-        "success": 10,
+        "calls": 13,
+        "success": 12,
         "failure": 1
       },
       "dragon": {
-        "calls": 48,
+        "calls": 50,
         "success": 34,
-        "failure": 14
+        "failure": 16
       },
       "official": {
         "calls": 4,
@@ -47,8 +47,8 @@
     },
     "qwen": {
       "official": {
-        "calls": 44,
-        "success": 44,
+        "calls": 45,
+        "success": 45,
         "failure": 0
       }
     },
@@ -66,8 +66,8 @@
     },
     "magmarouter": {
       "official": {
-        "calls": 12,
-        "success": 12,
+        "calls": 8,
+        "success": 8,
         "failure": 0
       }
     },
