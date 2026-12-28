@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import zipfile
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -148,9 +149,32 @@ def test_inbox_only_cleanup_never_creates_release(tmp_path, monkeypatch):
     assert not (tmp_path / "inbox/finished.json").exists()
 
 
-def test_attachment_week_is_local_and_crosses_iso_year(tmp_path, monkeypatch):
-    from datetime import datetime
+def test_attachment_retention_rolls_at_beijing_monday_across_iso_year(tmp_path):
+    last_monday = int(datetime.fromisoformat("2025-12-29T00:00:00+08:00").timestamp())
+    this_monday = int(datetime.fromisoformat("2026-01-05T00:00:00+08:00").timestamp())
+    downloads = tmp_path / "downloads"
+    downloads.mkdir()
+    older = downloads / f"{last_monday - 7 * 86400 - 1}_older.jpg"
+    two_weeks_ago = downloads / f"{last_monday - 0.5}_two_weeks_ago.jpg"
+    last_week = downloads / f"{last_monday}_last_week.jpg"
+    this_week = downloads / f"{this_monday}_this_week.jpg"
+    for path in (older, two_weeks_ago, last_week, this_week):
+        path.touch()
 
+    assert maintenance.archive_candidates(tmp_path, this_monday - 0.5) == [older]
+    assert maintenance.archive_candidates(tmp_path, this_monday) == [older, two_weeks_ago]
+    assert maintenance.archive_candidates(tmp_path, this_monday + 7 * 86400 - 0.5) == [
+        older,
+        two_weeks_ago,
+    ]
+    assert maintenance.archive_candidates(tmp_path, this_monday + 7 * 86400) == [
+        older,
+        two_weeks_ago,
+        last_week,
+    ]
+
+
+def test_attachment_week_is_local_and_crosses_iso_year(tmp_path, monkeypatch):
     boundary = int(datetime.fromisoformat("2025-12-29T00:00:00+08:00").timestamp())
     (tmp_path / "downloads").mkdir()
     old = tmp_path / f"downloads/{boundary - 1}_a.mp4"
@@ -166,7 +190,7 @@ def test_attachment_week_is_local_and_crosses_iso_year(tmp_path, monkeypatch):
 
     monkeypatch.setattr(maintenance, "_upload_archive", save)
     with pytest.raises(RPCError, match="stopped"):
-        maintenance.cleanup(tmp_path, env={}, now=boundary + 86400 * 4)
+        maintenance.cleanup(tmp_path, env={}, now=boundary + 86400 * 14)
     assert groups == {"2025-W52": [old], "2026-W01": [new]}
     assert old.is_file() and new.is_file()
 
@@ -217,8 +241,6 @@ def test_rotation_retries_across_pages_and_never_touches_media(tmp_path, monkeyp
 
 
 def test_backup_wake_uses_the_tag_calendar_and_respects_custom_intervals():
-    from datetime import datetime
-
     from rp_core.full_service import maintenance_due
 
     monday = datetime.fromisoformat("2025-12-29T00:00:00+00:00").timestamp()

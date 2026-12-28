@@ -21,6 +21,10 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from rp_core.protocol import RPCError
 
+MEDIA_ZONE = timezone(timedelta(hours=8))
+MEDIA_LIMIT = 64 * 1024 * 1024
+BACKUP_ASSET = "rp-private-state.zip"
+
 
 def _attachment_references(root: Path, retained_events: list[dict]) -> set[Path]:
     """Protect active model inputs and pending events. Historical media moves to Releases."""
@@ -114,22 +118,18 @@ def archive_candidates(root: Path, now: float) -> list[Path]:
         else:
             retained.append(event)
 
+    # Keep the current and previous complete calendar weeks in Beijing time.
+    local_now = datetime.fromtimestamp(now, MEDIA_ZONE)
+    this_monday = local_now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(
+        days=local_now.weekday()
+    )
+    media_cutoff = (this_monday - timedelta(weeks=1)).timestamp()
     references = _attachment_references(root, retained)
     for path in sorted((root / "downloads").rglob("*")):
         stamp = re.match(r"^(\d{10}(?:\.\d+)?)_", path.name)
-        if (
-            stamp
-            and path.is_file()
-            and now - float(stamp[1]) >= 3 * 86400
-            and path not in references
-        ):
+        if stamp and path.is_file() and float(stamp[1]) < media_cutoff and path not in references:
             expired.append(path)
     return expired
-
-
-MEDIA_ZONE = timezone(timedelta(hours=8))
-MEDIA_LIMIT = 64 * 1024 * 1024
-BACKUP_ASSET = "rp-private-state.zip"
 
 
 def media_week(timestamp: float) -> str:

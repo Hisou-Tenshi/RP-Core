@@ -303,7 +303,7 @@ The [full engine configuration](config/runtime/full.json) sets the interval for 
 | Cleanup | 24 hours | Tidies chat fields, compresses and rotates logs, and cleans up unreferenced old attachments |
 | Private diagnostic health check | 24 hours | Full-runtime private diagnostics. The public dashboard uses a separate health-check workflow |
 
-Activity logs rotate once they reach **10 MiB** after sanitization; other logs rotate during the daily cleanup, retaining the three most recent days of archives. Completed inbox entries expire after seven days. Deduplication receipts stay in the repository. Attachments without active references move after three days to verified permanent Releases grouped by download week (UTC+8, `rp-media-YYYY-Www`). Daily and weekly snapshot rotation never deletes these Releases.
+Activity logs rotate once they reach **10 MiB** after sanitization; other logs rotate during the daily cleanup, retaining the three most recent days of archives. Completed inbox entries expire after seven days. Deduplication receipts stay in the repository. The main branch retains attachments from the current week and the previous full week in Beijing time (UTC+8, Monday through Sunday). Unreferenced attachments from two or more weeks back move to verified permanent Releases grouped by download week (`rp-media-YYYY-Www`). Daily and weekly snapshot rotation never deletes these Releases.
 
 For backups, first verify that the destination repository is private, copy the database using SQLite's consistent snapshot API, then package it into a ZIP and upload it to a private Release. For manual backups, use `rp-core full --task daily-backup` or `weekly-backup`, and include the private `--data-root`, credentials, and an explicit `RP_ALLOW_LIVE=1`.
 
