@@ -1,69 +1,74 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-29T12:01:02+00:00",
+  "generated_at_utc": "2026-12-29T15:01:04+00:00",
   "window": 500,
   "sample_size": 500,
   "providers": {
     "decision": {
+      "celeris/celeris-1.1-decision": {
+        "calls": 37,
+        "success": 36,
+        "failure": 1
+      },
       "perplexity/pplx-decider-v1.3:free": {
-        "calls": 94,
-        "success": 55,
-        "failure": 39
+        "calls": 93,
+        "success": 57,
+        "failure": 36
       },
       "google/gemini-decision-2": {
         "calls": 1,
         "success": 1,
         "failure": 0
-      },
-      "celeris/celeris-1.1-decision": {
-        "calls": 39,
-        "success": 38,
-        "failure": 1
       }
     },
     "openrouter": {
       "decisions": {
-        "calls": 134,
-        "success": 94,
-        "failure": 40
+        "calls": 130,
+        "success": 93,
+        "failure": 37
       }
     },
     "gemini": {
       "dragon": {
-        "calls": 40,
-        "success": 33,
+        "calls": 44,
+        "success": 37,
         "failure": 7
       },
       "mumu": {
-        "calls": 64,
-        "success": 56,
-        "failure": 8
+        "calls": 67,
+        "success": 53,
+        "failure": 14
+      },
+      "official": {
+        "calls": 1,
+        "success": 0,
+        "failure": 1
       },
       "codeyu": {
-        "calls": 7,
-        "success": 7,
+        "calls": 6,
+        "success": 6,
         "failure": 0
       }
     },
     "qwen": {
       "official": {
-        "calls": 43,
-        "success": 43,
+        "calls": 44,
+        "success": 44,
         "failure": 0
       }
     },
     "deepseek": {
       "mumu": {
-        "calls": 58,
-        "success": 58,
+        "calls": 57,
+        "success": 57,
         "failure": 0
       }
     },
     "claude": {
       "dragon": {
         "calls": 3,
-        "success": 3,
-        "failure": 0
+        "success": 2,
+        "failure": 1
       }
     },
     "magmarouter": {
