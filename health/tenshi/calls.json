@@ -1,13 +1,66 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-29T00:01:02+00:00",
+  "generated_at_utc": "2026-12-29T03:00:56+00:00",
   "window": 500,
   "sample_size": 500,
   "providers": {
+    "decision": {
+      "perplexity/pplx-decider-v1.3:free": {
+        "calls": 92,
+        "success": 51,
+        "failure": 41
+      },
+      "celeris/celeris-1.1-decision": {
+        "calls": 41,
+        "success": 41,
+        "failure": 0
+      }
+    },
+    "openrouter": {
+      "decisions": {
+        "calls": 133,
+        "success": 92,
+        "failure": 41
+      }
+    },
+    "gemini": {
+      "mumu": {
+        "calls": 56,
+        "success": 48,
+        "failure": 8
+      },
+      "dragon": {
+        "calls": 46,
+        "success": 36,
+        "failure": 10
+      },
+      "codeyu": {
+        "calls": 10,
+        "success": 9,
+        "failure": 1
+      },
+      "official": {
+        "calls": 1,
+        "success": 0,
+        "failure": 1
+      }
+    },
     "qwen": {
       "official": {
-        "calls": 45,
-        "success": 45,
+        "calls": 43,
+        "success": 43,
+        "failure": 0
+      }
+    },
+    "deepseek": {
+      "mumu": {
+        "calls": 57,
+        "success": 57,
+        "failure": 0
+      },
+      "dragon": {
+        "calls": 1,
+        "success": 1,
         "failure": 0
       }
     },
@@ -16,59 +69,6 @@
         "calls": 3,
         "success": 3,
         "failure": 0
-      }
-    },
-    "deepseek": {
-      "mumu": {
-        "calls": 54,
-        "success": 53,
-        "failure": 1
-      },
-      "dragon": {
-        "calls": 4,
-        "success": 4,
-        "failure": 0
-      }
-    },
-    "gemini": {
-      "mumu": {
-        "calls": 50,
-        "success": 42,
-        "failure": 8
-      },
-      "dragon": {
-        "calls": 52,
-        "success": 38,
-        "failure": 14
-      },
-      "codeyu": {
-        "calls": 12,
-        "success": 11,
-        "failure": 1
-      },
-      "official": {
-        "calls": 3,
-        "success": 0,
-        "failure": 3
-      }
-    },
-    "decision": {
-      "celeris/celeris-1.1-decision": {
-        "calls": 40,
-        "success": 40,
-        "failure": 0
-      },
-      "perplexity/pplx-decider-v1.3:free": {
-        "calls": 90,
-        "success": 50,
-        "failure": 40
-      }
-    },
-    "openrouter": {
-      "decisions": {
-        "calls": 130,
-        "success": 90,
-        "failure": 40
       }
     },
     "magmarouter": {
