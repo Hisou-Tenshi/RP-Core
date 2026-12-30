@@ -1,19 +1,19 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-30T09:01:10+00:00",
+  "generated_at_utc": "2026-12-30T12:01:06+00:00",
   "window": 500,
   "sample_size": 500,
   "providers": {
     "decision": {
+      "celeris/celeris-1.1-decision": {
+        "calls": 22,
+        "success": 21,
+        "failure": 1
+      },
       "perplexity/pplx-decider-v1.3:free": {
         "calls": 102,
-        "success": 82,
-        "failure": 20
-      },
-      "celeris/celeris-1.1-decision": {
-        "calls": 20,
-        "success": 19,
-        "failure": 1
+        "success": 80,
+        "failure": 22
       },
       "google/gemini-decision-2": {
         "calls": 1,
@@ -23,26 +23,26 @@
     },
     "openrouter": {
       "decisions": {
-        "calls": 123,
+        "calls": 125,
         "success": 102,
-        "failure": 21
+        "failure": 23
       }
     },
     "gemini": {
       "mumu": {
-        "calls": 90,
-        "success": 75,
+        "calls": 95,
+        "success": 80,
         "failure": 15
+      },
+      "dragon": {
+        "calls": 28,
+        "success": 21,
+        "failure": 7
       },
       "codeyu": {
         "calls": 5,
         "success": 4,
         "failure": 1
-      },
-      "dragon": {
-        "calls": 30,
-        "success": 23,
-        "failure": 7
       },
       "official": {
         "calls": 3,
@@ -52,30 +52,30 @@
     },
     "qwen": {
       "official": {
-        "calls": 47,
-        "success": 47,
+        "calls": 46,
+        "success": 46,
         "failure": 0
       }
     },
     "deepseek": {
       "mumu": {
-        "calls": 59,
-        "success": 59,
+        "calls": 60,
+        "success": 60,
         "failure": 0
-      }
-    },
-    "magmarouter": {
-      "official": {
-        "calls": 17,
-        "success": 16,
-        "failure": 1
       }
     },
     "claude": {
       "dragon": {
-        "calls": 3,
+        "calls": 4,
         "success": 2,
-        "failure": 1
+        "failure": 2
+      }
+    },
+    "magmarouter": {
+      "official": {
+        "calls": 9,
+        "success": 9,
+        "failure": 0
       }
     }
   }
