@@ -159,7 +159,9 @@ def sanitize_call_history(path: Path | None) -> dict:
         "kimi": {"dragon", "official"},
         "qwen": {"official"},
         "magmarouter": {"official"},
-        "openrouter": {"native", "decisions"},
+        # Decision attempts are already counted per model under provider "decision";
+        # skip the duplicate openrouter/decisions aggregate rows in raw history.
+        "openrouter": {"native"},
     }
     try:
         rows = json.loads(path.read_text(encoding="utf-8")) if path and path.is_file() else []

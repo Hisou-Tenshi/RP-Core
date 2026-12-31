@@ -99,7 +99,7 @@ def test_decision_calls_share_the_500_attempt_window(tmp_path):
     }
 
 
-def test_openrouter_native_and_decisions_call_routes_are_published(tmp_path, monkeypatch):
+def test_openrouter_native_published_without_duplicate_decisions_aggregate(tmp_path, monkeypatch):
     from rp_core.compat_runtime.src import provider_call_stats
 
     monkeypatch.setenv("RP_DATA_ROOT", str(tmp_path))
@@ -127,6 +127,6 @@ def test_openrouter_native_and_decisions_call_routes_are_published(tmp_path, mon
 
     result = _probe().sanitize_call_history(history)
     native = result["providers"]["openrouter"]["native"]
-    decisions = result["providers"]["openrouter"]["decisions"]
     assert (native["calls"], native["success"], native["failure"]) == (2, 2, 0)
-    assert (decisions["calls"], decisions["success"], decisions["failure"]) == (1, 0, 1)
+    assert "decisions" not in result["providers"]["openrouter"]
+    assert result["sample_size"] == 2

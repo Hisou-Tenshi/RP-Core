@@ -39,6 +39,8 @@ function renderCallStats(calls, compareProviders) {
       const rank = new Map(orderedRouteIds(state.config, provider).map((id, index) => [id, index]));
       const routeRank = route => rank.get(canonicalRouteId(provider, route)) ?? Infinity;
       return Object.entries(routes || {})
+        // 决策调用已按模型单列，旧快照里的 OpenRouter 决策总表不再重复展示。
+        .filter(([route]) => !(provider === 'openrouter' && canonicalRouteId(provider, route) === 'decisions'))
         .sort(([a], [b]) => routeRank(a) - routeRank(b) || a.localeCompare(b))
         .map(([route, stats]) => ({
           provider,

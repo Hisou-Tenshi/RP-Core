@@ -291,6 +291,7 @@ test('health panel orders the shared call window by configured provider and rout
 test('decision model calls are merged into the shared call window table',async()=>{
   const callStats={generated_at_utc:'2026-11-16T00:00:00Z',window:500,sample_size:9,providers:{
     claude:{official:{calls:3,success:2,failure:1}},
+    openrouter:{decisions:{calls:5,success:4,failure:1}},
     decision:{
       'gpt-6.2-sol':{calls:1,success:1,failure:0},
       'google/gemini-decision-2':{calls:1,success:1,failure:0},

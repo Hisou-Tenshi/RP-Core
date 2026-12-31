@@ -182,7 +182,7 @@ def _provider_model_ids(provider: str) -> list[str]:
         "deepseek": ("DEEPSEEK_PRO_MODELS", "DEEPSEEK_FLASH_MODELS"),
         "gpt": ("GPT_MODELS",),
         "glm": ("GLM_PRO_MODELS", "GLM_FLASH_MODELS"),
-        "kimi": ("KIMI_PRO_MODELS",),
+        "kimi": ("KIMI_MODELS",),
         "magmarouter": ("MAGMAROUTER_MODELS",),
         "openrouter": ("OPENROUTER_MODELS",),
         "grok": ("GROK_MODELS",),
@@ -258,6 +258,24 @@ def _with_all_models(
         for native in native_models
     }
     return target
+
+
+def _target_route_enabled(target: dict) -> bool:
+    """仅探活仍启用的通路（与运行时 ``path_policies.disabled`` 保持一致）。"""
+    policy = (getattr(tenshi_config, "PROVIDER_ROUTE_POLICIES", {}) or {}).get(
+        target.get("provider", ""), {}
+    )
+    disabled = set(policy.get("disabled", ()))
+    if not disabled:
+        return True
+    route = _route_id(target["provider"], target)
+    if not route and str(target.get("name") or "").strip().lower() in {
+        "dragon",
+        "official",
+        "openrouter",
+    }:
+        route = str(target["name"]).strip().lower()
+    return route not in disabled
 
 
 def _claude_probe_models(path_name: str) -> list[str]:
@@ -591,6 +609,10 @@ def collect_targets(providers: list[str]) -> list[dict]:
         ):
             model = _provider_model_ids(provider)[0]
             targets.append(_with_all_models(_target(provider, name, base, None, protocol, model)))
+
+    # Claude 代理/官方手工目标与末尾占位目标不经过 build_*_paths 的策略过滤，
+    # 在汇总出口统一剔除已禁用通路，避免探活已不在通路里的代理。
+    targets = [item for item in targets if _target_route_enabled(item)]
 
     seen: set[tuple[str, str, str]] = set()
     unique: list[dict] = []
@@ -1899,7 +1921,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     )
     parser.add_argument("--timeout", type=float, default=20.0, help="单次网络操作超时（秒）")
     parser.add_argument(
-        "--json", default=str(pathlib.Path(os.environ.get("RP_SYSTEM_DIR") or ROOT / "data") / "provider_health.json"), help="健康 JSON 输出路径"
+        "--json",
+        default=str(
+            pathlib.Path(os.environ.get("RP_SYSTEM_DIR") or ROOT / "data") / "provider_health.json"
+        ),
+        help="健康 JSON 输出路径",
     )
     parser.add_argument("--report", default=None, help="Markdown 报告输出路径（可选）")
     parser.add_argument("--history", default=None, help="追加历史 JSONL 路径（可选；默认不写）")
