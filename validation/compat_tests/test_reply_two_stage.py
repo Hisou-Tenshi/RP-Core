@@ -176,12 +176,16 @@ class PureFunctionTest(unittest.TestCase):
         u = rts.build_typing_user(history_messages=[], latest="（刚刚） 吃了吗", inner="懒得理")
         self.assertIn("【他刚发来的】\n吃了吗", u)
         self.assertIn("【你心里刚才转过的】\n懒得理", u)
-        p = rts.build_typing_user(history_messages=[], latest=None, inner="想他", perception_situation="- 当前时间：x")
-        self.assertIn("他没发新消息", p)
+        with mock.patch.object(rts, "PERCEPTION_SITUATION_HEADER", "【此刻测试】他没发新消息"):
+            p = rts.build_typing_user(history_messages=[], latest=None, inner="想他", perception_situation="- 当前时间：x")
+        self.assertIn("【此刻测试】他没发新消息", p)
         self.assertNotIn("【他刚发来的】", p)
 
     def test_typing_system_has_card_and_medium_no_tools(self):
-        s = rts.build_typing_system("CARD")
+        with mock.patch.object(rts, "MEDIUM_TELEGRAM", "MEDIUM <br>"), mock.patch.object(
+            rts, "TYPING_PROTOCOL", "# 这一步：打字\n{medium}\n【打算】\n{no_reply_rule}"
+        ):
+            s = rts.build_typing_system("CARD")
         self.assertTrue(s.startswith("CARD"))
         self.assertIn("<br>", s)
         self.assertIn("（不回）", s)
@@ -192,20 +196,21 @@ class PureFunctionTest(unittest.TestCase):
     def test_typing_system_nsfw_forbids_no_reply(self):
         """打字协议占位注入：正常回合在「不写旁白和说明。」后注入「不回」说明；
         NSFW 回合不注入该说明，改为在协议末尾追加「必须回」说明。"""
-        plain = rts.build_typing_system("CARD", sticker_block="")
-        nsfw = rts.build_typing_system("CARD", sticker_block="", nsfw=True)
+        proto = "# 这一步：打字\n写旁白和说明。{no_reply_rule}\n打算行【打算】"
+        with mock.patch.object(rts, "TYPING_PROTOCOL", proto), mock.patch.object(
+            rts, "TYPING_NO_REPLY_CLAUSE", "TEST_CLAUSE_NO_REPLY"
+        ), mock.patch.object(
+            rts, "TYPING_NSFW_PROTOCOL", "# NSFW_MUST_REPLY 必须回"
+        ):
+            plain = rts.build_typing_system("CARD", sticker_block="")
+            nsfw = rts.build_typing_system("CARD", sticker_block="", nsfw=True)
         # 正常回合：紧跟在句子后注入原来的「不回」说明，逐字还原。
-        self.assertIn(
-            "不写旁白和说明。打算是不回，就在第二行只写：（不回）\n打算行",
-            plain,
-        )
-        self.assertNotIn("这一轮：必须回", plain)
+        self.assertIn("写旁白和说明。TEST_CLAUSE_NO_REPLY\n打算行", plain)
+        self.assertNotIn("NSFW_MUST_REPLY", plain)
         # NSFW 回合：该位置不注入「不回」说明，占位不留痕迹。
-        self.assertIn("不写旁白和说明。\n打算行", nsfw)
-        self.assertNotIn("打算是不回", nsfw)
-        self.assertIn("# 这一轮：必须回", nsfw)
-        self.assertIn("没有「不回」这个选项", nsfw)
-        self.assertIn("不许不回", nsfw)
+        self.assertIn("写旁白和说明。\n打算行", nsfw)
+        self.assertNotIn("TEST_CLAUSE_NO_REPLY", nsfw)
+        self.assertIn("NSFW_MUST_REPLY", nsfw)
         self.assertIn("【打算】", nsfw)
         for text in (plain, nsfw):
             self.assertNotIn("{no_reply_rule}", text)
@@ -213,10 +218,11 @@ class PureFunctionTest(unittest.TestCase):
             self.assertNotIn("note_patch", text)
 
     def test_inner_protocols(self):
-        self.assertIn("现在不是回他", rts.inner_protocol(False))
-        self.assertIn("他没发新消息", rts.inner_protocol(True))
-        for proto in (rts.inner_protocol(False), rts.inner_protocol(True)):
-            self.assertIn("工具", proto)
+        with mock.patch.object(rts, "INNER_REPLY_PROTOCOL", "回复内心工具"), mock.patch.object(
+            rts, "INNER_PERCEPTION_PROTOCOL", "起念内心工具"
+        ):
+            self.assertEqual(rts.inner_protocol(False), "回复内心工具")
+            self.assertEqual(rts.inner_protocol(True), "起念内心工具")
 
     def test_append_to_system_keeps_cached_blocks_byte_identical(self):
         blocks = [

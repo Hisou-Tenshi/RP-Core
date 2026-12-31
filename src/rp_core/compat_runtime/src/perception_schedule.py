@@ -64,9 +64,8 @@ def parse_reply_retry_note(note: str | None) -> tuple[int, int] | None:
 
 def build_reply_retry_note(reason: str, attempt: int = 1, max_attempts: int = 1) -> str:
     """构造重试附言（次数上限为 1 时不写次数，保持旧格式可读）。"""
-    body = (
-        f"上一轮主回复全链失败（{reason or '所有模型/通路都失败'}），请尽快补跑一次回复："
-        "读未回复消息重新生成并发出，不要当成普通定时起念。"
+    body = (tenshi_config.REPLY_RETRY_NOTE_BODY or "").replace(
+        "{reason}", reason or "所有模型/通路都失败"
     )
     if int(max_attempts) <= 1:
         return f"{REPLY_RETRY_NOTE_PREFIX}] {body}"

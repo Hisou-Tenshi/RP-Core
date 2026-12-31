@@ -20,6 +20,7 @@ from urllib.parse import quote
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from rp_core.protocol import RPCError
+from rp_core.settings import load_io
 
 MEDIA_ZONE = timezone(timedelta(hours=8))
 MEDIA_LIMIT = 64 * 1024 * 1024
@@ -307,8 +308,18 @@ def build_backup(root: Path, destination: Path):
         paths = [
             root / name for name in ("character.json", "identity.json", "io.json", "Tenshi.json")
         ]
-        for directory in ("data", "system", "logs", "downloads", ".rp", "inbox"):
-            paths.extend(path for path in (root / directory).rglob("*") if path.is_file())
+        prompts_rel = (
+            load_io(root)["files"]["prompts"] if (root / "io.json").is_file() else "prompts"
+        )
+        directories = [
+            root / name for name in ("data", "system", "logs", "downloads", ".rp", "inbox")
+        ]
+        prompts_dir = root / prompts_rel
+        if prompts_dir not in directories:
+            directories.append(prompts_dir)
+        for directory in directories:
+            if directory.is_dir():
+                paths.extend(path for path in directory.rglob("*") if path.is_file())
         for path in paths:
             if not path.is_file() or path.is_symlink() or path.name.endswith(("-wal", "-shm")):
                 continue

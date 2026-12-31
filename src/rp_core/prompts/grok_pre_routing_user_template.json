@@ -1,0 +1,3 @@
+{
+  "text": "Latest user input:\n{query}\n\nRecent context (may be empty):\n{history}\n"
+}

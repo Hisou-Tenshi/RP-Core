@@ -805,14 +805,7 @@ def _scheduled_force_from_env() -> tuple[bool, str, int]:
 
 
 
-DEFERRED_INTENT_PROMPT = """
----
-【憋着没说的那句（上一轮你自己记的账，只此一次）】
-方向：{what}
-当时为什么还想说：{why}
-如果现在还想说，就冒出**一条新念头**：不补全上回的话、不复述、不催他交答案、不列清单。
-不想说了就 SILENCE，这条账本轮结束就作废。
-"""
+DEFERRED_INTENT_PROMPT = tenshi_config.DEFERRED_INTENT_PROMPT
 
 
 def _deferred_store_exists() -> bool:

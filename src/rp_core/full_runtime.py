@@ -21,7 +21,7 @@ from rp_core.data_init import initialize_data
 from rp_core.legacy import write_json
 from rp_core.persona_export import export_persona
 from rp_core.protocol import RPCError, validate
-from rp_core.settings import DEFAULT_FILES, IDENTITY_SCHEMA, load_io, read_json
+from rp_core.settings import DEFAULT_FILES, IDENTITY_SCHEMA, data_path, load_io, read_json
 from rp_core.storage import system_dir
 
 CODE = Path(__file__).parent / "compat_runtime"
@@ -59,9 +59,11 @@ def preflight(root: Path) -> dict:
     if not role_ready and persona.is_file():
         role_ready = bool(export_persona(persona).get("instructions"))
     layout_valid = False
+    prompts_dir = root / DEFAULT_FILES["prompts"]
     if (root / "io.json").exists():
         try:
-            validate_layout(root)
+            io = validate_layout(root)
+            prompts_dir = data_path(root, io["files"]["prompts"])
             layout_valid = True
         except RPCError:
             pass
@@ -69,6 +71,7 @@ def preflight(root: Path) -> dict:
         "engine": "full",
         "code_public": True,
         "character_available": role_ready,
+        "prompts_present": prompts_dir.is_dir(),
         "full_layout_valid": layout_valid,
         "history_present": (root / "data/tenshi_log.json").is_file(),
         "memory_present": (root / "data/tenshi_memory.db").is_file(),
@@ -137,7 +140,8 @@ def prepare(root: Path) -> dict:
 
 def validate_layout(root: Path):
     io = load_io(root)
-    expected = {**DEFAULT_FILES, "state": ".rp"}
+    expected = {key: value for key, value in DEFAULT_FILES.items() if key != "prompts"}
+    expected["state"] = ".rp"
     if (
         io["driver"] != "tenshi-v1"
         or io.get("session_map")
@@ -147,14 +151,21 @@ def validate_layout(root: Path):
             "unsupported_full_layout",
             "The full engine requires canonical tenshi-v1 bindings; no database was changed.",
         )
+    prompts_dir = data_path(root, io["files"]["prompts"])
     for name in ("data", "system", "logs", "downloads", ".rp", "inbox", "Tenshi.json"):
         if (root / name).is_symlink() or not (root / name).resolve().is_relative_to(root.resolve()):
             raise RPCError(
                 "invalid_data_io", "Full-runtime data must stay inside its private root."
             )
-    for directory in ("data", "system", "logs", "downloads", "inbox", ".rp"):
-        if (root / directory).exists():
-            for path in (root / directory).rglob("*"):
+    if prompts_dir.is_symlink() or not prompts_dir.resolve().is_relative_to(root.resolve()):
+        raise RPCError(
+            "invalid_data_io", "Full-runtime prompt data must stay inside its private root."
+        )
+    scan_dirs = [root / name for name in ("data", "system", "logs", "downloads", "inbox", ".rp")]
+    scan_dirs.append(prompts_dir)
+    for directory in scan_dirs:
+        if directory.exists():
+            for path in directory.rglob("*"):
                 if path.is_symlink():
                     raise RPCError(
                         "invalid_data_io", "Symlinks inside runtime data are not supported."
@@ -203,6 +214,9 @@ def view(root: Path):
         for name in ("character.json", "io.json"):
             if (root / name).exists():
                 (workspace / name).symlink_to(root / name)
+        prompts_dir = data_path(root, load_io(root)["files"]["prompts"])
+        if prompts_dir.is_dir() and prompts_dir != workspace / "prompts":
+            (workspace / "prompts").symlink_to(prompts_dir, target_is_directory=True)
         note = root / "Tenshi.json"
         if not note.exists():
             write_json(note, [])
@@ -224,10 +238,13 @@ def view(root: Path):
 
 def environment(root: Path, workspace: Path, *, shadow: bool, payload: dict | None = None):
     env = dict(os.environ)
+    files = load_io(root)["files"] if (root / "io.json").is_file() else DEFAULT_FILES
     env.update(
         {
             "RP_RUNTIME_ROOT": str(workspace),
-            "RP_CHARACTER_PATH": str(root / "character.json"),
+            "RP_CHARACTER_PATH": str(data_path(root, files["character"])),
+            "RP_PROMPTS_DIR": str(data_path(root, files["prompts"])),
+            "RP_CORE_PROMPTS_DIR": str(Path(__file__).resolve().parent / "prompts"),
             "RP_DATA_ROOT": str(root),
             "RP_SYSTEM_DIR": str(system_dir(root)),
             "RP_EXTERNAL_PERSISTENCE": "1",

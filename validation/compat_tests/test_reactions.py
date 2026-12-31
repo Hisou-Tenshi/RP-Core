@@ -93,8 +93,10 @@ class ParseTest(_CfgMixin, unittest.TestCase):
 class PromptTest(_CfgMixin, unittest.TestCase):
     def test_enabled_by_default(self):
         self.assertTrue(reactions.enabled())
-        self.assertIn("反应", reactions.typing_prompt_block())
-        self.assertIn("👍", reactions.catalog_text())
+        with mock.patch.object(reactions, "TYPING_REACTION_PROTOCOL", "〔反应：〕协议"):
+            block = reactions.typing_prompt_block()
+        self.assertTrue(block.startswith("〔反应：〕协议"))
+        self.assertIn("👍", block)
 
     def test_disabled_block_is_empty(self):
         self.set_cfg(REPLY_REACTIONS_ENABLED=False)
@@ -103,9 +105,10 @@ class PromptTest(_CfgMixin, unittest.TestCase):
         self.assertEqual(reactions.catalog_text(), "")
 
     def test_typing_system_explicit_reaction_block(self):
-        sys_text = rts.build_typing_system(
-            "CARD", "telegram", sticker_block="", reaction_block=reactions.typing_prompt_block()
-        )
+        with mock.patch.object(reactions, "TYPING_REACTION_PROTOCOL", "〔反应：👍〕测试规则"):
+            sys_text = rts.build_typing_system(
+                "CARD", "telegram", sticker_block="", reaction_block=reactions.typing_prompt_block()
+            )
         self.assertIn("〔反应：", sys_text)
         self.assertIn("👍", sys_text)
 

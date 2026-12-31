@@ -25,6 +25,7 @@ IO_SCHEMA = obj(
                     "knowledge",
                     "memory",
                     "relationship",
+                    "prompts",
                 )
             }
         ),
@@ -150,6 +151,7 @@ DEFAULT_FILES = {
     "knowledge": "data/knowledge_base.json",
     "memory": "data/tenshi_memory.db",
     "relationship": "data/bond_state.json",
+    "prompts": "prompts",
 }
 
 

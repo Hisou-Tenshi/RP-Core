@@ -245,7 +245,7 @@ class EvaluatorRewriteTest(_Base):
                 call_evaluator=evaluator, call_rewrite=rewriter,
             )
         self.assertEqual(len(rewrite_calls), 1)
-        self.assertIn("账超了", rewrite_calls[0])
+        self.assertIn("超过预算上限", rewrite_calls[0])
         self.assertIn("原文。", rewrite_calls[0])
         self.assertEqual(len(eval_calls), 2)
         self.assertIn("吃了吗", eval_calls[0])

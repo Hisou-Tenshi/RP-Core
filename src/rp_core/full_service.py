@@ -17,7 +17,7 @@ from rp_core.full_runtime import CODE, environment, run_full, sanitize_logs, val
 from rp_core.legacy import write_json
 from rp_core.mail import cf_mail_address, cf_mail_configured, send_cf_email
 from rp_core.protocol import EVENT, RPCError, validate
-from rp_core.settings import IDENTITY_SCHEMA, read_json
+from rp_core.settings import IDENTITY_SCHEMA, load_io, read_json
 
 TASKS = (
     "reply",
@@ -335,6 +335,7 @@ def persist(
         raise RPCError(
             "persistence_failed", "Unexpected staged files require review before persistence."
         )
+    prompts_rel = load_io(root)["files"]["prompts"] if (root / "io.json").is_file() else "prompts"
     files = [
         name
         for name in (
@@ -348,6 +349,7 @@ def persist(
             "downloads",
             ".rp",
             "inbox",
+            prompts_rel,
         )
         if (root / name).exists()
     ]

@@ -64,6 +64,7 @@ def main():
         sandbox = Path(temporary)
         for name in ("src", "scripts", "skills"):
             shutil.copytree(CODE / name, sandbox / name)
+        shutil.copytree(ROOT / "src/rp_core/prompts", sandbox / "core-prompts")
         for name in ("model-config.json", "model-config.schema.json"):
             shutil.copy2(CODE / name, sandbox / name)
         shutil.copytree(ROOT / "validation/compat_tests", sandbox / "tests")
@@ -117,6 +118,7 @@ def main():
             {
                 "RP_RUNTIME_ROOT": str(sandbox),
                 "RP_CHARACTER_PATH": str(sandbox / "character.json"),
+                "RP_CORE_PROMPTS_DIR": str(sandbox / "core-prompts"),
                 "RP_EXTERNAL_PERSISTENCE": "1",
                 "RP_KB_BASE_SHA": hashlib.sha256(b"{}").hexdigest(),
                 "RP_SHADOW": "1",

@@ -1,0 +1,17 @@
+{
+  "type": "score",
+  "instructions": "Score persona_pressure for the NEXT reply: 0 = character's comfort zone; 5 = needs the signature voice; 10 = OOC risk, forced contradiction, trauma or pride under attack.",
+  "criteria": [
+    "0/10 — character's comfort zone",
+    "1/10 — almost character's comfort zone",
+    "2/10 — mostly character's comfort zone",
+    "3/10 — slightly above character's comfort zone",
+    "4/10 — between character's comfort zone and needs the signature voice",
+    "5/10 — needs the signature voice",
+    "6/10 — slightly above needs the signature voice",
+    "7/10 — between needs the signature voice and OOC risk, forced contradiction, trauma or pride under attack",
+    "8/10 — mostly OOC risk, forced contradiction, trauma or pride under attack",
+    "9/10 — almost OOC risk, forced contradiction, trauma or pride under attack",
+    "10/10 — OOC risk, forced contradiction, trauma or pride under attack"
+  ]
+}

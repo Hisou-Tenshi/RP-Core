@@ -1,0 +1,3 @@
+{
+  "text": "现在是{year}年{month}月{day}日{tod}{hhmm}（{tz_label}）。"
+}

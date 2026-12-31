@@ -1013,10 +1013,9 @@ def run_pre_dialog_routing(query: str, history_context: str = "") -> dict:
         )
 
     user_prompt = (
-        "Latest user input:\n"
-        f"{query or ''}\n\n"
-        "Recent context (may be empty):\n"
-        f"{history_context or ''}\n"
+        (tenshi_config.GROK_PRE_ROUTING_USER_TEMPLATE or "")
+        .replace("{query}", query or "")
+        .replace("{history}", history_context or "")
     )
 
     import decision_models

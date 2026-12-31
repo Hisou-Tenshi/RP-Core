@@ -12,6 +12,7 @@ recursive-include config *.json
 recursive-include examples *.json
 recursive-include integrations *.mjs
 recursive-include src/rp_core/compat_runtime *.py *.json *.md
+recursive-include src/rp_core/prompts *.md *.json
 recursive-include validation *.py
 include THIRD_PARTY_LICENSES.md
 prune docs/diagrams/node_modules

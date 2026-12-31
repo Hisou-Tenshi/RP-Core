@@ -486,7 +486,7 @@ def get_summary_with_fallback(text, existing_summary=None, summary_day: str | No
         logger.error(f"格式化 prompt 出错：{format_exception_inline(e)}")
         return None
 
-    user_prompt = f"以下是【当前对话记录】：\n{text}"
+    user_prompt = (tenshi_config.SUMMARY_USER_WRAPPER or "").replace("{dialogue}", text)
 
 
     from deepseek_modules import call_deepseek

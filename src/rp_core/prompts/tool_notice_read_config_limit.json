@@ -1,0 +1,3 @@
+{
+  "text": "[SYSTEM NOTICE] read_config_file 已达到本轮硬性上限（最多 {max_calls} 次）。"
+}

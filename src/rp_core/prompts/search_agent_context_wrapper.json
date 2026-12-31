@@ -1,0 +1,3 @@
+{
+  "text": "当前上下文背景：\n{history_context}\n意图路由器 policy（可能为空）：\n{policy}"
+}

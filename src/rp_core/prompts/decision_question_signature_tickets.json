@@ -1,0 +1,17 @@
+{
+  "type": "score",
+  "instructions": "Count the signature ritual actions in the reply body (fixed bits the character always performs, such as reporting a score or demanding a bowl). Count conservatively when unclear.",
+  "criteria": [
+    "0 tickets",
+    "1 ticket",
+    "2 tickets",
+    "3 tickets",
+    "4 tickets",
+    "5 tickets",
+    "6 tickets",
+    "7 tickets",
+    "8 tickets",
+    "9 tickets",
+    "10 or more tickets"
+  ]
+}

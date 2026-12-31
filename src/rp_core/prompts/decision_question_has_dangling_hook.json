@@ -1,0 +1,8 @@
+{
+  "type": "noul",
+  "instructions": "Does the reply end with an unresolved hook (an open question or pending point left for the other person to pick up)?",
+  "criteria": {
+    "true": "An unresolved hook remains at the end of the reply.",
+    "false": "No unresolved hook remains."
+  }
+}

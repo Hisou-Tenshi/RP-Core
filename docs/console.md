@@ -67,8 +67,9 @@ From `max` to `minimal`, the five dialog tiers default to Claude Max, Claude Pro
 Gemini Max, Gemini Pro and Gemini Flash. The pre-routing rubric scores five 0–10
 dimensions (subtext, persona pressure, narrative span, staging craft, tactical
 logic), applies the weighted score plus a peak-compensation boost, and raises the
-tier to at least High when the independent risk flag is set. Both the rubric and the
-risk intervention note live in the prompt modules.
+tier to at least High when the independent risk flag is set. The rubric lives in
+`src/rp_core/prompts/` and the risk intervention note lives in the private `prompts/`
+folder.
 
 ## Auxiliary models
 

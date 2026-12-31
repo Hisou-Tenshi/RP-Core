@@ -1,0 +1,8 @@
+{
+  "type": "noul",
+  "instructions": "Does the reply body contain 'red eyes / pupils' style descriptions of the character's own face or gaze (for example 红瞳 or 瞳孔)? Inspect only the reply text, not the instructions or budget JSON.",
+  "criteria": {
+    "true": "A red-eyes/pupils-style self-face or gaze description appears in the reply body.",
+    "false": "No such description appears in the reply body."
+  }
+}

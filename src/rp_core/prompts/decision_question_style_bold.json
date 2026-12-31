@@ -1,0 +1,8 @@
+{
+  "type": "noul",
+  "instructions": "Does the reply body use bold markdown (**...**)? Inspect only the reply text, not the instructions or budget JSON.",
+  "criteria": {
+    "true": "Bold markdown (**...**) appears in the reply body.",
+    "false": "No bold markdown appears in the reply body."
+  }
+}

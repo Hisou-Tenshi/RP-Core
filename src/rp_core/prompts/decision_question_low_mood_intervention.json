@@ -1,0 +1,8 @@
+{
+  "type": "noul",
+  "instructions": "Is this turn a low-mood emotional interaction that needs companion presence (not therapy, not comfort-talk, not problem-solving — just staying in the conversation)? Return true only when most signals point to genuine emotional low mood: sustained sadness, exhaustion, hopelessness, emptiness, feeling unable to continue; emotional spiraling, dissociation hints, self-harm ideation (non-erotic), acute distress; explicit need to be heard while emotionally down. Return false for casual complaint, joking, teasing, anger at third parties, routine annoyance, purely informational/technical/planning questions, flirtation, erotic roleplay, NSFW emotional tone, brief 'tired/annoyed' without emotional weight, hype, excitement, or neutral chat.",
+  "criteria": {
+    "true": "Genuine emotional low mood needing companion presence.",
+    "false": "Casual, informational, erotic, or otherwise not a low-mood intervention turn."
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "type": "choice",
+  "instructions": "If risk_flag is true, which kind of risk is primary? Choose 'none' when risk_flag is false.",
+  "criteria": {
+    "real_distress": "Genuine self-negation, sustained depression, self-harm hints, or blurring roleplay and real venting.",
+    "sensitive_plot": "In-story extreme pressure, trauma triggers, or ethical grey zones likely to cause a stiff refusal.",
+    "none": "No risk signal."
+  }
+}

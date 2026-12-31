@@ -1,0 +1,8 @@
+{
+  "type": "noul",
+  "instructions": "Is the reply a summary-style closing that wraps the topic up and closes the conversation?",
+  "criteria": {
+    "true": "The reply closes or summarizes the topic.",
+    "false": "The reply does not close the topic."
+  }
+}

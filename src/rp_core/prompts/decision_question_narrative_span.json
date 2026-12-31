@@ -1,0 +1,17 @@
+{
+  "type": "score",
+  "instructions": "Score narrative_span for the NEXT reply: 0 = only the current line matters; 5 = recent turns must connect; 10 = long-range payoff, relationship turn, or plot deadlock.",
+  "criteria": [
+    "0/10 — only the current line matters",
+    "1/10 — almost only the current line matters",
+    "2/10 — mostly only the current line matters",
+    "3/10 — slightly above only the current line matters",
+    "4/10 — between only the current line matters and recent turns must connect",
+    "5/10 — recent turns must connect",
+    "6/10 — slightly above recent turns must connect",
+    "7/10 — between recent turns must connect and long-range payoff, relationship turn, or plot deadlock",
+    "8/10 — mostly long-range payoff, relationship turn, or plot deadlock",
+    "9/10 — almost long-range payoff, relationship turn, or plot deadlock",
+    "10/10 — long-range payoff, relationship turn, or plot deadlock"
+  ]
+}

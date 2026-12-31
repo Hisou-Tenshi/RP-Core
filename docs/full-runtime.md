@@ -2,11 +2,20 @@
 
 ## 两仓边界
 
-公开仓包含所有 Python/Worker/工作流、模型注册表、参数、提示词过程模板、
-路由、工具、检索、摘要和持久化算法。私密仓只有 character.json、identity.json、
-io.json，以及历史、日记、知识、记忆数据库、向量缓存、贴纸目录和运行状态。
+公开仓包含所有 Python/Worker/工作流、模型注册表、参数、固定提示词（辅助模型提示词、
+给主模型读的固定工具/格式说明与判定题）、路由、工具、检索、摘要和持久化算法。
+私密仓保存 character.json、identity.json、io.json、主模型人设与个性化提示词目录
+`prompts/`，以及历史、日记、知识、记忆数据库、向量缓存、贴纸目录和运行状态。
 密钥放 GitHub Secrets / Worker Secrets，不能写进任一仓库的普通配置。
-角色独有的身份、口癖和指令仍属于角色卡。
+角色独有的身份、口癖和指令属于角色卡；主模型直接读取的人设类或掺了个性化表述的
+提示词（工具说明外的说话方式、内心/打字协议、媒介与事件说明、改写与干预文案等）
+也作为数据放在私密仓的平面 `prompts/` 目录里，由 `io.json` 的 `files.prompts` 绑定。
+
+两个仓库的提示词目录各自都是**单一平面文件夹**：不建子目录，一条提示词一个文件，
+用 `.md`（按 UTF-8 原文读取，不裁剪首尾换行）或 `.json`（字符串包装为 `{"text": "..."}`，
+或直接存字符串；判定模型的问题对象为完整 JSON）存放。
+公开仓核心提示词在 `src/rp_core/prompts/`（由 `RP_CORE_PROMPTS_DIR` 指定），
+人设/个性化提示词由 `RP_PROMPTS_DIR` 指向私密仓绑定目录。
 
 完整引擎通过临时视图将公开 src/scripts/skills 与私密 data/logs/downloads
 组合起来，绝不导入私密仓里的 Python，也不加载其 .env。旧仓存在源码不妨碍
@@ -48,6 +57,7 @@ io.json，以及历史、日记、知识、记忆数据库、向量缓存、贴�
 完整模式使用 tenshi-v1 的既有布局，历史数据库直接继续使用：
 
     character.json               角色卡和可选 role/weather_defaults
+    prompts/                     主模型人设与个性化提示词（平面目录，可通过 files.prompts 改名）
     identity.json                用户/会话授权
     io.json                      {"schema_version":1,"driver":"tenshi-v1"}
     Tenshi.json                   原日记（最新月份；更早月份在 data/archive/tenshi_diary-YYYY-MM.json/.gz）
@@ -87,7 +97,12 @@ io.json，以及历史、日记、知识、记忆数据库、向量缓存、贴�
 原 src/config/persona.py 可以在确认切换后由仓主自行移除。
 
 0.2 的 native 引擎和自定义文件映射仍支持。完整模式遇到 native 或非标准绑定
-会明确报错，绝不悄悄新建一份空的 canonical 记忆库。
+会明确报错，绝不悄悄新建一份空的 canonical 记忆库。唯一可自定义的相对路径映射是
+`files.prompts`（默认 `"prompts"`，可用其他仓内相对目录名）：该目录必须在数据根目录内，
+不能是绝对路径、不能指向 `.git`、目录本身和内部文件都不能是符号链接。完整运行时会把它
+挂入模型工作视图的 `prompts/`，并通过 `RP_PROMPTS_DIR` 交给加载器；持久化、备份和预检
+（`prompts_present`）都会覆盖这个目录。未提供该目录时，人设提示词退回代码里的中性结构模板，
+角色卡仍从 `character.json` 读取。
 
 ## 使用现有 Secrets 验证
 

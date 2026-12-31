@@ -773,7 +773,8 @@ def reflect(
 
 
 def default_llm(prompt: str, label: str) -> str:
-    system = "你是一个严谨的整理助手，只输出要求的 JSON。"
+    from _rp_prompts import core_prompt as _core_prompt
+    system = _core_prompt("bond_reflect_system")
     out = ""
     try:
         from llm_routing import run_claude_model_fallback

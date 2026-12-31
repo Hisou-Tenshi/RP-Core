@@ -429,10 +429,9 @@ def format_local(ts: float | int | None = None, fmt: str = "%Y-%m-%d %H:%M:%S") 
 
 
 REPLY_CONTINUE_MAX_ROUNDS = int(os.getenv("REPLY_CONTINUE_MAX_ROUNDS") or 3)
-REPLY_CONTINUE_USER_MESSAGE = (
-    "（系统续写指令）请继续完成你上一条没有写完的回复："
-    "直接接着断句处往下写，不要从头复述，也不要重复已经写出的内容。"
-)
+from _rp_prompts import core_prompt as _core_prompt
+
+REPLY_CONTINUE_USER_MESSAGE = _core_prompt("reply_continue_user_message")
 
 
 

@@ -1,0 +1,3 @@
+{
+  "text": "Error: 工具 {name} 的参数无法解析（{error}）。请重新发起调用，并确保 arguments 是合法 JSON。"
+}

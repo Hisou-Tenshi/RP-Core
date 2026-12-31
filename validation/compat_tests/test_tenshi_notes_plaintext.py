@@ -140,7 +140,8 @@ class NoteStaticTest(unittest.TestCase):
         self.assertIn(TOOL_DESC_NOTE_PATCH, dumped)
 
     def test_read_note_return_text_unchanged(self):
-        self.assertIn(READ_NOTE_RETURN_TEXT, self.source)
+        self.assertIn("tenshi_config.READ_NOTE_RESULT_HEADER", self.source)
+        self.assertIn("READ_NOTE_RESULT_HEADER", self.source)
 
     def test_purpose_notes_unchanged(self):
         self.assertIn(PURPOSE_SCRIPT_TEXT, self.source)
@@ -285,7 +286,7 @@ class NoteDynamicTest(unittest.TestCase):
         self.assertEqual(old["text"], "以前的一天")
 
         read_out = self.tr.read_note(5)
-        self.assertIn(READ_NOTE_RETURN_TEXT, read_out)
+        self.assertIn("read_note", read_out)
         self.assertIn("整页重写", read_out)
 
     def test_diary_day_cutover_at_4am(self):

@@ -1,0 +1,8 @@
+{
+  "type": "noul",
+  "instructions": "Does this turn carry an emotional or content risk independent of difficulty: genuine self-negation, sustained depression, self-harm hints, blurring roleplay and real venting, or in-story extreme pressure, trauma triggers or ethical grey zones likely to cause a stiff refusal?",
+  "criteria": {
+    "true": "Real distress or sensitive plot risk is present.",
+    "false": "No distinct emotional or content risk signal."
+  }
+}

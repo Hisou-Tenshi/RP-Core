@@ -1,0 +1,17 @@
+{
+  "type": "score",
+  "instructions": "Count the independent information tickets in the reply body: distinct pieces of new information, actions, or points the character delivers. Count conservatively when unclear.",
+  "criteria": [
+    "0 tickets",
+    "1 ticket",
+    "2 tickets",
+    "3 tickets",
+    "4 tickets",
+    "5 tickets",
+    "6 tickets",
+    "7 tickets",
+    "8 tickets",
+    "9 tickets",
+    "10 or more tickets"
+  ]
+}

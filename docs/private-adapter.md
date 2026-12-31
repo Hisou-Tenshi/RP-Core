@@ -32,7 +32,7 @@ private-character/
 
 ## 复用已有格式
 
-`io.json` 可以声明 driver=tenshi-v1，并通过 files 映射 character、identity、history、notes、knowledge、relationship、memory、state、inbox、events。session_map 可把新会话标识映射到旧 conversation_id。
+`io.json` 可以声明 driver=tenshi-v1，并通过 files 映射 character、identity、history、notes、knowledge、relationship、memory、state、inbox、events、prompts。session_map 可把新会话标识映射到旧 conversation_id。其中 `prompts`（默认 `"prompts"`）是平面提示词目录绑定：`.md` 逐字读取，`.json` 读 `{"text": ...}` 或字符串；完整引擎允许自定义这个仓内相对路径，人设类提示词文件从这里读取。
 
 示例在 `examples/io/tenshi-v1.json`。路径必须位于数据根目录内，不能指向 .git，不能指定模块或命令。格式与路径兼容逻辑由公开 `legacy.py` 维护；修复后所有角色受益。
 
