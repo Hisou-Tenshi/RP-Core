@@ -3239,6 +3239,8 @@ def _describe_single_image(file_path: str) -> str | None:
         }
         if path.get("base_url"):
             http_options_kwargs["base_url"] = path["base_url"]
+        if path.get("api_version"):
+            http_options_kwargs["api_version"] = path["api_version"]
         gemini_client = genai.Client(
             api_key=path["api_key"], http_options=types.HttpOptions(**http_options_kwargs)
         )
@@ -4730,6 +4732,8 @@ def _call_gemini_with_path(
     }
     if path.get("base_url"):
         _http_options_kwargs["base_url"] = path["base_url"]
+    if path.get("api_version"):
+        _http_options_kwargs["api_version"] = path["api_version"]
     http_options = types.HttpOptions(**_http_options_kwargs)
     gemini_client = genai.Client(api_key=path["api_key"], http_options=http_options)
 

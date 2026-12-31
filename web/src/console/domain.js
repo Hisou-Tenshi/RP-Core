@@ -221,6 +221,9 @@ export function eligibleProxyModels(config, routeProvider) {
   if (routeProvider === 'mumu') {
     return models.filter(model => ['deepseek', 'gemini'].includes(model.provider)).sort(compareModels);
   }
+  if (routeProvider === 'rapidapi') {
+    return models.filter(model => model.provider === 'gemini').sort(compareModels);
+  }
   return models.sort(compareModels);
 }
 

@@ -481,6 +481,11 @@
           "type": "string",
           "maxLength": 300,
           "pattern": "^https://[A-Za-z0-9.-]+(?::443)?(?:/[A-Za-z0-9_./-]*)?/?$"
+        },
+        "GEMINI_RAPIDAPI_BASE_URL": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^https://[A-Za-z0-9.-]+(?::443)?(?:/[A-Za-z0-9_./-]*)?/?$"
         }
       }
     },
@@ -547,6 +552,9 @@
         },
         "mumu": {
           "$ref": "#/definitions/provider_model_map"
+        },
+        "rapidapi": {
+          "$ref": "#/definitions/provider_model_map"
         }
       }
     }
@@ -572,6 +580,7 @@
               "dragon",
               "openrouter",
               "mumu",
+              "rapidapi",
               "codeyu",
               "fireworks_pro"
             ]
@@ -589,6 +598,7 @@
               "dragon",
               "openrouter",
               "mumu",
+              "rapidapi",
               "codeyu",
               "fireworks_pro"
             ]

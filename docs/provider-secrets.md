@@ -52,6 +52,7 @@ Actions secrets, never in the public catalog):
 | Kimi | Official | `KIMI_API_KEY` (reserved; Kimi models are registered but not scheduled yet) |
 | DeepSeek | MUMU | `DEEPSEEK_MUMU_API_KEY` (enables the MUMU OpenAI-protocol route; `DEEPSEEK_MUMU_BASE_URL` defaults to `https://api.mutoken.vip/v1`) |
 | Gemini | MUMU | `GEMINI_MUMU_API_KEY` (enables the MUMU Google-protocol route; `GEMINI_MUMU_BASE_URL` defaults to `https://api.mutoken.vip`) |
+| Gemini | RapidAPI.cc | `GEMINI_RAPIDAPI_API_KEY` (enables the RapidAPI.cc Google-protocol route; `GEMINI_RAPIDAPI_BASE_URL` defaults to `https://rapidapi.cc`, routed with `api_version=v1beta` and model map `provider_model_routes.rapidapi`, first in Gemini path order and included in native audio/video paths) |
 
 `CLAUDE_DRAGON_BASE_URL` and the matching provider base URLs have public
 defaults (`https://newapi.dragon3api.com`), so only the keys need to be stored.
@@ -72,8 +73,13 @@ workflow uses repository secrets.
 
 Proxy URLs live in the public model catalog and remain editable through the
 console. Gemini Codeyu uses `https://codeyu.shop`; Grok Codeyu uses
-`https://codeyu.shop/v1`. No provider URL needs to be stored as an Actions
-secret or variable.
+`https://codeyu.shop/v1`. Gemini RapidAPI.cc uses `https://rapidapi.cc` (Google native
+protocol, `/v1beta` via SDK `api_version`) and sits first in the default Gemini path
+order (`rapidapi` → `mumu` → `dragon` → `codeyu` → `official`). Gemini Dragon also uses
+the native Google protocol (`https://newapi.dragon3api.com`, `/v1beta`) and native model
+IDs, so both are eligible for native audio/video turns. Codeyu is unchanged and kept
+in its existing position for remaining credit. No provider URL needs to be stored as
+an Actions secret or variable.
 
 Official provider keys, OpenRouter, MagmaRouter, Telegram and GitHub secrets keep
 their current names. Vercel needs no provider credentials.

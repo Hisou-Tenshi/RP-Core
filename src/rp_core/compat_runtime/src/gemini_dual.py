@@ -104,12 +104,14 @@ class DualGeminiClient:
 def build_gemini_dual_client() -> DualGeminiClient:
     """构造「代理优先、官方兜底」的多通路客户端。
 
-    * Codeyu：key 取 ``GEMINI_CODEYU_API_KEY``（未配则不建），
-      base_url 取 ``GEMINI_CODEYU_BASE_URL``（默认 codeyu.shop）。
+    * 代理路：按控制台通路顺序（``build_gemini_paths``，默认 RapidAPI.cc → MUMU →
+      Dragon → Codeyu）选取 Google 原生协议代理，OpenAI 协议代理不进入本客户端。
     * 官方路：key 取 ``GEMINI_API_KEY``；key 缺失时官方路不建。
     * 所有通路都缺失：返回空路客户端（调用时抛 RuntimeError，与旧版单 client
       在无 key 时调用必炸的行为等价，不会让模块 import 失败）。
     """
+    from llm_routing import build_gemini_paths
+
     http_kwargs: dict[str, Any] = dict(
         timeout=int(tenshi_config.LLM_CLIENT_READ_TIMEOUT_SEC * 1000),
         retryOptions=types.HttpRetryOptions(attempts=tenshi_config.LLM_CLIENT_MAX_RETRIES),
@@ -120,8 +122,10 @@ def build_gemini_dual_client() -> DualGeminiClient:
 
     proxies = [
         dict(p)
-        for p in (getattr(tenshi_config, "GEMINI_PROXIES", []) or [])
-        if p.get("api_key") and p.get("base_url")
+        for p in build_gemini_paths(
+            tenshi_config.GEMINI_API_KEY, getattr(tenshi_config, "GEMINI_PROXIES", [])
+        )
+        if not p.get("is_official") and p.get("api_key") and p.get("base_url")
     ]
     if not proxies:
         _codeyu_key = getattr(tenshi_config, "GEMINI_CODEYU_API_KEY", None)
@@ -142,12 +146,17 @@ def build_gemini_dual_client() -> DualGeminiClient:
         route = str(proxy.get("model_route") or "").strip().lower()
         if route:
             model_routes[name] = route
+        proxy_http_kwargs = dict(http_kwargs)
+        if proxy.get("api_version"):
+            proxy_http_kwargs["api_version"] = proxy["api_version"]
         clients.append(
             (
                 name,
                 genai.Client(
                     api_key=proxy_key,
-                    http_options=types.HttpOptions(base_url=proxy_base, **http_kwargs),
+                    http_options=types.HttpOptions(
+                        base_url=proxy_base.rstrip("/"), **proxy_http_kwargs
+                    ),
                 ),
             )
         )

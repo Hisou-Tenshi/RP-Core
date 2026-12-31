@@ -178,6 +178,7 @@ uv run --no-sync rp-core full --task preflight --data-root ../tenshi-data
 | Environment Secret | `RP_TELEGRAM_TOKEN` | そのキャラクターの Bot の token。旧 `TG_TOKEN` にも対応します |
 | Environment Secret | `OPENROUTER_API_KEY` / `RP_MODEL_API_KEY` | OpenRouter 経路。後者は互換用の別名です |
 | Environment Secret | `GEMINI_MUMU_API_KEY` / `DEEPSEEK_MUMU_API_KEY` | MUMU プロキシ経路。2つの経路にそれぞれ専用のキーを設定します |
+| Environment Secret | `GEMINI_RAPIDAPI_API_KEY` | RapidAPI.cc Gemini 経路（Google ネイティブプロトコル、既定で最優先、音声・動画対応） |
 | Environment Secret | `QWEN_API_KEY` | Qwen embedding を使う記憶の検索と書き込み |
 | Environment Secret | `QWEATHER_API_HOST`、`QWEATHER_KID`、`QWEATHER_PROJECT_ID`、`QWEATHER_DEVELOPER_ID`、`QWEATHER_PRIVATE_KEY` | 和風天気の JWT 認証情報。このうち変数に変更できるのは `QWEATHER_API_HOST` のみです |
 | Environment Secrets | その他、有効にしたプロバイダー／プロキシの key | 公開モデルカタログとワークフローに従います。対応するキーがない経路は呼び出せません |

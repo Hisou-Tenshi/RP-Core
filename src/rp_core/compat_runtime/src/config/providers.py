@@ -20,6 +20,9 @@ __all__ = [
     "QWEN_API_KEY",
     "OPENROUTER_API_KEY",
     "MAGMAROUTER_API_KEY",
+    "GEMINI_RAPIDAPI_BASE_URL",
+    "GEMINI_RAPIDAPI_API_KEY",
+    "GEMINI_RAPIDAPI",
     "GEMINI_MUMU_BASE_URL",
     "GEMINI_MUMU_API_KEY",
     "GEMINI_MUMU",
@@ -144,6 +147,25 @@ OPENROUTER_API_KEY = _env("OPENROUTER_API_KEY")
 OPENROUTER_BASE_URL = _env("OPENROUTER_BASE_URL", default="https://openrouter.ai/api/v1")
 
 
+GEMINI_RAPIDAPI_BASE_URL = _env(
+    "GEMINI_RAPIDAPI_BASE_URL", default="https://rapidapi.cc"
+)
+GEMINI_RAPIDAPI_API_KEY = _env("GEMINI_RAPIDAPI_API_KEY")
+GEMINI_RAPIDAPI: dict | None = None
+if GEMINI_RAPIDAPI_API_KEY and GEMINI_RAPIDAPI_BASE_URL:
+    GEMINI_RAPIDAPI = {
+        "name": "RapidAPI.cc",
+        "route_id": "rapidapi",
+        "api_key": GEMINI_RAPIDAPI_API_KEY,
+        # Google 原生协议根地址（不带 /v1；genai SDK 会按 api_version 拼 /v1beta/models）。
+        "base_url": GEMINI_RAPIDAPI_BASE_URL.rstrip("/"),
+        # google-genai 1.65 默认 api_version 是 v1，而 rapidapi.cc 只开放 /v1beta。
+        "api_version": "v1beta",
+        # 不设 protocol="openai"：走 Google 原生 SDK，并进入音视频可用组。
+        "model_route": "rapidapi",
+    }
+
+
 GEMINI_MUMU_BASE_URL = _env("GEMINI_MUMU_BASE_URL", default="https://api.mutoken.vip")
 GEMINI_MUMU_API_KEY = _env("GEMINI_MUMU_API_KEY")
 GEMINI_MUMU: dict | None = None
@@ -207,8 +229,8 @@ if GEMINI_CODEYU_BASE_URL and GEMINI_CODEYU_API_KEY:
     }
 
 
-GEMINI_DRAGON_BASE_URL = _ensure_openai_v1(
-    _env("GEMINI_DRAGON_BASE_URL", default="https://newapi.dragon3api.com")
+GEMINI_DRAGON_BASE_URL = _env(
+    "GEMINI_DRAGON_BASE_URL", default="https://newapi.dragon3api.com"
 )
 GEMINI_DRAGON_API_KEY = _env("GEMINI_DRAGON_API_KEY")
 GEMINI_DRAGON: dict | None = None
@@ -217,10 +239,11 @@ if GEMINI_DRAGON_API_KEY and GEMINI_DRAGON_BASE_URL:
         "name": "Dragon",
         "route_id": "dragon",
         "api_key": GEMINI_DRAGON_API_KEY,
-        "base_url": GEMINI_DRAGON_BASE_URL,
-        # Dragon 的 Gemini 只开 OpenAI 兼容协议：走 chat.completions，
-        # 模型名用原生 id（不加 google/ 前缀）。
-        "protocol": "openai",
+        # 2026-12-31 实测 Dragon 已开放 Google 原生 /v1beta 协议（含音频 inline_data），
+        # 因此改用根地址（不带 /v1），划入音视频可用组。
+        "base_url": GEMINI_DRAGON_BASE_URL.rstrip("/"),
+        "api_version": "v1beta",
+        # 模型名用原生 id（不加 google/ 前缀；Dragon 上原生名即 gemini-helium 等）。
         "native_model_ids": True,
     }
 
@@ -238,6 +261,8 @@ if OPENROUTER_API_KEY and OPENROUTER_BASE_URL:
 
 
 GEMINI_PROXIES: list[dict] = []
+if GEMINI_RAPIDAPI is not None:
+    GEMINI_PROXIES.append(dict(GEMINI_RAPIDAPI))
 if GEMINI_MUMU is not None:
     GEMINI_PROXIES.append(dict(GEMINI_MUMU))
 if GEMINI_CODEYU is not None:
@@ -373,7 +398,7 @@ def _sort_proxies_by_name(proxies: list[dict], names: tuple[str, ...]) -> None:
 
 
 _sort_proxies_by_name(CLAUDE_PROXIES, ("Dragon",))
-_sort_proxies_by_name(GEMINI_PROXIES, ("MUMU", "Dragon", "Codeyu"))
+_sort_proxies_by_name(GEMINI_PROXIES, ("RapidAPI.cc", "MUMU", "Dragon", "Codeyu"))
 _sort_proxies_by_name(GPT_PROXIES, ("Dragon",))
 _sort_proxies_by_name(GROK_PROXIES, ("Dragon", "Codeyu"))
 _sort_proxies_by_name(DEEPSEEK_PROXIES, ("MUMU", "Dragon", "Fireworks DeepSeek Pro"))
@@ -423,7 +448,7 @@ PROVIDER_PATH_POLICIES: dict[str, ProviderPathPolicy] = {
         "Official",
         "google/",
         True,
-        "MUMU → Dragon → Codeyu → 官方 → OpenRouter",
+        "RapidAPI.cc → MUMU → Dragon → Codeyu → 官方 → OpenRouter",
     ),
     "grok": ProviderPathPolicy(
         "grok",
@@ -498,7 +523,7 @@ PROVIDER_PATH_ORDER: dict[str, tuple[str, ...]] = {
 
 PROVIDER_ROUTE_CATALOG = {
     "claude": ("dragon", "openrouter", "official"),
-    "gemini": ("mumu", "codeyu", "dragon", "openrouter", "official"),
+    "gemini": ("rapidapi", "mumu", "codeyu", "dragon", "openrouter", "official"),
     "gpt": ("dragon", "openrouter", "official"),
     "grok": ("codeyu", "dragon", "openrouter", "official"),
     "deepseek": ("mumu", "official", "dragon", "fireworks_pro", "openrouter"),
@@ -699,7 +724,7 @@ PROXY_ENV_SPECS += [
         "proxy": "Dragon",
         "role": "url",
         "env": "GEMINI_DRAGON_BASE_URL",
-        "default": "https://newapi.dragon3api.com/v1",
+        "default": "https://newapi.dragon3api.com",
     },
     {
         "provider": "gemini",
@@ -794,6 +819,20 @@ PROXY_ENV_SPECS += [
     },
     {
         "provider": "gemini",
+        "proxy": "RapidAPI.cc",
+        "role": "url",
+        "env": "GEMINI_RAPIDAPI_BASE_URL",
+        "default": "https://rapidapi.cc",
+    },
+    {
+        "provider": "gemini",
+        "proxy": "RapidAPI.cc",
+        "role": "key",
+        "env": "GEMINI_RAPIDAPI_API_KEY",
+        "default": "",
+    },
+    {
+        "provider": "gemini",
         "proxy": "MUMU",
         "role": "url",
         "env": "GEMINI_MUMU_BASE_URL",
@@ -849,6 +888,9 @@ __all__ += [
     "KIMI_DRAGON_BASE_URL",
     "KIMI_DRAGON_API_KEY",
     "KIMI_DRAGON",
+    "GEMINI_RAPIDAPI_BASE_URL",
+    "GEMINI_RAPIDAPI_API_KEY",
+    "GEMINI_RAPIDAPI",
     "GEMINI_MUMU_BASE_URL",
     "GEMINI_MUMU_API_KEY",
     "GEMINI_MUMU",

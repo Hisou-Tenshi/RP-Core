@@ -194,7 +194,7 @@ test('per-vendor routes save named priorities and preserve existing disabled rou
     await document.querySelector('#save').onclick();
     assert.equal(writes.length,1);
     assert.deepEqual(writes[0].config.path_policies.gemini,{
-      order:['codeyu','dragon','official','openrouter','mumu'],
+      order:['codeyu','dragon','official','openrouter','rapidapi','mumu'],
       disabled:['openrouter','official'],
     });
     assert.deepEqual(validateConfig(writes[0].config),[]);

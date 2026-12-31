@@ -198,7 +198,7 @@ const NSFW_RESPONSE_PROVIDERS = ['magmarouter', 'openrouter', 'grok'];
 // Route ids are runtime identifiers. Labels and summaries are presentation only.
 const ROUTE_CATALOG = {
   claude: [['dragon', 'Dragon', 'Dragon'], ['openrouter', 'OpenRouter 容灾', 'OpenRouter 容灾'], ['official', 'Official', 'Official']],
-  gemini: [['mumu', 'MUMU', 'MUMU'], ['dragon', 'Dragon', 'Dragon'], ['codeyu', 'Codeyu', 'Codeyu'], ['official', 'Official', 'Official'], ['openrouter', 'OpenRouter 容灾', 'OpenRouter 容灾']],
+  gemini: [['rapidapi', 'RapidAPI.cc', 'RapidAPI.cc'], ['mumu', 'MUMU', 'MUMU'], ['dragon', 'Dragon', 'Dragon'], ['codeyu', 'Codeyu', 'Codeyu'], ['official', 'Official', 'Official'], ['openrouter', 'OpenRouter 容灾', 'OpenRouter 容灾']],
   gpt: [['dragon', 'Dragon', 'Dragon'], ['openrouter', 'OpenRouter 容灾', 'OpenRouter 容灾'], ['official', 'OpenAI 官方', 'OpenAI 官方']],
   grok: [['dragon', 'Dragon', 'Dragon'], ['codeyu', 'Codeyu', 'Codeyu'], ['openrouter', 'OpenRouter 容灾', 'OpenRouter 容灾'], ['official', 'Grok 官方', 'Grok 官方']],
   deepseek: [['mumu', 'MUMU', 'MUMU'], ['official', 'DeepSeek 官方', 'DeepSeek 官方'], ['dragon', 'Dragon', 'Dragon'], ['fireworks_pro', 'Fireworks DeepSeek Pro', 'Fireworks Pro'], ['openrouter', 'OpenRouter 容灾', 'OpenRouter 容灾']],
@@ -616,6 +616,9 @@ function eligibleProxyModels(config, routeProvider) {
   }
   if (routeProvider === 'mumu') {
     return models.filter(model => ['deepseek', 'gemini'].includes(model.provider)).sort(compareModels);
+  }
+  if (routeProvider === 'rapidapi') {
+    return models.filter(model => model.provider === 'gemini').sort(compareModels);
   }
   return models.sort(compareModels);
 }
@@ -1458,10 +1461,11 @@ const {$, escape, options} = __require(1);
 const {editable, markDirty, message, refresh, state} = __require(2);
 const {eligibleProxyModels} = __require(3);
 
-const routeProviderLabels = {openrouter: 'OpenRouter 代理映射', mumu: 'MUMU 代理映射'};
+const routeProviderLabels = {openrouter: 'OpenRouter 代理映射', mumu: 'MUMU 代理映射', rapidapi: 'RapidAPI.cc 代理映射'};
 const routeProviderNotes = {
   openrouter: 'OpenRouter 作为代理供应商时，只把「其他厂商的普通模型」改写为 OpenRouter slug（例如 claude-opus-5-5 → anthropic/claude-opus-5.5）。OpenRouter 原生模型（Dolphin 等）和决策模型直接使用自身 ID，不进入此表。',
   mumu: 'MUMU 代理只改写 DeepSeek / Gemini 的模型名（例如 deepseek-flash → deepseek-v4.1-flash）。',
+  rapidapi: 'RapidAPI.cc 只改写 Gemini 模型名（例如 gemini-helium → gemini-4-helium）；该通路走 Google 原生协议，参与音视频输入。',
 };
 
 function renderModelRoutes() {
@@ -1469,7 +1473,7 @@ function renderModelRoutes() {
   const config = state.config;
   const disabled = editable() ? '' : ' disabled';
   const routes = config.provider_model_routes || (config.provider_model_routes = {});
-  const names = [...new Set(['openrouter', 'mumu', ...Object.keys(routes)])];
+  const names = [...new Set(['openrouter', 'mumu', 'rapidapi', ...Object.keys(routes)])];
 
   const sections = names.map(provider => {
     const mapping = routes[provider] || {};

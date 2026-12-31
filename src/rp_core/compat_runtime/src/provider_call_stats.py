@@ -27,7 +27,7 @@ _PROVIDERS = {
 }
 _ROUTES_BY_PROVIDER = {
     "claude": {"dragon", "openrouter", "official"},
-    "gemini": {"codeyu", "dragon", "mumu", "openrouter", "official"},
+    "gemini": {"codeyu", "dragon", "mumu", "rapidapi", "openrouter", "official"},
     "gpt": {"dragon", "openrouter", "official"},
     "grok": {"codeyu", "dragon", "openrouter", "official"},
     "deepseek": {"official", "dragon", "fireworks_pro", "mumu", "openrouter"},
@@ -88,6 +88,8 @@ def route_id(provider: str, path: dict) -> str:
             "codeyu": "codeyu",
             "gemini proxy": "codeyu",
             "mumu": "mumu",
+            "rapidapi": "rapidapi",
+            "rapidapi.cc": "rapidapi",
         },
         "grok": {
             "codeyu": "codeyu",

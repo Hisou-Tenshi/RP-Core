@@ -74,10 +74,12 @@ class FirstPriorityRoutesTest(unittest.TestCase):
             ["Dragon", "Codeyu"],
         )
 
-    def test_gemini_dual_auxiliary_client_uses_codeyu_first(self):
+    def test_gemini_dual_auxiliary_client_uses_google_protocol_proxies(self):
         with mock.patch.object(gemini_dual.genai, "Client", side_effect=lambda **kwargs: kwargs):
             client = gemini_dual.build_gemini_dual_client()
-        self.assertEqual(client.path_names[:2], ["Codeyu", "Official"])
+        # Dragon Gemini 已切到 Google 原生协议，因此与 Codeyu 一同进入原生辅助客户端；
+        # fixture 未配 RapidAPI/MUMU 密钥且 policy order 为空时保持 [Dragon, Codeyu, Official]。
+        self.assertEqual(client.path_names, ["Dragon", "Codeyu", "Official"])
 
     def test_probe_uses_the_same_first_priority_paths(self):
         root = Path(__file__).resolve().parents[1]

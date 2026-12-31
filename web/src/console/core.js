@@ -15,7 +15,7 @@ export const NSFW_RESPONSE_PROVIDERS = ['magmarouter', 'openrouter', 'grok'];
 // Route ids are runtime identifiers. Labels and summaries are presentation only.
 export const ROUTE_CATALOG = {
   claude: [['dragon', 'Dragon', 'Dragon'], ['openrouter', 'OpenRouter 容灾', 'OpenRouter 容灾'], ['official', 'Official', 'Official']],
-  gemini: [['mumu', 'MUMU', 'MUMU'], ['dragon', 'Dragon', 'Dragon'], ['codeyu', 'Codeyu', 'Codeyu'], ['official', 'Official', 'Official'], ['openrouter', 'OpenRouter 容灾', 'OpenRouter 容灾']],
+  gemini: [['rapidapi', 'RapidAPI.cc', 'RapidAPI.cc'], ['mumu', 'MUMU', 'MUMU'], ['dragon', 'Dragon', 'Dragon'], ['codeyu', 'Codeyu', 'Codeyu'], ['official', 'Official', 'Official'], ['openrouter', 'OpenRouter 容灾', 'OpenRouter 容灾']],
   gpt: [['dragon', 'Dragon', 'Dragon'], ['openrouter', 'OpenRouter 容灾', 'OpenRouter 容灾'], ['official', 'OpenAI 官方', 'OpenAI 官方']],
   grok: [['dragon', 'Dragon', 'Dragon'], ['codeyu', 'Codeyu', 'Codeyu'], ['openrouter', 'OpenRouter 容灾', 'OpenRouter 容灾'], ['official', 'Grok 官方', 'Grok 官方']],
   deepseek: [['mumu', 'MUMU', 'MUMU'], ['official', 'DeepSeek 官方', 'DeepSeek 官方'], ['dragon', 'Dragon', 'Dragon'], ['fireworks_pro', 'Fireworks DeepSeek Pro', 'Fireworks Pro'], ['openrouter', 'OpenRouter 容灾', 'OpenRouter 容灾']],

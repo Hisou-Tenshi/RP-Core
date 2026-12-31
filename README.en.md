@@ -178,6 +178,7 @@ Configure the following in the public fork's Settings. Fill in model keys accord
 | Environment Secret | `RP_TELEGRAM_TOKEN` | Token for this character's Bot. Compatible with legacy `TG_TOKEN` |
 | Environment Secret | `OPENROUTER_API_KEY` / `RP_MODEL_API_KEY` | OpenRouter channel. The latter is a compatibility alias |
 | Environment Secret | `GEMINI_MUMU_API_KEY` / `DEEPSEEK_MUMU_API_KEY` | MUMU proxy channels; each channel uses its own key |
+| Environment Secret | `GEMINI_RAPIDAPI_API_KEY` | RapidAPI.cc Gemini channel (native Google protocol, first in default order, native audio/video capable) |
 | Environment Secret | `QWEN_API_KEY` | Memory retrieval and writing using Qwen embeddings |
 | Environment Secret | `QWEATHER_API_HOST`, `QWEATHER_KID`, `QWEATHER_PROJECT_ID`, `QWEATHER_DEVELOPER_ID`, `QWEATHER_PRIVATE_KEY` | QWeather JWT credentials. Only `QWEATHER_API_HOST` can alternatively be configured as a variable |
 | Environment Secrets | Other enabled provider/proxy keys | Follow the public model catalog and workflows; channels without the corresponding key cannot be called |

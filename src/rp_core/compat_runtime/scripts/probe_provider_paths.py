@@ -360,6 +360,8 @@ def collect_targets(providers: list[str]) -> list[dict]:
                     route=route,
                 ),
             )
+            if path.get("route_id"):
+                target["route_id"] = str(path["route_id"])
             targets.append(
                 _with_all_models(
                     target,

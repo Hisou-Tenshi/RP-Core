@@ -82,6 +82,7 @@ def preflight(root: Path) -> dict:
                 "OPENROUTER_API_KEY",
                 "GEMINI_MUMU_API_KEY",
                 "DEEPSEEK_MUMU_API_KEY",
+                "GEMINI_RAPIDAPI_API_KEY",
                 "CLAUDE_API_KEY",
                 "GEMINI_API_KEY",
                 "GPT_API_KEY",

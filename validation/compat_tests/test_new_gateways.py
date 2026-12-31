@@ -90,7 +90,7 @@ class NewGatewayTest(unittest.TestCase):
         self.assertNotIn("CLAUDE_77_BASE_URL", specs)
         self.assertEqual(
             specs["GEMINI_DRAGON_BASE_URL"]["default"],
-            "https://newapi.dragon3api.com/v1",
+            "https://newapi.dragon3api.com",
         )
 
     def test_no_proxy_without_a_key(self):
@@ -109,16 +109,18 @@ if __name__ == "__main__":
 
 
 class DragonGeminiProtocolTest(unittest.TestCase):
-    """Dragon 的 Gemini 只支持 OpenAI 协议，且模型名要用原生 id（不加 google/ 前缀）。"""
+    """Dragon 的 Gemini 走 Google 原生 /v1beta 协议，且模型名要用原生 id（不加 google/ 前缀）。"""
 
-    def test_dragon_gemini_proxy_uses_openai_protocol(self):
+    def test_dragon_gemini_proxy_uses_google_protocol(self):
         with mock.patch.dict(os.environ, {"GEMINI_DRAGON_API_KEY": "kg"}, clear=False):
             mod = importlib.reload(providers)
             try:
                 dragon = next(x for x in mod.GEMINI_PROXIES if x["name"] == "Dragon")
             finally:
                 importlib.reload(providers)
-        self.assertEqual(dragon.get("protocol"), "openai")
+        self.assertNotEqual(dragon.get("protocol"), "openai")
+        self.assertEqual(dragon.get("api_version"), "v1beta")
+        self.assertEqual(dragon.get("base_url"), "https://newapi.dragon3api.com")
         self.assertTrue(dragon.get("native_model_ids"))
 
     def test_dragon_gemini_model_id_skips_openrouter_slug(self):

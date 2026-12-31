@@ -20,7 +20,7 @@ export function validateConfig(value) {
   if (new Set(value.providers.map(p => p.key)).size !== value.providers.length) errors.push('厂商不能重复');
   const routeCatalog = {
     claude:['dragon','openrouter','official'],
-    gemini:['mumu','dragon','codeyu','official','openrouter'],
+    gemini:['rapidapi','mumu','dragon','codeyu','official','openrouter'],
     gpt:['dragon','openrouter','official'],
     grok:['dragon','codeyu','openrouter','official'],
     deepseek:['mumu','official','dragon','fireworks_pro','openrouter'],

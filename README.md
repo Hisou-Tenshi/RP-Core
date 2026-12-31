@@ -178,6 +178,7 @@ uv run --no-sync rp-core full --task preflight --data-root ../tenshi-data
 | Environment Secret | `RP_TELEGRAM_TOKEN` | 该角色 Bot 的 token。兼容旧 `TG_TOKEN` |
 | Environment Secret | `OPENROUTER_API_KEY` / `RP_MODEL_API_KEY` | OpenRouter 通路。后者是兼容别名 |
 | Environment Secret | `GEMINI_MUMU_API_KEY` / `DEEPSEEK_MUMU_API_KEY` | MUMU 代理通路，两条通路分别配自己的密钥 |
+| Environment Secret | `GEMINI_RAPIDAPI_API_KEY` | RapidAPI.cc Gemini 通路（Google 原生协议，默认第一顺位，支持原生音视频） |
 | Environment Secret | `QWEN_API_KEY` | 使用 Qwen embedding 的记忆检索与写入 |
 | Environment Secret | `QWEATHER_API_HOST`、`QWEATHER_KID`、`QWEATHER_PROJECT_ID`、`QWEATHER_DEVELOPER_ID`、`QWEATHER_PRIVATE_KEY` | 和风天气 JWT 凭据。其中只有 `QWEATHER_API_HOST` 可以改用变量 |
 | Environment Secrets | 其他启用的供应商/代理 key | 以公开模型目录和工作流为准，缺少对应密钥的通路无法调用 |

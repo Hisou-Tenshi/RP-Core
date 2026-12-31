@@ -50,7 +50,7 @@ The console is organized into eight pages with separate responsibilities:
 | 决策模型 | 03 | OpenRouter Decisions path switch, ordered chain, capabilities and dedicated health |
 | 对话路由 | 04 | Five dialog tiers, legacy low-tier pool, provider fallback order and NSFW response group |
 | 供应商通路 | 05 | Independent OpenRouter vendor paths, OpenRouter proxy summary and every vendor's path order |
-| 代理映射 | 06 | `provider_model_routes` for proxy suppliers, with OpenRouter and MUMU kept explicit |
+| 代理映射 | 06 | `provider_model_routes` for proxy suppliers, with OpenRouter, MUMU and RapidAPI.cc kept explicit |
 | 辅助模型 | 07 | Pre-routing/review overrides, all thirteen auxiliary tasks and NSFW group |
 | 系统设置 | 08 | Embedding settings, public request parameters and provider display metadata |
 
