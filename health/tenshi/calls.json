@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-31T15:00:49+00:00",
+  "generated_at_utc": "2026-12-31T18:00:59+00:00",
   "window": 500,
   "sample_size": 378,
   "providers": {
@@ -11,39 +11,39 @@
         "failure": 20
       },
       "celeris/celeris-1.1-decision": {
-        "calls": 20,
-        "success": 20,
+        "calls": 21,
+        "success": 21,
         "failure": 0
       }
     },
     "gemini": {
       "rapidapi": {
-        "calls": 46,
-        "success": 45,
+        "calls": 76,
+        "success": 75,
         "failure": 1
       },
       "dragon": {
-        "calls": 23,
-        "success": 23,
+        "calls": 19,
+        "success": 19,
         "failure": 0
       },
       "mumu": {
-        "calls": 60,
-        "success": 38,
-        "failure": 22
+        "calls": 36,
+        "success": 18,
+        "failure": 18
       }
     },
     "qwen": {
       "official": {
-        "calls": 46,
-        "success": 46,
+        "calls": 45,
+        "success": 45,
         "failure": 0
       }
     },
     "deepseek": {
       "mumu": {
-        "calls": 51,
-        "success": 51,
+        "calls": 50,
+        "success": 50,
         "failure": 0
       },
       "dragon": {
@@ -61,9 +61,9 @@
     },
     "claude": {
       "dragon": {
-        "calls": 2,
+        "calls": 1,
         "success": 1,
-        "failure": 1
+        "failure": 0
       }
     }
   }
