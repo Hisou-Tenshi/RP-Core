@@ -1,11 +1,11 @@
 {
   "schema": 4,
-  "generated_at_utc": "2026-12-31T07:45:55+00:00",
+  "generated_at_utc": "2026-12-31T09:02:49+00:00",
   "deployment": "rp-core",
   "instance_id": "tenshi",
   "credential_source": "rp-core-actions:tenshi",
   "probe_method": "official_non_call",
-  "run_id": "52925755686",
+  "run_id": "52935731902",
   "config_sha256": "4780da3b3bda3987ab1238525156a3ad06b742d106db5c5644c9799abb871948",
   "providers": {
     "gemini": {
@@ -18,7 +18,7 @@
           "verdict": "ok",
           "severity": "green",
           "status": 200,
-          "latency_ms": 458.8,
+          "latency_ms": 222.1,
           "models_total": 6,
           "models_ok": 5,
           "checks": {
@@ -27,21 +27,21 @@
               "verdict": "ok",
               "severity": "green",
               "status": null,
-              "latency_ms": 436.6
+              "latency_ms": 139.9
             },
             "auth": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 458.8
+              "latency_ms": 222.1
             },
             "model": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 458.8
+              "latency_ms": 222.1
             }
           },
           "models": {
@@ -50,7 +50,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 458.8,
+              "latency_ms": 222.1,
               "method": "models_list"
             },
             "gemini-4-carbon": {
@@ -58,7 +58,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 458.8,
+              "latency_ms": 222.1,
               "method": "models_list"
             },
             "gemini-4-neon": {
@@ -66,7 +66,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 458.8,
+              "latency_ms": 222.1,
               "method": "models_list"
             },
             "gemini-4-hydrogen": {
@@ -74,7 +74,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 458.8,
+              "latency_ms": 222.1,
               "method": "models_list"
             },
             "gemini-3.8-flash": {
@@ -82,7 +82,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 458.8,
+              "latency_ms": 222.1,
               "method": "models_list"
             },
             "gemini-3.5-flash-lite": {
@@ -90,7 +90,7 @@
               "verdict": "model_not_found",
               "severity": "red",
               "status": 404,
-              "latency_ms": 517.4,
+              "latency_ms": 466.5,
               "method": "count_tokens"
             }
           },
@@ -98,84 +98,84 @@
           "display_name": "RapidAPI.cc"
         },
         "MUMU": {
-          "ok": true,
-          "verdict": "ok",
-          "severity": "green",
-          "status": 200,
-          "latency_ms": 1125.2,
+          "ok": false,
+          "verdict": "timeout",
+          "severity": "red",
+          "status": 522,
+          "latency_ms": 5518.6,
           "models_total": 6,
-          "models_ok": 3,
+          "models_ok": 0,
           "checks": {
             "network": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": null,
-              "latency_ms": 483.9
+              "latency_ms": 444.8
             },
             "auth": {
-              "ok": true,
-              "verdict": "ok",
-              "severity": "green",
-              "status": 200,
-              "latency_ms": 1125.2
+              "ok": false,
+              "verdict": "timeout",
+              "severity": "red",
+              "status": null,
+              "latency_ms": 8458.0
             },
             "model": {
-              "ok": true,
-              "verdict": "ok",
-              "severity": "green",
-              "status": 200,
-              "latency_ms": 1125.2
+              "ok": false,
+              "verdict": "timeout",
+              "severity": "red",
+              "status": 522,
+              "latency_ms": 5518.6
             }
           },
           "models": {
             "gemini-helium": {
-              "ok": true,
-              "verdict": "ok",
-              "severity": "green",
-              "status": 200,
-              "latency_ms": 1125.2,
-              "method": "models_list"
+              "ok": false,
+              "verdict": "timeout",
+              "severity": "red",
+              "status": 522,
+              "latency_ms": 5752.9,
+              "method": "count_tokens"
             },
             "gemini-4-carbon": {
-              "ok": true,
-              "verdict": "ok",
-              "severity": "green",
-              "status": 200,
-              "latency_ms": 1125.2,
-              "method": "models_list"
+              "ok": false,
+              "verdict": "timeout",
+              "severity": "red",
+              "status": 522,
+              "latency_ms": 5518.6,
+              "method": "count_tokens"
             },
             "gemini-4-neon": {
-              "ok": true,
-              "verdict": "ok",
-              "severity": "green",
-              "status": 200,
-              "latency_ms": 1125.2,
-              "method": "models_list"
+              "ok": false,
+              "verdict": "timeout",
+              "severity": "red",
+              "status": 522,
+              "latency_ms": 5617.5,
+              "method": "count_tokens"
             },
             "gemini-4-hydrogen": {
               "ok": false,
-              "verdict": "model_not_found",
+              "verdict": "timeout",
               "severity": "red",
-              "status": 200,
-              "latency_ms": 1125.2,
-              "method": "models_list"
+              "status": 522,
+              "latency_ms": 5705.6,
+              "method": "count_tokens"
             },
             "gemini-3.8-flash": {
               "ok": false,
-              "verdict": "model_not_found",
+              "verdict": "timeout",
               "severity": "red",
-              "status": 200,
-              "latency_ms": 1125.2,
-              "method": "models_list"
+              "status": 522,
+              "latency_ms": 5909.5,
+              "method": "count_tokens"
             },
             "gemini-3.5-flash-lite": {
               "ok": false,
-              "verdict": "model_not_found",
+              "verdict": "timeout",
               "severity": "red",
-              "status": 200,
-              "latency_ms": 1125.2,
-              "method": "models_list"
+              "status": 522,
+              "latency_ms": 5534.4,
+              "method": "count_tokens"
             }
           },
           "route_id": "mumu",
@@ -186,7 +186,7 @@
           "verdict": "ok",
           "severity": "green",
           "status": 200,
-          "latency_ms": 280.9,
+          "latency_ms": 95.0,
           "models_total": 6,
           "models_ok": 5,
           "checks": {
@@ -195,21 +195,21 @@
               "verdict": "ok",
               "severity": "green",
               "status": null,
-              "latency_ms": 221.1
+              "latency_ms": 34.2
             },
             "auth": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 280.9
+              "latency_ms": 95.0
             },
             "model": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 280.9
+              "latency_ms": 95.0
             }
           },
           "models": {
@@ -218,7 +218,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 280.9,
+              "latency_ms": 95.0,
               "method": "models_list"
             },
             "gemini-4-carbon": {
@@ -226,7 +226,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 280.9,
+              "latency_ms": 95.0,
               "method": "models_list"
             },
             "gemini-4-neon": {
@@ -234,7 +234,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 280.9,
+              "latency_ms": 95.0,
               "method": "models_list"
             },
             "gemini-4-hydrogen": {
@@ -242,7 +242,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 280.9,
+              "latency_ms": 95.0,
               "method": "models_list"
             },
             "gemini-3.8-flash": {
@@ -250,7 +250,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 280.9,
+              "latency_ms": 95.0,
               "method": "models_list"
             },
             "gemini-3.5-flash-lite": {
@@ -258,7 +258,7 @@
               "verdict": "model_not_found",
               "severity": "red",
               "status": 200,
-              "latency_ms": 280.9,
+              "latency_ms": 95.0,
               "method": "models_list"
             }
           },
@@ -270,7 +270,7 @@
           "verdict": "ok",
           "severity": "green",
           "status": 404,
-          "latency_ms": 216.6,
+          "latency_ms": 90.8,
           "models_total": 6,
           "models_ok": 5,
           "checks": {
@@ -279,21 +279,21 @@
               "verdict": "ok",
               "severity": "green",
               "status": null,
-              "latency_ms": 111.2
+              "latency_ms": 48.4
             },
             "auth": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 223.0
+              "latency_ms": 90.8
             },
             "model": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 404,
-              "latency_ms": 216.6
+              "latency_ms": 90.8
             }
           },
           "models": {
@@ -302,7 +302,7 @@
               "verdict": "model_not_found",
               "severity": "red",
               "status": 404,
-              "latency_ms": 216.6,
+              "latency_ms": 102.1,
               "method": "count_tokens"
             },
             "gemini-4-carbon": {
@@ -310,7 +310,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 223.0,
+              "latency_ms": 90.8,
               "method": "models_list"
             },
             "gemini-4-neon": {
@@ -318,7 +318,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 223.0,
+              "latency_ms": 90.8,
               "method": "models_list"
             },
             "gemini-4-hydrogen": {
@@ -326,7 +326,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 223.0,
+              "latency_ms": 90.8,
               "method": "models_list"
             },
             "gemini-3.8-flash": {
@@ -334,7 +334,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 223.0,
+              "latency_ms": 90.8,
               "method": "models_list"
             },
             "gemini-3.5-flash-lite": {
@@ -342,7 +342,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 223.0,
+              "latency_ms": 90.8,
               "method": "models_list"
             }
           },
@@ -354,7 +354,7 @@
           "verdict": "ok",
           "severity": "green",
           "status": 200,
-          "latency_ms": 70.4,
+          "latency_ms": 81.9,
           "models_total": 6,
           "models_ok": 6,
           "checks": {
@@ -363,21 +363,21 @@
               "verdict": "ok",
               "severity": "green",
               "status": null,
-              "latency_ms": 7.6
+              "latency_ms": 17.9
             },
             "auth": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 70.4
+              "latency_ms": 81.9
             },
             "model": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 70.4
+              "latency_ms": 81.9
             }
           },
           "models": {
@@ -386,7 +386,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 70.4,
+              "latency_ms": 81.9,
               "method": "models_list"
             },
             "gemini-4-carbon": {
@@ -394,7 +394,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 70.4,
+              "latency_ms": 81.9,
               "method": "models_list"
             },
             "gemini-4-neon": {
@@ -402,7 +402,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 70.4,
+              "latency_ms": 81.9,
               "method": "models_list"
             },
             "gemini-4-hydrogen": {
@@ -410,7 +410,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 70.4,
+              "latency_ms": 81.9,
               "method": "models_list"
             },
             "gemini-3.8-flash": {
@@ -418,7 +418,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 70.4,
+              "latency_ms": 81.9,
               "method": "models_list"
             },
             "gemini-3.5-flash-lite": {
@@ -426,7 +426,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 70.4,
+              "latency_ms": 81.9,
               "method": "models_list"
             }
           },
@@ -445,7 +445,7 @@
           "verdict": "ok",
           "severity": "green",
           "status": 200,
-          "latency_ms": 349.1,
+          "latency_ms": 78.9,
           "models_total": 5,
           "models_ok": 5,
           "checks": {
@@ -454,21 +454,21 @@
               "verdict": "ok",
               "severity": "green",
               "status": null,
-              "latency_ms": 159.0
+              "latency_ms": 105.9
             },
             "auth": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 349.1
+              "latency_ms": 78.9
             },
             "model": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 349.1
+              "latency_ms": 78.9
             }
           },
           "models": {
@@ -477,7 +477,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 349.1,
+              "latency_ms": 78.9,
               "method": "models_list"
             },
             "claude-opus-5-5": {
@@ -485,7 +485,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 349.1,
+              "latency_ms": 78.9,
               "method": "models_list"
             },
             "claude-sonnet-5-6": {
@@ -493,7 +493,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 349.1,
+              "latency_ms": 78.9,
               "method": "models_list"
             },
             "claude-sonnet-5-5": {
@@ -501,7 +501,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 349.1,
+              "latency_ms": 78.9,
               "method": "models_list"
             },
             "claude-haiku-5-5": {
@@ -509,7 +509,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 349.1,
+              "latency_ms": 78.9,
               "method": "models_list"
             }
           },
@@ -527,7 +527,7 @@
           "verdict": "ok",
           "severity": "green",
           "status": 200,
-          "latency_ms": 271.6,
+          "latency_ms": 53.7,
           "models_total": 2,
           "models_ok": 1,
           "checks": {
@@ -536,21 +536,21 @@
               "verdict": "ok",
               "severity": "green",
               "status": null,
-              "latency_ms": 203.2
+              "latency_ms": 42.4
             },
             "auth": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 271.6
+              "latency_ms": 53.7
             },
             "model": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 271.6
+              "latency_ms": 53.7
             }
           },
           "models": {
@@ -559,7 +559,7 @@
               "verdict": "model_not_found",
               "severity": "red",
               "status": 200,
-              "latency_ms": 271.6,
+              "latency_ms": 53.7,
               "method": "models_list"
             },
             "grok-4.7": {
@@ -567,7 +567,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 271.6,
+              "latency_ms": 53.7,
               "method": "models_list"
             }
           },
@@ -578,7 +578,7 @@
           "verdict": "model_not_found",
           "severity": "red",
           "status": 404,
-          "latency_ms": 193.6,
+          "latency_ms": 66.3,
           "models_total": 2,
           "models_ok": 0,
           "checks": {
@@ -587,21 +587,21 @@
               "verdict": "ok",
               "severity": "green",
               "status": null,
-              "latency_ms": 111.6
+              "latency_ms": 51.1
             },
             "auth": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 214.7
+              "latency_ms": 87.4
             },
             "model": {
               "ok": false,
               "verdict": "model_not_found",
               "severity": "red",
               "status": 404,
-              "latency_ms": 193.6
+              "latency_ms": 66.3
             }
           },
           "models": {
@@ -610,7 +610,7 @@
               "verdict": "model_not_found",
               "severity": "red",
               "status": 404,
-              "latency_ms": 193.6,
+              "latency_ms": 78.8,
               "method": "model_detail"
             },
             "grok-4.7": {
@@ -618,7 +618,7 @@
               "verdict": "model_not_found",
               "severity": "red",
               "status": 404,
-              "latency_ms": 195.9,
+              "latency_ms": 66.3,
               "method": "model_detail"
             }
           },
@@ -637,7 +637,7 @@
           "verdict": "ok",
           "severity": "green",
           "status": 200,
-          "latency_ms": 265.9,
+          "latency_ms": 62.4,
           "models_total": 2,
           "models_ok": 1,
           "checks": {
@@ -646,21 +646,21 @@
               "verdict": "ok",
               "severity": "green",
               "status": null,
-              "latency_ms": 157.3
+              "latency_ms": 57.3
             },
             "auth": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 265.9
+              "latency_ms": 62.4
             },
             "model": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 265.9
+              "latency_ms": 62.4
             }
           },
           "models": {
@@ -669,7 +669,7 @@
               "verdict": "model_not_found",
               "severity": "red",
               "status": 200,
-              "latency_ms": 265.9,
+              "latency_ms": 62.4,
               "method": "models_list"
             },
             "glm-5.3-flash": {
@@ -677,7 +677,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 265.9,
+              "latency_ms": 62.4,
               "method": "models_list"
             }
           },
@@ -688,7 +688,7 @@
           "verdict": "ok",
           "severity": "green",
           "status": 200,
-          "latency_ms": 470.4,
+          "latency_ms": 191.4,
           "models_total": 2,
           "models_ok": 2,
           "checks": {
@@ -697,21 +697,21 @@
               "verdict": "ok",
               "severity": "green",
               "status": null,
-              "latency_ms": 10.0
+              "latency_ms": 6.4
             },
             "auth": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 470.4
+              "latency_ms": 191.4
             },
             "model": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 470.4
+              "latency_ms": 191.4
             }
           },
           "models": {
@@ -720,7 +720,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 470.4,
+              "latency_ms": 191.4,
               "method": "models_list"
             },
             "glm-5.3-flash": {
@@ -728,7 +728,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 470.4,
+              "latency_ms": 191.4,
               "method": "models_list"
             }
           },
@@ -747,7 +747,7 @@
           "verdict": "model_not_found",
           "severity": "red",
           "status": 200,
-          "latency_ms": 304.0,
+          "latency_ms": 58.1,
           "models_total": 2,
           "models_ok": 0,
           "checks": {
@@ -756,21 +756,21 @@
               "verdict": "ok",
               "severity": "green",
               "status": null,
-              "latency_ms": 982.3
+              "latency_ms": 37.4
             },
             "auth": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 304.0
+              "latency_ms": 58.1
             },
             "model": {
               "ok": false,
               "verdict": "model_not_found",
               "severity": "red",
               "status": 200,
-              "latency_ms": 304.0
+              "latency_ms": 58.1
             }
           },
           "models": {
@@ -779,7 +779,7 @@
               "verdict": "model_not_found",
               "severity": "red",
               "status": 200,
-              "latency_ms": 304.0,
+              "latency_ms": 58.1,
               "method": "models_list"
             },
             "kimi-k3.1-pro": {
@@ -787,7 +787,7 @@
               "verdict": "model_not_found",
               "severity": "red",
               "status": 200,
-              "latency_ms": 304.0,
+              "latency_ms": 58.1,
               "method": "models_list"
             }
           },
@@ -805,7 +805,7 @@
           "verdict": "ok",
           "severity": "green",
           "status": 200,
-          "latency_ms": 590.9,
+          "latency_ms": 46.1,
           "models_total": 4,
           "models_ok": 4,
           "checks": {
@@ -814,21 +814,21 @@
               "verdict": "ok",
               "severity": "green",
               "status": null,
-              "latency_ms": 193.5
+              "latency_ms": 347.5
             },
             "auth": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 590.9
+              "latency_ms": 46.1
             },
             "model": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 590.9
+              "latency_ms": 46.1
             }
           },
           "models": {
@@ -837,7 +837,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 590.9,
+              "latency_ms": 46.1,
               "method": "models_list"
             },
             "gpt-6.2-sol": {
@@ -845,7 +845,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 590.9,
+              "latency_ms": 46.1,
               "method": "models_list"
             },
             "gpt-6.1-terra": {
@@ -853,7 +853,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 590.9,
+              "latency_ms": 46.1,
               "method": "models_list"
             },
             "gpt-6-luna": {
@@ -861,7 +861,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 590.9,
+              "latency_ms": 46.1,
               "method": "models_list"
             }
           },
@@ -875,52 +875,52 @@
       "models_ok": 2,
       "paths": {
         "MUMU": {
-          "ok": true,
-          "verdict": "ok",
-          "severity": "green",
-          "status": 200,
-          "latency_ms": 795.0,
+          "ok": false,
+          "verdict": "timeout",
+          "severity": "red",
+          "status": null,
+          "latency_ms": 8343.7,
           "models_total": 2,
-          "models_ok": 2,
+          "models_ok": 0,
           "checks": {
             "network": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": null,
-              "latency_ms": 392.5
+              "latency_ms": 348.0
             },
             "auth": {
-              "ok": true,
-              "verdict": "ok",
-              "severity": "green",
-              "status": 200,
-              "latency_ms": 795.0
+              "ok": false,
+              "verdict": "timeout",
+              "severity": "red",
+              "status": null,
+              "latency_ms": 8462.2
             },
             "model": {
-              "ok": true,
-              "verdict": "ok",
-              "severity": "green",
-              "status": 200,
-              "latency_ms": 795.0
+              "ok": false,
+              "verdict": "timeout",
+              "severity": "red",
+              "status": null,
+              "latency_ms": 8343.7
             }
           },
           "models": {
             "deepseek-v4-pro": {
-              "ok": true,
-              "verdict": "ok",
-              "severity": "green",
-              "status": 200,
-              "latency_ms": 795.0,
-              "method": "models_list"
+              "ok": false,
+              "verdict": "timeout",
+              "severity": "red",
+              "status": null,
+              "latency_ms": 8343.7,
+              "method": "model_detail"
             },
             "deepseek-flash": {
-              "ok": true,
-              "verdict": "ok",
-              "severity": "green",
-              "status": 200,
-              "latency_ms": 795.0,
-              "method": "models_list"
+              "ok": false,
+              "verdict": "timeout",
+              "severity": "red",
+              "status": null,
+              "latency_ms": 8349.8,
+              "method": "model_detail"
             }
           },
           "route_id": "mumu",
@@ -931,7 +931,7 @@
           "verdict": "ok",
           "severity": "green",
           "status": 200,
-          "latency_ms": 314.7,
+          "latency_ms": 65.1,
           "models_total": 2,
           "models_ok": 2,
           "checks": {
@@ -940,21 +940,21 @@
               "verdict": "ok",
               "severity": "green",
               "status": null,
-              "latency_ms": 166.4
+              "latency_ms": 35.3
             },
             "auth": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 314.7
+              "latency_ms": 65.1
             },
             "model": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 314.7
+              "latency_ms": 65.1
             }
           },
           "models": {
@@ -963,7 +963,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 314.7,
+              "latency_ms": 65.1,
               "method": "models_list"
             },
             "deepseek-flash": {
@@ -971,7 +971,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 314.7,
+              "latency_ms": 65.1,
               "method": "models_list"
             }
           },
@@ -982,7 +982,7 @@
           "verdict": "ok",
           "severity": "green",
           "status": 200,
-          "latency_ms": 314.8,
+          "latency_ms": 269.9,
           "models_total": 2,
           "models_ok": 2,
           "checks": {
@@ -991,28 +991,28 @@
               "verdict": "ok",
               "severity": "green",
               "status": null,
-              "latency_ms": 8.5
+              "latency_ms": 5.9
             },
             "auth": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 314.8
+              "latency_ms": 269.9
             },
             "model": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 314.8
+              "latency_ms": 269.9
             },
             "account": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 330.7
+              "latency_ms": 271.5
             }
           },
           "models": {
@@ -1021,7 +1021,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 314.8,
+              "latency_ms": 269.9,
               "method": "models_list"
             },
             "deepseek-flash": {
@@ -1029,7 +1029,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 314.8,
+              "latency_ms": 269.9,
               "method": "models_list"
             }
           },
@@ -1048,7 +1048,7 @@
           "verdict": "ok",
           "severity": "green",
           "status": 200,
-          "latency_ms": 1091.7,
+          "latency_ms": 889.5,
           "models_total": 1,
           "models_ok": 1,
           "checks": {
@@ -1057,21 +1057,21 @@
               "verdict": "ok",
               "severity": "green",
               "status": null,
-              "latency_ms": 562.3
+              "latency_ms": 416.1
             },
             "auth": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 1091.7
+              "latency_ms": 889.5
             },
             "model": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 1091.7
+              "latency_ms": 889.5
             }
           },
           "models": {
@@ -1080,7 +1080,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 1091.7,
+              "latency_ms": 889.5,
               "method": "models_list"
             }
           },
@@ -1099,7 +1099,7 @@
           "verdict": "ok",
           "severity": "green",
           "status": 200,
-          "latency_ms": 533.7,
+          "latency_ms": 311.1,
           "models_total": 4,
           "models_ok": 4,
           "checks": {
@@ -1108,21 +1108,21 @@
               "verdict": "ok",
               "severity": "green",
               "status": null,
-              "latency_ms": 14.3
+              "latency_ms": 19.1
             },
             "auth": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 533.7
+              "latency_ms": 311.1
             },
             "model": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 533.7
+              "latency_ms": 311.1
             }
           },
           "models": {
@@ -1131,7 +1131,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 533.7,
+              "latency_ms": 311.1,
               "method": "models_list"
             },
             "mimo-v2.6-flash-xploded": {
@@ -1139,7 +1139,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 533.7,
+              "latency_ms": 311.1,
               "method": "models_list"
             },
             "glm-5.3-lite-xploded": {
@@ -1147,7 +1147,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 533.7,
+              "latency_ms": 311.1,
               "method": "models_list"
             },
             "kimi-k3.1-pro-lite-xploded": {
@@ -1155,7 +1155,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 533.7,
+              "latency_ms": 311.1,
               "method": "models_list"
             }
           },
@@ -1173,7 +1173,7 @@
           "verdict": "ok",
           "severity": "green",
           "status": 200,
-          "latency_ms": 443.5,
+          "latency_ms": 406.9,
           "models_total": 4,
           "models_ok": 4,
           "checks": {
@@ -1182,28 +1182,28 @@
               "verdict": "ok",
               "severity": "green",
               "status": null,
-              "latency_ms": 7.3
+              "latency_ms": 7.5
             },
             "auth": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 443.5
+              "latency_ms": 406.9
             },
             "model": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 443.5
+              "latency_ms": 406.9
             },
             "account": {
               "ok": true,
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 67.8
+              "latency_ms": 130.7
             }
           },
           "models": {
@@ -1212,7 +1212,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 443.5,
+              "latency_ms": 406.9,
               "method": "models_list"
             },
             "celeris/celeris-1.1-decision": {
@@ -1220,7 +1220,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 443.5,
+              "latency_ms": 406.9,
               "method": "models_list"
             },
             "respan/span-02": {
@@ -1228,7 +1228,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 443.5,
+              "latency_ms": 406.9,
               "method": "models_list"
             },
             "google/gemini-decision-2": {
@@ -1236,7 +1236,7 @@
               "verdict": "ok",
               "severity": "green",
               "status": 200,
-              "latency_ms": 443.5,
+              "latency_ms": 406.9,
               "method": "models_list"
             }
           },
