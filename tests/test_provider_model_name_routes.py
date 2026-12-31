@@ -19,6 +19,17 @@ def sandbox(tmp_path):
     shutil.copytree(CODE / "scripts", tmp_path / "scripts")
     for name in ("model-config.json", "model-config.schema.json"):
         shutil.copy2(CODE / name, tmp_path / name)
+    # Pin the route entries asserted below in the sandbox copy so console edits to
+    # the production catalog (removing models or clearing proxy mappings) do not
+    # break these route-rewriting tests.
+    config_path = tmp_path / "model-config.json"
+    config_data = json.loads(config_path.read_text(encoding="utf-8"))
+    openrouter_routes = config_data.setdefault("provider_model_routes", {}).setdefault(
+        "openrouter", {}
+    )
+    openrouter_routes.setdefault("deepseek-flash", "deepseek/deepseek-v4.1-flash-1017")
+    openrouter_routes.setdefault("gemini-4-carbon", "google/gemini-4-carbon")
+    config_path.write_text(json.dumps(config_data, ensure_ascii=False), encoding="utf-8")
     (tmp_path / "data").mkdir()
     (tmp_path / "logs").mkdir()
     card = {
@@ -81,8 +92,8 @@ for native, target in mumu.items():
     assert tenshi_config.provider_model_name("mumu", native) == target
     assert tenshi_config.provider_model_name("mumu", native + "#tail") == target
 assert tenshi_config.openrouter_fallback_slug("deepseek-flash") == "deepseek/deepseek-v4.1-flash-1017"
-assert tenshi_config.openrouter_fallback_slug("gemini-4-argon") == "google/gemini-4-argon"
-assert tenshi_config.provider_model_name("openrouter", "gemini-4-argon") == "google/gemini-4-argon"
+assert tenshi_config.openrouter_fallback_slug("gemini-4-carbon") == "google/gemini-4-carbon"
+assert tenshi_config.provider_model_name("openrouter", "gemini-4-carbon") == "google/gemini-4-carbon"
 assert tenshi_config.provider_model_name("mumu", "claude-opus-5-5") is None
 
 names = [p["name"] for p in tenshi_config.GEMINI_PROXIES]
@@ -111,14 +122,14 @@ probe = importlib.util.module_from_spec(probe_spec)
 probe_spec.loader.exec_module(probe)
 assert probe._path_model_id("deepseek-flash", route="mumu") == "deepseek-v4.1-flash"
 assert probe._path_model_id("gemini-helium", route="mumu") == "gemini-4-helium-agy"
-assert probe._path_model_id("gemini-4-argon", openrouter=True, vendor_prefix="google/") == "google/gemini-4-argon"
+assert probe._path_model_id("gemini-4-carbon", openrouter=True, vendor_prefix="google/") == "google/gemini-4-carbon"
 probe_targets = probe.collect_targets(["gemini", "deepseek"])
 gemini_mumu = next(t for t in probe_targets if t["provider"] == "gemini" and t["name"] == "MUMU")
 deepseek_mumu = next(t for t in probe_targets if t["provider"] == "deepseek" and t["name"] == "MUMU")
 assert gemini_mumu["path_models"]["gemini-helium"] == "gemini-4-helium-agy"
 assert gemini_mumu["path_models"]["gemini-4-carbon"] == "gemini-4-carbon-agy"
 assert gemini_mumu["path_models"]["gemini-4-neon"] == "gemini-4-neon-agy"
-assert gemini_mumu["path_models"]["gemini-4-argon"] == "gemini-4-argon"
+assert gemini_mumu["path_models"]["gemini-4-hydrogen"] == "gemini-4-hydrogen"
 assert deepseek_mumu["path_models"]["deepseek-flash"] == "deepseek-v4.1-flash"
 assert deepseek_mumu["path_models"]["deepseek-v4-pro"] == "deepseek-v4-pro"
 assert dict(probe._probe_model_plan(gemini_mumu, True))["gemini-helium"] == "gemini-4-helium-agy"
@@ -155,9 +166,9 @@ native_path = {"name": "Dragon", "native_model_ids": True, "vendor_prefix": "mod
 
 assert tenshi_reply._openrouter_model_id("deepseek-flash", mumu_path) == "deepseek-v4.1-flash"
 assert tenshi_reply._openrouter_model_id("gemini-4-carbon", mumu_path) == "gemini-4-carbon-agy"
-assert tenshi_reply._openrouter_model_id("gemini-4-argon", openrouter_path) == "google/gemini-4-argon"
+assert tenshi_reply._openrouter_model_id("gemini-4-carbon", openrouter_path) == "google/gemini-4-carbon"
 assert tenshi_reply._openrouter_model_id("deepseek-flash", openrouter_path) == "deepseek/deepseek-v4.1-flash-1017"
-assert tenshi_reply._openrouter_model_id("gemini-4-argon", native_path) == "models/gemini-4-argon"
+assert tenshi_reply._openrouter_model_id("gemini-4-carbon", native_path) == "models/gemini-4-carbon"
 assert tenshi_reply._openrouter_model_id("unmapped-model", openrouter_path) == "google/unmapped-model"
 
 assert deepseek_modules._normalize_model_name_for_path("deepseek-flash", path=mumu_path) == "deepseek-v4.1-flash"
@@ -177,8 +188,8 @@ dual = DualGeminiClient([("MUMU", _Client())], {"MUMU": "mumu"})
 assert dual.models.generate_content(model="gemini-helium", contents=[]) == "ok"
 assert seen == ["gemini-4-helium-agy"]
 dual_openrouter = DualGeminiClient([("OpenRouter", _Client())], {"OpenRouter": "openrouter"})
-assert dual_openrouter.models.generate_content(model="gemini-4-argon", contents=[]) == "ok"
-assert seen[-1] == "google/gemini-4-argon"
+assert dual_openrouter.models.generate_content(model="gemini-4-carbon", contents=[]) == "ok"
+assert seen[-1] == "google/gemini-4-carbon"
 print("call-sites-ok")
 """
 

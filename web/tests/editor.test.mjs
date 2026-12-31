@@ -129,9 +129,11 @@ test('selecting is not an addition; explicit add inserts once and resets to blan
 
 test('renaming a model preserves route references through intermediate edits and saves a valid catalog',async()=>{
   const catalog=structuredClone(config);
-  const index=catalog.models.findIndex(m=>m.provider==='gemini'&&m.tier==='max');
+  const index=catalog.models.findIndex(m=>m.provider!=='openrouter'&&!m.decision);
   const oldId=catalog.models[index].id;
   catalog.dialog_tiers.high=[oldId];
+  catalog.provider_model_routes.openrouter ||= {};
+  catalog.provider_model_routes.openrouter[oldId]='google/'+oldId;
   const {dom,writes}=await page({catalog});
   try {
     const {document,Event}=dom.window;
@@ -496,6 +498,7 @@ test('the auxiliary page lists eleven ordinary task models and saves a gpt fallb
 });
 
 test('clearing a task model override removes the key from the saved config',async()=>{
+  const preRouting=config.task_models.pre_routing;
   const {dom,writes}=await page();
   try {
     const {document,Event}=dom.window;
@@ -505,7 +508,7 @@ test('clearing a task model override removes the key from the saved config',asyn
     assert.equal(document.querySelector('#save').disabled,false);
     await document.querySelector('#save').onclick();
     assert.ok(!('review' in writes[0].config.task_models));
-    assert.equal(writes[0].config.task_models.pre_routing,'gpt-6.2-sol');
+    assert.equal(writes[0].config.task_models.pre_routing,preRouting);
     assert.deepEqual(validateConfig(writes[0].config),[]);
   } finally {dom.window.close();}
 });
@@ -651,31 +654,32 @@ test('decision page manages order, capabilities and new decision models without 
 
 test('checking decision in the model registry forces OpenRouter and detaches ordinary references',async()=>{
   const catalog=structuredClone(config);
-  const index=catalog.models.findIndex(model=>model.id==='claude-sonnet-5');
-  assert.ok(index>=0);
-  catalog.dialog_tiers.low=[...catalog.dialog_tiers.low,'claude-sonnet-5'];
-  catalog.provider_model_routes.openrouter['claude-sonnet-5']='anthropic/claude-sonnet-5';
+  const modelId='claude-decision-toggle-fixture';
+  catalog.models.push({id:modelId,provider:'claude',tier:'flash',generation:1,note:'',in_chain:true,vision:false,order:null,decision:false,decision_types:[]});
+  const index=catalog.models.length-1;
+  catalog.dialog_tiers.low=[...catalog.dialog_tiers.low,modelId];
+  catalog.provider_model_routes.openrouter[modelId]='anthropic/'+modelId;
   const {dom,writes}=await page({catalog});
   try{
     const {document,Event}=dom.window;
     const checkbox=document.querySelector(`[aria-label="决策模型 ${index+1}"]`);
     checkbox.checked=true;
     checkbox.dispatchEvent(new Event('change',{bubbles:true}));
-    const row=document.querySelector('#models [data-model-id="claude-sonnet-5"]');
+    const row=document.querySelector(`#models [data-model-id="${modelId}"]`);
     assert.equal(row.querySelector('[data-field="provider"]').value,'openrouter');
     assert.equal(row.querySelector('[data-field="provider"]').disabled,true);
     assert.equal(row.querySelector('[data-field="in_chain"]').checked,false);
     assert.equal(row.querySelector('[data-field="vision"]').checked,false);
-    assert.ok(document.querySelector('#decisions [data-decision-id="claude-sonnet-5"]'));
+    assert.ok(document.querySelector(`#decisions [data-decision-id="${modelId}"]`));
 
     await document.querySelector('#save').onclick();
     const saved=writes[0].config;
-    const model=saved.models.find(candidate=>candidate.id==='claude-sonnet-5');
+    const model=saved.models.find(candidate=>candidate.id===modelId);
     assert.equal(model.decision,true);
     assert.equal(model.provider,'openrouter');
     assert.deepEqual(model.decision_types,['noul','choice','score']);
-    assert.ok(!Object.values(saved.dialog_tiers).flat().includes('claude-sonnet-5'));
-    assert.ok(!('claude-sonnet-5' in saved.provider_model_routes.openrouter));
+    assert.ok(!Object.values(saved.dialog_tiers).flat().includes(modelId));
+    assert.ok(!(modelId in saved.provider_model_routes.openrouter));
     assert.deepEqual(validateConfig(saved),[]);
   } finally {dom.window.close();}
 });
