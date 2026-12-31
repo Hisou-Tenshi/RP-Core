@@ -10,6 +10,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 CODE = ROOT / "src/rp_core/compat_runtime"
 
@@ -110,13 +112,7 @@ names = [p["name"] for p in paths]
 assert names[0] == "RapidAPI.cc", names
 assert names.index("MUMU") < names.index("Dragon") < names.index("Codeyu"), names
 
-import tenshi_reply
-av_names = [p["name"] for p in tenshi_reply._gemini_native_media_paths(paths)]
-assert "RapidAPI.cc" in av_names and "Dragon" in av_names and "MUMU" in av_names, av_names
-assert "OpenRouter" not in av_names
-assert tenshi_reply._openrouter_model_id("gemini-helium", rapid) == "gemini-4-helium"
-assert tenshi_reply._openrouter_model_id("gemini-4-carbon", rapid) == "gemini-4-carbon"
-assert tenshi_reply._openrouter_model_id("gemini-helium", dragon) == "gemini-helium"
+assert tenshi_config.provider_model_name("rapidapi", "gemini-helium") == "gemini-4-helium"
 
 import importlib.util
 root = pathlib.Path(__import__("os").environ["RP_RUNTIME_ROOT"])
@@ -133,6 +129,27 @@ assert t_by_name["Dragon"]["route_id"] == "dragon"
 print("rapidapi-dragon-google-ok")
 """
     assert "rapidapi-dragon-google-ok" in _run_script(tmp_path, script)
+
+
+def test_rapidapi_and_dragon_enter_native_av_group(tmp_path):
+    pytest.importorskip("httpx")
+    pytest.importorskip("google.genai")
+    script = """
+import tenshi_config
+import tenshi_reply
+from llm_routing import build_gemini_paths
+proxies = {p["name"]: p for p in tenshi_config.GEMINI_PROXIES}
+rapid, dragon = proxies["RapidAPI.cc"], proxies["Dragon"]
+paths = build_gemini_paths(tenshi_config.GEMINI_API_KEY, tenshi_config.GEMINI_PROXIES)
+av_names = [p["name"] for p in tenshi_reply._gemini_native_media_paths(paths)]
+assert "RapidAPI.cc" in av_names and "Dragon" in av_names and "MUMU" in av_names, av_names
+assert "OpenRouter" not in av_names
+assert tenshi_reply._openrouter_model_id("gemini-helium", rapid) == "gemini-4-helium"
+assert tenshi_reply._openrouter_model_id("gemini-4-carbon", rapid) == "gemini-4-carbon"
+assert tenshi_reply._openrouter_model_id("gemini-helium", dragon) == "gemini-helium"
+print("av-group-ok")
+"""
+    assert "av-group-ok" in _run_script(tmp_path, script)
 
 
 def test_rapidapi_absent_without_key_and_disable_policy_respected(tmp_path):
