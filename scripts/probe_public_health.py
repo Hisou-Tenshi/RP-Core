@@ -151,7 +151,7 @@ def sanitize_call_history(path: Path | None) -> dict:
     """Aggregate the latest 500 allowed attempts across all providers."""
     allowed = {
         "claude": {"dragon", "openrouter", "official"},
-        "gemini": {"mumu", "dragon", "codeyu", "official", "openrouter"},
+        "gemini": {"rapidapi", "mumu", "dragon", "codeyu", "official", "openrouter"},
         "gpt": {"dragon", "openrouter", "official"},
         "grok": {"dragon", "codeyu", "openrouter", "official"},
         "deepseek": {"mumu", "official", "dragon", "fireworks_pro", "openrouter"},

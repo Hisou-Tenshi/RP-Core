@@ -171,3 +171,30 @@ assert "RapidAPI.cc" not in names and names[0] == "Dragon", names
 print("disable-ok")
 """
     assert "disable-ok" in _run_script(tmp_path / "disabled", script)
+
+
+def test_public_call_stats_includes_rapidapi_route(tmp_path):
+    import importlib.util
+    import json
+
+    script = Path(__file__).resolve().parents[1] / "scripts/probe_public_health.py"
+    spec = importlib.util.spec_from_file_location("probe_public_health_rapidapi", script)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    history = tmp_path / "provider_call_history.json"
+    history.write_text(
+        json.dumps(
+            [
+                {"provider": "gemini", "route": "rapidapi", "outcome": "success"},
+                {"provider": "gemini", "route": "rapidapi", "outcome": "failure"},
+                {"provider": "gemini", "route": "mumu", "outcome": "success"},
+            ]
+        ),
+        encoding="utf-8",
+    )
+    result = mod.sanitize_call_history(history)
+    assert result["providers"]["gemini"]["rapidapi"] == {
+        "calls": 2,
+        "success": 1,
+        "failure": 1,
+    }
