@@ -26,19 +26,19 @@
       ]
     },
     {
-      "key": "kimi",
-      "label": "KIMI",
-      "in_fallback_chain": true,
-      "model_prefixes": [
-        "kimi-"
-      ]
-    },
-    {
       "key": "glm",
       "label": "GLM",
       "in_fallback_chain": true,
       "model_prefixes": [
         "glm-"
+      ]
+    },
+    {
+      "key": "kimi",
+      "label": "KIMI",
+      "in_fallback_chain": true,
+      "model_prefixes": [
+        "kimi-"
       ]
     },
     {
@@ -92,18 +92,6 @@
       "decision_types": []
     },
     {
-      "id": "claude-opus-5",
-      "provider": "claude",
-      "tier": "pro",
-      "generation": 5,
-      "note": "",
-      "in_chain": true,
-      "vision": false,
-      "order": null,
-      "decision": false,
-      "decision_types": []
-    },
-    {
       "id": "claude-fable-5-2",
       "provider": "claude",
       "tier": "max",
@@ -128,46 +116,10 @@
       "decision_types": []
     },
     {
-      "id": "claude-sonnet-5",
-      "provider": "claude",
-      "tier": "flash",
-      "generation": 5,
-      "note": "",
-      "in_chain": true,
-      "vision": false,
-      "order": null,
-      "decision": false,
-      "decision_types": []
-    },
-    {
       "id": "claude-haiku-5-5",
       "provider": "claude",
       "tier": "lite",
       "generation": 5.5,
-      "note": "",
-      "in_chain": true,
-      "vision": false,
-      "order": null,
-      "decision": false,
-      "decision_types": []
-    },
-    {
-      "id": "claude-haiku-4-5",
-      "provider": "claude",
-      "tier": "lite",
-      "generation": 4.5,
-      "note": "Haiku 4.5(代理普遍支持)",
-      "in_chain": true,
-      "vision": false,
-      "order": null,
-      "decision": false,
-      "decision_types": []
-    },
-    {
-      "id": "gemini-4-argon",
-      "provider": "gemini",
-      "tier": "pro",
-      "generation": 3.9,
       "note": "",
       "in_chain": true,
       "vision": false,
@@ -217,6 +169,18 @@
       "tier": "lite",
       "generation": 3.5,
       "note": "",
+      "in_chain": false,
+      "vision": false,
+      "order": null,
+      "decision": false,
+      "decision_types": []
+    },
+    {
+      "id": "grok-4.8",
+      "provider": "grok",
+      "tier": "pro",
+      "generation": 4.8,
+      "note": "",
       "in_chain": true,
       "vision": false,
       "order": null,
@@ -228,18 +192,6 @@
       "provider": "grok",
       "tier": "pro",
       "generation": 4.7,
-      "note": "",
-      "in_chain": true,
-      "vision": false,
-      "order": null,
-      "decision": false,
-      "decision_types": []
-    },
-    {
-      "id": "grok-4.6",
-      "provider": "grok",
-      "tier": "pro",
-      "generation": 4.6,
       "note": "",
       "in_chain": true,
       "vision": false,
@@ -296,30 +248,6 @@
       "decision_types": []
     },
     {
-      "id": "inkling-2-mini-xploded",
-      "provider": "magmarouter",
-      "tier": "lite",
-      "generation": 2,
-      "note": "",
-      "in_chain": true,
-      "vision": false,
-      "order": 2,
-      "decision": false,
-      "decision_types": []
-    },
-    {
-      "id": "ling-3.2-flash-xploded",
-      "provider": "magmarouter",
-      "tier": "flash",
-      "generation": 3.2,
-      "note": "",
-      "in_chain": true,
-      "vision": false,
-      "order": 3,
-      "decision": false,
-      "decision_types": []
-    },
-    {
       "id": "glm-5.3-lite-xploded",
       "provider": "magmarouter",
       "tier": "pro",
@@ -337,7 +265,7 @@
       "tier": "lite",
       "generation": 6,
       "note": "基本上就是被路由给6.2sol",
-      "in_chain": true,
+      "in_chain": false,
       "vision": false,
       "order": null,
       "decision": false,
@@ -349,7 +277,7 @@
       "tier": "max",
       "generation": 6.3,
       "note": "仅注册，暂不安排调用",
-      "in_chain": false,
+      "in_chain": true,
       "vision": false,
       "order": null,
       "decision": false,
@@ -536,6 +464,18 @@
         "choice",
         "score"
       ]
+    },
+    {
+      "id": "kimi-k3.2-flash",
+      "provider": "kimi",
+      "tier": "flash",
+      "generation": 3.2,
+      "note": "",
+      "in_chain": true,
+      "vision": false,
+      "order": null,
+      "decision": false,
+      "decision_types": []
     }
   ],
   "dialog_tiers": {
@@ -543,23 +483,20 @@
       "claude-fable-5-2"
     ],
     "high": [
-      "claude-opus-5-5",
-      "gemini-4-carbon"
+      "gemini-4-carbon",
+      "claude-opus-5-5"
     ],
     "medium": [
-      "gemini-4-neon",
-      "gemini-4-argon"
+      "gemini-4-neon"
     ],
     "low": [
       "gemini-helium"
     ],
     "minimal": [
-      "gemini-3.8-flash",
-      "gemini-4-hydrogen"
+      "gemini-3.8-flash"
     ]
   },
   "low_tier_pool": [
-    "claude-sonnet-5-6",
     "gemini-3.8-flash"
   ],
   "embedding": {
@@ -575,35 +512,12 @@
     "GEMINI_RAPIDAPI_BASE_URL": "https://rapidapi.cc"
   },
   "task_models": {
-    "pre_routing": "gpt-6.2-sol",
-    "review": "gpt-6.2-sol"
+    "pre_routing": "gpt-6.3-astra",
+    "review": "gpt-6.3-astra"
   },
   "provider_model_routes": {
     "openrouter": {
-      "claude-opus-5-5": "anthropic/claude-opus-5.5",
-      "claude-opus-5": "anthropic/claude-opus-5",
-      "claude-fable-5-2": "anthropic/claude-fable-5.2",
-      "claude-sonnet-5-5": "anthropic/claude-sonnet-5.5",
-      "claude-sonnet-5": "anthropic/claude-sonnet-5",
-      "claude-haiku-5-5": "anthropic/claude-haiku-5.5",
-      "claude-haiku-4-5": "anthropic/claude-haiku-4.5",
-      "gemini-4-argon": "google/gemini-4-argon",
-      "gemini-4-carbon": "google/gemini-4-carbon",
-      "gemini-3.8-flash": "google/gemini-3.8-flash",
-      "gemini-3.5-flash-lite": "google/gemini-3.5-flash-lite",
-      "grok-4.7": "x-ai/grok-4.7",
-      "grok-4.6": "x-ai/grok-4.6",
-      "deepseek-v4-pro": "deepseek/deepseek-v4-pro",
-      "deepseek-flash": "deepseek/deepseek-v4.1-flash-1017",
-      "gpt-6-luna": "openai/gpt-6-luna",
-      "gpt-6.3-astra": "openai/gpt-6.3-astra",
-      "gpt-6.2-sol": "openai/gpt-6.2-sol",
-      "gpt-6.1-terra": "openai/gpt-6.1-terra",
-      "glm-5.4": "z-ai/glm-5.4",
-      "glm-5.3-flash": "z-ai/glm-5.3-flash",
-      "kimi-k3.1-pro": "moonshotai/kimi-k3.1-pro",
-      "gemini-4-neon": "google/gemini-4-neon",
-      "claude-sonnet-5-6": "anthropic/claude-sonnet-5.6"
+      "kimi-k3.2-flash": "moonshotai/kimi-k3.2-flash"
     },
     "mumu": {
       "deepseek-flash": "deepseek-v4.1-flash",
@@ -624,8 +538,8 @@
         "official"
       ],
       "disabled": [
-        "openrouter",
-        "official"
+        "official",
+        "openrouter"
       ]
     },
     "gemini": {
@@ -660,8 +574,8 @@
         "official"
       ],
       "disabled": [
-        "openrouter",
-        "official"
+        "official",
+        "openrouter"
       ]
     },
     "deepseek": {
@@ -679,8 +593,8 @@
     },
     "glm": {
       "order": [
-        "official",
         "dragon",
+        "official",
         "openrouter"
       ],
       "disabled": [
