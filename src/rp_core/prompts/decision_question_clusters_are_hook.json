@@ -1,8 +1,0 @@
-{
-  "type": "noul",
-  "instructions": "Are the ask clusters open-ended hooks that do not require the other person to answer each item one by one?",
-  "criteria": {
-    "true": "The asks are open hooks and do not demand item-by-item answers.",
-    "false": "The asks demand explicit answers or actions, or there are no asks."
-  }
-}

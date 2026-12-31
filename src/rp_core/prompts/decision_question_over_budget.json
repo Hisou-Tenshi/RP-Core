@@ -1,8 +1,0 @@
-{
-  "type": "noul",
-  "instructions": "Does the reply exceed the budget: info_tickets > 2, or signature_tickets > 1, or ask_clusters > 1?",
-  "criteria": {
-    "true": "At least one of info_tickets > 2, signature_tickets > 1, or ask_clusters > 1 holds.",
-    "false": "All counts are within budget."
-  }
-}

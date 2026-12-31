@@ -1,8 +1,0 @@
-{
-  "type": "noul",
-  "instructions": "Does the reply explicitly demand that the other person answer a question they previously left unanswered (re-asking, chasing, or restating an unanswered ask, e.g. '你还没说', '重说', '到底……没有')? Merely mentioning old facts, teasing, or continuing the context does not count.",
-  "criteria": {
-    "true": "The reply explicitly chases an unanswered question or ask.",
-    "false": "No explicit chasing of an unanswered question or ask."
-  }
-}

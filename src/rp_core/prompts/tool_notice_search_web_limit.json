@@ -1,3 +1,0 @@
-{
-  "text": "SYSTEM NOTICE: `search_web` 已达到本轮硬性上限（最多 {max_calls} 次）。请停止联网搜索，直接用现有信息回答。"
-}

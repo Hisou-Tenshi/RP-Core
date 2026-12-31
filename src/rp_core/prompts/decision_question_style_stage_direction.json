@@ -1,8 +1,0 @@
-{
-  "type": "noul",
-  "instructions": "Does the reply body use single-asterisk wrapped action/stage directions (*...*)? Inspect only the reply text, not the instructions or budget JSON.",
-  "criteria": {
-    "true": "Single-asterisk stage directions (*...*) appear in the reply body.",
-    "false": "No single-asterisk stage directions appear in the reply body."
-  }
-}

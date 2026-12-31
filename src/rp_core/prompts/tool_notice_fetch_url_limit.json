@@ -1,3 +1,0 @@
-{
-  "text": "SYSTEM NOTICE: `fetch_url` 已达到本轮硬性上限（最多 {max_calls} 次）。请改用已有信息。"
-}
