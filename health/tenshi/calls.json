@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "generated_at_utc": "2026-12-31T07:26:09+00:00",
+  "generated_at_utc": "2026-12-31T07:45:55+00:00",
   "window": 500,
-  "sample_size": 500,
+  "sample_size": 382,
   "providers": {
     "decision": {
       "perplexity/pplx-decider-v1.3:free": {
@@ -14,13 +14,6 @@
         "calls": 18,
         "success": 18,
         "failure": 0
-      }
-    },
-    "openrouter": {
-      "decisions": {
-        "calls": 118,
-        "success": 100,
-        "failure": 18
       }
     },
     "gemini": {
