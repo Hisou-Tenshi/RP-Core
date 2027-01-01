@@ -1,36 +1,36 @@
 {
   "schema": 1,
-  "generated_at_utc": "2027-01-01T12:00:51+00:00",
+  "generated_at_utc": "2027-01-01T12:45:45+00:00",
   "window": 500,
-  "sample_size": 369,
+  "sample_size": 372,
   "providers": {
     "decision": {
       "perplexity/pplx-decider-v1.3:free": {
-        "calls": 101,
-        "success": 71,
-        "failure": 30
+        "calls": 99,
+        "success": 70,
+        "failure": 29
       },
       "celeris/celeris-1.1-decision": {
-        "calls": 30,
-        "success": 30,
+        "calls": 29,
+        "success": 29,
         "failure": 0
       }
     },
     "gemini": {
+      "mumu": {
+        "calls": 18,
+        "success": 17,
+        "failure": 1
+      },
+      "rapidapi": {
+        "calls": 108,
+        "success": 85,
+        "failure": 23
+      },
       "dragon": {
         "calls": 6,
         "success": 6,
         "failure": 0
-      },
-      "rapidapi": {
-        "calls": 108,
-        "success": 92,
-        "failure": 16
-      },
-      "mumu": {
-        "calls": 11,
-        "success": 10,
-        "failure": 1
       }
     },
     "qwen": {
@@ -42,8 +42,8 @@
     },
     "deepseek": {
       "mumu": {
-        "calls": 49,
-        "success": 48,
+        "calls": 48,
+        "success": 47,
         "failure": 1
       },
       "dragon": {
