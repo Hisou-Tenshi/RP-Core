@@ -1,31 +1,31 @@
 {
   "schema": 1,
-  "generated_at_utc": "2027-01-01T03:00:46+00:00",
+  "generated_at_utc": "2027-01-01T06:01:04+00:00",
   "window": 500,
   "sample_size": 370,
   "providers": {
     "decision": {
-      "celeris/celeris-1.1-decision": {
-        "calls": 30,
-        "success": 30,
-        "failure": 0
-      },
       "perplexity/pplx-decider-v1.3:free": {
         "calls": 101,
         "success": 71,
         "failure": 30
+      },
+      "celeris/celeris-1.1-decision": {
+        "calls": 30,
+        "success": 30,
+        "failure": 0
       }
     },
     "gemini": {
-      "rapidapi": {
-        "calls": 98,
-        "success": 92,
-        "failure": 6
-      },
       "mumu": {
-        "calls": 13,
-        "success": 11,
+        "calls": 15,
+        "success": 13,
         "failure": 2
+      },
+      "rapidapi": {
+        "calls": 100,
+        "success": 92,
+        "failure": 8
       },
       "dragon": {
         "calls": 3,
@@ -54,8 +54,8 @@
     },
     "magmarouter": {
       "official": {
-        "calls": 20,
-        "success": 20,
+        "calls": 16,
+        "success": 16,
         "failure": 0
       }
     },
