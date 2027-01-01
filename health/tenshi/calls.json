@@ -1,61 +1,66 @@
 {
   "schema": 1,
-  "generated_at_utc": "2027-01-01T12:45:45+00:00",
+  "generated_at_utc": "2027-01-01T15:00:53+00:00",
   "window": 500,
-  "sample_size": 372,
+  "sample_size": 378,
   "providers": {
     "decision": {
       "perplexity/pplx-decider-v1.3:free": {
-        "calls": 99,
-        "success": 70,
-        "failure": 29
+        "calls": 97,
+        "success": 72,
+        "failure": 25
       },
       "celeris/celeris-1.1-decision": {
-        "calls": 29,
-        "success": 29,
-        "failure": 0
-      }
-    },
-    "gemini": {
-      "mumu": {
-        "calls": 18,
-        "success": 17,
-        "failure": 1
-      },
-      "rapidapi": {
-        "calls": 108,
-        "success": 85,
-        "failure": 23
-      },
-      "dragon": {
-        "calls": 6,
-        "success": 6,
-        "failure": 0
-      }
-    },
-    "qwen": {
-      "official": {
-        "calls": 47,
-        "success": 47,
-        "failure": 0
-      }
-    },
-    "deepseek": {
-      "mumu": {
-        "calls": 48,
-        "success": 47,
-        "failure": 1
-      },
-      "dragon": {
-        "calls": 8,
-        "success": 8,
+        "calls": 25,
+        "success": 25,
         "failure": 0
       }
     },
     "magmarouter": {
       "official": {
+        "calls": 28,
+        "success": 28,
+        "failure": 0
+      }
+    },
+    "qwen": {
+      "official": {
+        "calls": 46,
+        "success": 46,
+        "failure": 0
+      }
+    },
+    "deepseek": {
+      "rapidapi": {
         "calls": 8,
         "success": 8,
+        "failure": 0
+      },
+      "mumu": {
+        "calls": 40,
+        "success": 39,
+        "failure": 1
+      },
+      "dragon": {
+        "calls": 7,
+        "success": 7,
+        "failure": 0
+      }
+    },
+    "gemini": {
+      "mumu": {
+        "calls": 24,
+        "success": 23,
+        "failure": 1
+      },
+      "rapidapi": {
+        "calls": 96,
+        "success": 67,
+        "failure": 29
+      },
+      "dragon": {
+        "calls": 6,
+        "success": 6,
         "failure": 0
       }
     },
