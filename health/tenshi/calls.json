@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated_at_utc": "2027-01-01T15:00:53+00:00",
+  "generated_at_utc": "2027-01-01T18:01:02+00:00",
   "window": 500,
   "sample_size": 378,
   "providers": {
@@ -18,15 +18,15 @@
     },
     "magmarouter": {
       "official": {
-        "calls": 28,
-        "success": 28,
+        "calls": 32,
+        "success": 32,
         "failure": 0
       }
     },
     "qwen": {
       "official": {
-        "calls": 46,
-        "success": 46,
+        "calls": 45,
+        "success": 45,
         "failure": 0
       }
     },
@@ -42,8 +42,8 @@
         "failure": 1
       },
       "dragon": {
-        "calls": 7,
-        "success": 7,
+        "calls": 6,
+        "success": 6,
         "failure": 0
       }
     },
@@ -54,8 +54,8 @@
         "failure": 1
       },
       "rapidapi": {
-        "calls": 96,
-        "success": 67,
+        "calls": 94,
+        "success": 65,
         "failure": 29
       },
       "dragon": {
