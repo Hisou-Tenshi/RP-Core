@@ -222,7 +222,9 @@ export function eligibleProxyModels(config, routeProvider) {
     return models.filter(model => ['deepseek', 'gemini'].includes(model.provider)).sort(compareModels);
   }
   if (routeProvider === 'rapidapi') {
-    return models.filter(model => model.provider === 'gemini').sort(compareModels);
+    // RapidAPI.cc serves Gemini over the native Google protocol and DeepSeek
+    // over the OpenAI protocol; both vendors rewrite model IDs via the map.
+    return models.filter(model => ['deepseek', 'gemini'].includes(model.provider)).sort(compareModels);
   }
   return models.sort(compareModels);
 }

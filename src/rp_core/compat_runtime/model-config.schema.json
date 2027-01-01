@@ -482,6 +482,11 @@
           "maxLength": 300,
           "pattern": "^https://[A-Za-z0-9.-]+(?::443)?(?:/[A-Za-z0-9_./-]*)?/?$"
         },
+        "DEEPSEEK_RAPIDAPI_BASE_URL": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^https://[A-Za-z0-9.-]+(?::443)?(?:/[A-Za-z0-9_./-]*)?/?$"
+        },
         "GEMINI_RAPIDAPI_BASE_URL": {
           "type": "string",
           "maxLength": 300,

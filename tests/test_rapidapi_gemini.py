@@ -78,8 +78,15 @@ def test_public_catalog_has_rapidapi_first_and_mapping():
     catalog = json.loads((CODE / "model-config.json").read_text())
     assert catalog["path_policies"]["gemini"]["order"][0] == "rapidapi"
     assert "rapidapi" not in catalog["path_policies"]["gemini"]["disabled"]
-    assert catalog["provider_model_routes"]["rapidapi"] == {"gemini-helium": "gemini-4-helium"}
+    assert catalog["path_policies"]["deepseek"]["order"][0] == "rapidapi"
+    assert "rapidapi" not in catalog["path_policies"]["deepseek"]["disabled"]
+    assert catalog["provider_model_routes"]["rapidapi"] == {
+        "gemini-helium": "gemini-4-helium",
+        "deepseek-flash": "deepseek-v4.1-flash",
+        "deepseek-v4-pro": "deepseek-v4-pro",
+    }
     assert catalog["environment"]["GEMINI_RAPIDAPI_BASE_URL"] == "https://rapidapi.cc"
+    assert catalog["environment"]["DEEPSEEK_RAPIDAPI_BASE_URL"] == "https://rapidapi.cc/v1"
 
 
 def test_rapidapi_and_dragon_use_google_protocol_and_av_group(tmp_path):

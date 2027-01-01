@@ -1,16 +1,22 @@
 # Provider site names and Actions secret migration
 
 Route IDs and labels use upstream site names: `dragon` (Dragon), `codeyu`
-(Codeyu), `fireworks_pro` (Fireworks DeepSeek Pro), `mumu` (MUMU) and `official`.
+(Codeyu), `fireworks_pro` (Fireworks DeepSeek Pro), `mumu` (MUMU), `rapidapi`
+(RapidAPI.cc) and `official`.
 Claude only uses the Dragon proxy plus OpenRouter and the official endpoint; GPT
-uses Dragon only; Grok keeps a single Codeyu proxy route. Gemini and DeepSeek try MUMU first when
-their own MUMU key is configured, then their remaining proxies and the official
-endpoint (OpenRouter stays last). MUMU uses separate credentials per protocol:
-`GEMINI_MUMU_API_KEY` serves Gemini over the native Google protocol at
+uses Dragon only; Grok keeps a single Codeyu proxy route. Gemini and DeepSeek try
+RapidAPI.cc first, then MUMU, then their remaining proxies and the official
+endpoint (OpenRouter stays last). RapidAPI.cc and MUMU use separate credentials
+per protocol: `GEMINI_RAPIDAPI_API_KEY` serves Gemini over the native Google
+protocol at `https://rapidapi.cc`, while `DEEPSEEK_RAPIDAPI_API_KEY` serves
+DeepSeek over the OpenAI protocol at `https://rapidapi.cc/v1`
+(`DEEPSEEK_RAPIDAPI_BASE_URL`); `GEMINI_MUMU_API_KEY` serves Gemini over the
+native Google protocol at
 `https://api.mutoken.vip` (`GEMINI_MUMU_BASE_URL`), while `DEEPSEEK_MUMU_API_KEY`
 serves DeepSeek over the OpenAI protocol at `https://api.mutoken.vip/v1`
 (`DEEPSEEK_MUMU_BASE_URL`). Both rewrite registered model IDs through
-`provider_model_routes.mumu`, including non-generating health probes (the probe sends
+`provider_model_routes.mumu` and `provider_model_routes.rapidapi`, including
+non-generating health probes (the probe sends
 the supplier-side alias and records results under the registry model ID) (for example `deepseek-flash` → `deepseek-v4.1-flash`
 and `gemini-4-carbon` → `gemini-4-carbon-agy`). Renaming does not change request
 protocols.
@@ -53,6 +59,7 @@ Actions secrets, never in the public catalog):
 | DeepSeek | MUMU | `DEEPSEEK_MUMU_API_KEY` (enables the MUMU OpenAI-protocol route; `DEEPSEEK_MUMU_BASE_URL` defaults to `https://api.mutoken.vip/v1`) |
 | Gemini | MUMU | `GEMINI_MUMU_API_KEY` (enables the MUMU Google-protocol route; `GEMINI_MUMU_BASE_URL` defaults to `https://api.mutoken.vip`) |
 | Gemini | RapidAPI.cc | `GEMINI_RAPIDAPI_API_KEY` (enables the RapidAPI.cc Google-protocol route; `GEMINI_RAPIDAPI_BASE_URL` defaults to `https://rapidapi.cc`, routed with `api_version=v1beta` and model map `provider_model_routes.rapidapi`, first in Gemini path order and included in native audio/video paths) |
+| DeepSeek | RapidAPI.cc | `DEEPSEEK_RAPIDAPI_API_KEY` (enables the RapidAPI.cc OpenAI-protocol route; `DEEPSEEK_RAPIDAPI_BASE_URL` defaults to `https://rapidapi.cc/v1`, model map `provider_model_routes.rapidapi`, first in DeepSeek path order) |
 
 `CLAUDE_DRAGON_BASE_URL` and the matching provider base URLs have public
 defaults (`https://newapi.dragon3api.com`), so only the keys need to be stored.
@@ -75,7 +82,9 @@ Proxy URLs live in the public model catalog and remain editable through the
 console. Gemini Codeyu uses `https://codeyu.shop`; Grok Codeyu uses
 `https://codeyu.shop/v1`. Gemini RapidAPI.cc uses `https://rapidapi.cc` (Google native
 protocol, `/v1beta` via SDK `api_version`) and sits first in the default Gemini path
-order (`rapidapi` → `mumu` → `dragon` → `codeyu` → `official`). Gemini Dragon also uses
+order (`rapidapi` → `mumu` → `dragon` → `codeyu` → `official`). DeepSeek RapidAPI.cc
+uses `https://rapidapi.cc/v1` (OpenAI protocol) and sits first in the default DeepSeek
+path order (`rapidapi` → `mumu` → `dragon` → `official`). Gemini Dragon also uses
 the native Google protocol (`https://newapi.dragon3api.com`, `/v1beta`) and native model
 IDs, so both are eligible for native audio/video turns. Codeyu is unchanged and kept
 in its existing position for remaining credit. No provider URL needs to be stored as

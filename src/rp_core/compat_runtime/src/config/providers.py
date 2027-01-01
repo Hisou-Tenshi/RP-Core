@@ -29,6 +29,9 @@ __all__ = [
     "DEEPSEEK_MUMU_BASE_URL",
     "DEEPSEEK_MUMU_API_KEY",
     "DEEPSEEK_MUMU",
+    "DEEPSEEK_RAPIDAPI_BASE_URL",
+    "DEEPSEEK_RAPIDAPI_API_KEY",
+    "DEEPSEEK_RAPIDAPI",
     "GROK_BASE_URL",
     "MAGMAROUTER_BASE_URL",
     "OPENROUTER_BASE_URL",
@@ -198,6 +201,24 @@ if DEEPSEEK_MUMU_API_KEY and DEEPSEEK_MUMU_BASE_URL:
     }
 
 
+DEEPSEEK_RAPIDAPI_BASE_URL = _ensure_openai_v1(
+    _env("DEEPSEEK_RAPIDAPI_BASE_URL", default="https://rapidapi.cc/v1")
+)
+DEEPSEEK_RAPIDAPI_API_KEY = _env("DEEPSEEK_RAPIDAPI_API_KEY")
+DEEPSEEK_RAPIDAPI: dict | None = None
+if DEEPSEEK_RAPIDAPI_API_KEY and DEEPSEEK_RAPIDAPI_BASE_URL:
+    DEEPSEEK_RAPIDAPI = {
+        "name": "RapidAPI.cc",
+        "route_id": "rapidapi",
+        "api_key": DEEPSEEK_RAPIDAPI_API_KEY,
+        "base_url": DEEPSEEK_RAPIDAPI_BASE_URL,
+        # DeepSeek 走 OpenAI 兼容协议（同网关在 Gemini 侧走 Google 原生 /v1beta）；
+        # 模型名由供应商模型名路由表改写 (deepseek-flash → deepseek-v4.1-flash)。
+        "protocol": "openai",
+        "model_route": "rapidapi",
+    }
+
+
 CLAUDE_DRAGON_BASE_URL = _env("CLAUDE_DRAGON_BASE_URL", default="https://newapi.dragon3api.com")
 CLAUDE_DRAGON_API_KEY = _env("CLAUDE_DRAGON_API_KEY")
 CLAUDE_DRAGON: dict | None = None
@@ -321,6 +342,8 @@ if GROK_DRAGON is not None:
 
 
 DEEPSEEK_PROXIES: list[dict] = []
+if DEEPSEEK_RAPIDAPI is not None:
+    DEEPSEEK_PROXIES.append(dict(DEEPSEEK_RAPIDAPI))
 if DEEPSEEK_MUMU is not None:
     DEEPSEEK_PROXIES.append(dict(DEEPSEEK_MUMU))
 if FIREWORKS_API_KEY and FIREWORKS_BASE_URL:
@@ -401,7 +424,7 @@ _sort_proxies_by_name(CLAUDE_PROXIES, ("Dragon",))
 _sort_proxies_by_name(GEMINI_PROXIES, ("RapidAPI.cc", "MUMU", "Dragon", "Codeyu"))
 _sort_proxies_by_name(GPT_PROXIES, ("Dragon",))
 _sort_proxies_by_name(GROK_PROXIES, ("Dragon", "Codeyu"))
-_sort_proxies_by_name(DEEPSEEK_PROXIES, ("MUMU", "Dragon", "Fireworks DeepSeek Pro"))
+_sort_proxies_by_name(DEEPSEEK_PROXIES, ("RapidAPI.cc", "MUMU", "Dragon", "Fireworks DeepSeek Pro"))
 _sort_proxies_by_name(GLM_PROXIES, ("Dragon",))
 _sort_proxies_by_name(KIMI_PROXIES, ("Dragon",))
 
@@ -472,7 +495,7 @@ PROVIDER_PATH_POLICIES: dict[str, ProviderPathPolicy] = {
         "Official",
         "deepseek/",
         True,
-        "MUMU → Dragon → 官方 → Fireworks 代理 → OpenRouter",
+        "RapidAPI.cc → MUMU → Dragon → 官方 → Fireworks 代理 → OpenRouter",
     ),
     "glm": ProviderPathPolicy(
         "glm",
@@ -526,7 +549,7 @@ PROVIDER_ROUTE_CATALOG = {
     "gemini": ("rapidapi", "mumu", "codeyu", "dragon", "openrouter", "official"),
     "gpt": ("dragon", "openrouter", "official"),
     "grok": ("codeyu", "dragon", "openrouter", "official"),
-    "deepseek": ("mumu", "official", "dragon", "fireworks_pro", "openrouter"),
+    "deepseek": ("rapidapi", "mumu", "official", "dragon", "fireworks_pro", "openrouter"),
     "glm": ("official", "dragon", "openrouter"),
     "kimi": ("dragon", "official"),
     "qwen": ("official",),
@@ -847,6 +870,20 @@ PROXY_ENV_SPECS += [
     },
     {
         "provider": "deepseek",
+        "proxy": "RapidAPI.cc",
+        "role": "url",
+        "env": "DEEPSEEK_RAPIDAPI_BASE_URL",
+        "default": "https://rapidapi.cc/v1",
+    },
+    {
+        "provider": "deepseek",
+        "proxy": "RapidAPI.cc",
+        "role": "key",
+        "env": "DEEPSEEK_RAPIDAPI_API_KEY",
+        "default": "",
+    },
+    {
+        "provider": "deepseek",
         "proxy": "MUMU",
         "role": "url",
         "env": "DEEPSEEK_MUMU_BASE_URL",
@@ -897,4 +934,7 @@ __all__ += [
     "DEEPSEEK_MUMU_BASE_URL",
     "DEEPSEEK_MUMU_API_KEY",
     "DEEPSEEK_MUMU",
+    "DEEPSEEK_RAPIDAPI_BASE_URL",
+    "DEEPSEEK_RAPIDAPI_API_KEY",
+    "DEEPSEEK_RAPIDAPI",
 ]

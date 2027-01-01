@@ -154,7 +154,7 @@ def sanitize_call_history(path: Path | None) -> dict:
         "gemini": {"rapidapi", "mumu", "dragon", "codeyu", "official", "openrouter"},
         "gpt": {"dragon", "openrouter", "official"},
         "grok": {"dragon", "codeyu", "openrouter", "official"},
-        "deepseek": {"mumu", "official", "dragon", "fireworks_pro", "openrouter"},
+        "deepseek": {"rapidapi", "mumu", "official", "dragon", "fireworks_pro", "openrouter"},
         "glm": {"official", "dragon", "openrouter"},
         "kimi": {"dragon", "official"},
         "qwen": {"official"},

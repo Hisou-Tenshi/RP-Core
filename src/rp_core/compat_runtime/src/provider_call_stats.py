@@ -30,7 +30,7 @@ _ROUTES_BY_PROVIDER = {
     "gemini": {"codeyu", "dragon", "mumu", "rapidapi", "openrouter", "official"},
     "gpt": {"dragon", "openrouter", "official"},
     "grok": {"codeyu", "dragon", "openrouter", "official"},
-    "deepseek": {"official", "dragon", "fireworks_pro", "mumu", "openrouter"},
+    "deepseek": {"rapidapi", "official", "dragon", "fireworks_pro", "mumu", "openrouter"},
     "glm": {"official", "dragon", "openrouter"},
     "kimi": {"dragon", "official"},
     "qwen": {"official"},

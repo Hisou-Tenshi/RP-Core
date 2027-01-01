@@ -18,7 +18,7 @@ export const ROUTE_CATALOG = {
   gemini: [['rapidapi', 'RapidAPI.cc', 'RapidAPI.cc'], ['mumu', 'MUMU', 'MUMU'], ['dragon', 'Dragon', 'Dragon'], ['codeyu', 'Codeyu', 'Codeyu'], ['official', 'Official', 'Official'], ['openrouter', 'OpenRouter 容灾', 'OpenRouter 容灾']],
   gpt: [['dragon', 'Dragon', 'Dragon'], ['openrouter', 'OpenRouter 容灾', 'OpenRouter 容灾'], ['official', 'OpenAI 官方', 'OpenAI 官方']],
   grok: [['dragon', 'Dragon', 'Dragon'], ['codeyu', 'Codeyu', 'Codeyu'], ['openrouter', 'OpenRouter 容灾', 'OpenRouter 容灾'], ['official', 'Grok 官方', 'Grok 官方']],
-  deepseek: [['mumu', 'MUMU', 'MUMU'], ['official', 'DeepSeek 官方', 'DeepSeek 官方'], ['dragon', 'Dragon', 'Dragon'], ['fireworks_pro', 'Fireworks DeepSeek Pro', 'Fireworks Pro'], ['openrouter', 'OpenRouter 容灾', 'OpenRouter 容灾']],
+  deepseek: [['rapidapi', 'RapidAPI.cc', 'RapidAPI.cc'], ['mumu', 'MUMU', 'MUMU'], ['official', 'DeepSeek 官方', 'DeepSeek 官方'], ['dragon', 'Dragon', 'Dragon'], ['fireworks_pro', 'Fireworks DeepSeek Pro', 'Fireworks Pro'], ['openrouter', 'OpenRouter 容灾', 'OpenRouter 容灾']],
   glm: [['official', 'GLM 官方', 'GLM 官方'], ['dragon', 'Dragon', 'Dragon'], ['openrouter', 'OpenRouter 容灾', 'OpenRouter 容灾']],
   kimi: [['dragon', 'Dragon', 'Dragon'], ['official', 'Kimi 官方', 'Kimi 官方']],
   qwen: [['official', 'Qwen 官方', 'Qwen 官方']],

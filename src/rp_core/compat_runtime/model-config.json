@@ -509,6 +509,7 @@
     "GROK_CODEYU_BASE_URL": "https://codeyu.shop/v1",
     "GEMINI_MUMU_BASE_URL": "https://api.mutoken.vip",
     "DEEPSEEK_MUMU_BASE_URL": "https://api.mutoken.vip/v1",
+    "DEEPSEEK_RAPIDAPI_BASE_URL": "https://rapidapi.cc/v1",
     "GEMINI_RAPIDAPI_BASE_URL": "https://rapidapi.cc"
   },
   "task_models": {
@@ -527,7 +528,9 @@
       "gemini-helium": "gemini-4-helium-agy"
     },
     "rapidapi": {
-      "gemini-helium": "gemini-4-helium"
+      "gemini-helium": "gemini-4-helium",
+      "deepseek-flash": "deepseek-v4.1-flash",
+      "deepseek-v4-pro": "deepseek-v4-pro"
     }
   },
   "path_policies": {
@@ -580,6 +583,7 @@
     },
     "deepseek": {
       "order": [
+        "rapidapi",
         "mumu",
         "dragon",
         "official",

@@ -7,7 +7,7 @@ const routeProviderLabels = {openrouter: 'OpenRouter 代理映射', mumu: 'MUMU 
 const routeProviderNotes = {
   openrouter: 'OpenRouter 作为代理供应商时，只把「其他厂商的普通模型」改写为 OpenRouter slug（例如 claude-opus-5-5 → anthropic/claude-opus-5.5）。OpenRouter 原生模型（Dolphin 等）和决策模型直接使用自身 ID，不进入此表。',
   mumu: 'MUMU 代理只改写 DeepSeek / Gemini 的模型名（例如 deepseek-flash → deepseek-v4.1-flash）。',
-  rapidapi: 'RapidAPI.cc 只改写 Gemini 模型名（例如 gemini-helium → gemini-4-helium）；该通路走 Google 原生协议，参与音视频输入。',
+  rapidapi: 'RapidAPI.cc 改写 Gemini / DeepSeek 的模型名（例如 gemini-helium → gemini-4-helium、deepseek-flash → deepseek-v4.1-flash）；Gemini 走 Google 原生协议（参与音视频输入），DeepSeek 走 OpenAI 兼容协议。',
 };
 
 export function renderModelRoutes() {
