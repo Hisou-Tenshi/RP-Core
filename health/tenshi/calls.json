@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "generated_at_utc": "2027-01-01T06:01:04+00:00",
+  "generated_at_utc": "2027-01-01T09:00:58+00:00",
   "window": 500,
-  "sample_size": 370,
+  "sample_size": 369,
   "providers": {
     "decision": {
       "perplexity/pplx-decider-v1.3:free": {
@@ -19,17 +19,17 @@
     "gemini": {
       "mumu": {
         "calls": 15,
-        "success": 13,
-        "failure": 2
+        "success": 14,
+        "failure": 1
       },
       "rapidapi": {
-        "calls": 100,
+        "calls": 106,
         "success": 92,
-        "failure": 8
+        "failure": 14
       },
       "dragon": {
-        "calls": 3,
-        "success": 3,
+        "calls": 4,
+        "success": 4,
         "failure": 0
       }
     },
@@ -54,8 +54,8 @@
     },
     "magmarouter": {
       "official": {
-        "calls": 16,
-        "success": 16,
+        "calls": 8,
+        "success": 8,
         "failure": 0
       }
     },
