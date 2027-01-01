@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated_at_utc": "2027-01-01T09:00:58+00:00",
+  "generated_at_utc": "2027-01-01T12:00:51+00:00",
   "window": 500,
   "sample_size": 369,
   "providers": {
@@ -17,20 +17,20 @@
       }
     },
     "gemini": {
-      "mumu": {
-        "calls": 15,
-        "success": 14,
-        "failure": 1
+      "dragon": {
+        "calls": 6,
+        "success": 6,
+        "failure": 0
       },
       "rapidapi": {
-        "calls": 106,
+        "calls": 108,
         "success": 92,
-        "failure": 14
+        "failure": 16
       },
-      "dragon": {
-        "calls": 4,
-        "success": 4,
-        "failure": 0
+      "mumu": {
+        "calls": 11,
+        "success": 10,
+        "failure": 1
       }
     },
     "qwen": {
