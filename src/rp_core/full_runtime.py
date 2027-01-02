@@ -329,6 +329,8 @@ def environment(root: Path, workspace: Path, *, shadow: bool, payload: dict | No
             env[name] = json.dumps(payload[key], ensure_ascii=False)
     env["IS_RANDOM_TRIGGER"] = str(bool(payload.get("is_random_trigger"))).lower()
     env["PERCEPTION_SCHEDULED_FORCE"] = str(bool(payload.get("scheduled_force"))).lower()
+    env["PERCEPTION_SCHEDULE_ID"] = str(payload.get("schedule_id") or "")
+    env["PERCEPTION_SCHEDULE_NSFW"] = str(payload.get("schedule_nsfw") is True).lower()
     env["PERCEPTION_SCHEDULE_NOTE"] = str(payload.get("note", ""))
     env["PERCEPTION_TRIGGER_AT_MS"] = str(payload.get("trigger_at_ms", 0))
     return env

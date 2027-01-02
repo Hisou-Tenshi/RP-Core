@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import copy
 import difflib
+import html
 import logging
 import re
 import unicodedata
@@ -55,23 +56,24 @@ def medium_block(medium: str | None = "telegram") -> str:
     return MEDIUM_TELEGRAM
 
 
-def with_inner_cue(messages: list) -> list:
+def with_inner_cue(messages: list, tail: str = "") -> list:
     """返回在最后一条 user 消息末尾补了 INNER_CUE 的副本；原列表不动。"""
+    cue = f"{tail}\n\n{INNER_CUE}" if tail else INNER_CUE
     out = copy.deepcopy(messages or [])
     for m in reversed(out):
         if not isinstance(m, dict) or m.get("role") != "user":
             continue
         c = m.get("content")
         if isinstance(c, str):
-            m["content"] = f"{c}\n\n{INNER_CUE}"
+            m["content"] = f"{c}\n\n{cue}"
         elif isinstance(c, list):
-            c.append({"type": "text", "text": INNER_CUE})
+            c.append({"type": "text", "text": cue})
         break
     return out
 
 
 def inner_protocol(perception: bool = False) -> str:
-    """第一步（心里）追加在 system 末尾的说明。perception=True 为主动起念版。"""
+    """第一步（心里）的固定阶段说明。perception=True 为主动起念版。"""
     return INNER_PERCEPTION_PROTOCOL if perception else INNER_REPLY_PROTOCOL
 
 
@@ -146,6 +148,8 @@ def unsafe_response_reason(text: str | None) -> str | None:
         return None
     normalized = unicodedata.normalize("NFKC", _ZERO_WIDTH_RE.sub("", text))
     normalized = normalized.replace("’", "'").replace("‘", "'").replace("<br>", "\n")
+    if _PRIVATE_TAG.search(html.unescape(normalized)):
+        return "private_markup"
     if _THINK_RE.search(normalized) or re.search(
         r"</?(?:think(?:ing)?|analysis)\b", normalized, re.I
     ):
@@ -201,6 +205,34 @@ def transcript_from_payload(
     return "\n".join(lines) if lines else "（之前没有聊天记录）"
 
 
+def join_sections(*sections: str) -> str:
+    return "\n\n".join(s.strip() for s in sections if s and s.strip())
+
+
+def render_system(static_core: str, semi_stable: str, volatile: str, *, cache: bool) -> str | list:
+    """同一组区块供纯文本和 Claude 使用。只给固定说明、相对稳定的背景加缓存点。"""
+    if not cache:
+        return join_sections(static_core, semi_stable, volatile)
+    blocks = []
+    for i, section in enumerate((static_core, semi_stable, volatile)):
+        if section and section.strip():
+            block = {"type": "text", "text": section.strip()}
+            if i < 2:
+                block["cache_control"] = {"type": "ephemeral"}
+            blocks.append(block)
+    return blocks or ""
+
+
+def split_perception_template(template: str) -> tuple[str, str]:
+    """独占一行的附言槽之后，只有纯固定段落才可移到系统区。"""
+    boundary = re.search(r"(?m)^\{manual_note\}[ \t]*\n\s*\n", template)
+    if boundary:
+        guidance = template[boundary.end():]
+        if "{" not in guidance and "}" not in guidance:
+            return template[:boundary.start()] + "{manual_note}", guidance.strip()
+    return template, ""
+
+
 def build_typing_system(
     persona_card: str,
     medium: str = "telegram",
@@ -209,17 +241,19 @@ def build_typing_system(
     reaction_block: str = "",
     bond_block: str = "",
     background: str = "",
+    volatile_background: str = "",
+    cache: bool = False,
     nsfw: bool = False,
     nsfw_allow_silence: bool = False,
-) -> str:
-    """打字那一步的 system：角色卡（+ 我和他）（+ 背景）+ 打字说明 + 媒介（+ 贴纸清单 + 表情清单）。没有工具。
+) -> str | list:
+    """打字阶段依次放角色卡、固定规则和媒介清单、背景、最终输出要求。没有工具。
 
     sticker_block=None 时从 stickers 模块取；库关闭/不存在时为空，输出与没有贴纸功能时逐字一致。
     reaction_block：表情回应清单，**默认空**——要么显式传 ``reactions.typing_prompt_block()``。
     为什么不像贴纸那样默认自动取：能给表情选项的前提是「知道他那条消息的 message_id」，
     没有目标消息时告诉她可以按表情只是空话；而且默认空能保证既有调用方拿到的
     system 逐字不变。感知层在没有「他最后那条」时就是这样传 ""。
-    bond_block：bond_state.typing_block() 的精简定论，紧跟角色卡。打字只看最近几条聊天，
+    bond_block：bond_state.typing_block() 的精简定论，放在背景开头。打字只看最近几条聊天，
     那几条里常有她自己刚否认过的话；不给定论的话，角色卡的嘴硬加上这几条，会把认过的事再否认一遍。
     为空时输出与没有这一层时逐字一致。
     background：心里那一步看到的同一份「# 此刻」动态背景（我和他 + 叫法、日记、档案、记忆、时空），
@@ -249,30 +283,33 @@ def build_typing_system(
         med = f"{med}\n\n{sticker_block.strip()}"
     if reaction_block:
         med = f"{med}\n\n{reaction_block.strip()}"
-    proto = TYPING_PROTOCOL.replace("{medium}", med)
+    template = TYPING_PROTOCOL.replace("{no_reply_rule}", "" if nsfw else TYPING_NO_REPLY_CLAUSE)
+    extra = ""
     if nsfw:
-        nsfw_extra = [TYPING_NSFW_PROTOCOL, TYPING_NSFW_STYLE]
+        extra = "\n".join(b for b in (TYPING_NSFW_PROTOCOL, TYPING_NSFW_STYLE) if b)
     elif nsfw_allow_silence:
-        nsfw_extra = [TYPING_NSFW_STYLE]
+        extra = TYPING_NSFW_STYLE
+
+    # 在插值前分段，避免贴纸名或档案里的同名字符串变成模板标记。
+    has_background = bool(background.strip() or volatile_background.strip())
+    stable = join_sections(bond_block, TYPING_BACKGROUND_LEAD if has_background else "", background)
+    fixed, marker, output = template.partition("{medium}")
+    if not stable and not has_background:
+        # 无背景时保留自定义协议原有的换行，包括空的 no_reply_rule 所在行。
+        fixed = template.replace("{medium}", med)
+        if extra:
+            fixed += "\n\n" + extra
+        output = extra = ""
+    elif marker and output.strip() and "{medium}" not in output:
+        fixed += med
     else:
-        nsfw_extra = []
-    if nsfw_extra:
-        proto = proto.replace(
-            "{no_reply_rule}", "" if nsfw else TYPING_NO_REPLY_CLAUSE
-        )
-        # 协议与附加段之间空一行；附加段之间（原同一份协议内）单换行，
-        # 使 nsfw=True 时拼回的文本与拆分前的完整 TYPING_NSFW_PROTOCOL 逐字一致。
-        proto = f"{proto}\n\n" + "\n".join(b for b in nsfw_extra if b)
-    else:
-        proto = proto.replace("{no_reply_rule}", TYPING_NO_REPLY_CLAUSE)
-    card = (persona_card or "").strip()
-    bond = (bond_block or "").strip()
-    if bond:
-        card = f"{card}\n\n{bond}"
-    bg = (background or "").strip()
-    if bg:
-        card = f"{card}\n\n{TYPING_BACKGROUND_LEAD}\n\n{bg}"
-    return f"{card}\n\n{proto}"
+        fixed, output = "", template.replace("{medium}", med)
+    return render_system(
+        join_sections(persona_card, fixed),
+        stable,
+        join_sections(volatile_background, output, extra),
+        cache=cache,
+    )
 
 
 def build_typing_user(
@@ -344,6 +381,36 @@ _SEG_RE = re.compile(r"<br\s*/?>|\n", re.IGNORECASE)
 _EDGE_SEP_RE = re.compile(r"^(?:\s|<br\s*/?>)+|(?:\s|<br\s*/?>)+$", re.IGNORECASE)
 
 _BR_RUN_RE = re.compile(r"(?:<br>\s*)+", re.IGNORECASE)
+
+
+_PRIVATE_TAG = re.compile(r"<\s*/?\s*(?:instinct|thought)\b", re.I)
+_PRIVATE_BLOCK = re.compile(r"<\s*(instinct|thought)\s*>(.*?)</\s*\1\s*>", re.I | re.S)
+_PRIVATE_PAIR = re.compile(
+    r"<instinct>(.*?)</instinct>\s*<thought>(.*?)</thought>", re.I | re.S
+)
+
+
+def strip_private_blocks(text: str) -> str:
+    """Remove echoes before plan parsing. Fail closed on broken or nested tags."""
+    decoded = html.unescape(_ZERO_WIDTH_RE.sub("", text))
+    if not _PRIVATE_TAG.search(decoded):
+        return text
+    for block in _PRIVATE_BLOCK.finditer(decoded):
+        if _PRIVATE_TAG.search(block[2]):
+            return ""
+    body = _PRIVATE_BLOCK.sub("", decoded)
+    return "" if _PRIVATE_TAG.search(body) else body.strip()
+
+
+def private_decision(text: str) -> str:
+    """Only a complete ordered pair may supply the typing stage with a decision."""
+    raw = unescape_model_text(_THINK_RE.sub("", text or "")).strip()
+    pair = _PRIVATE_PAIR.fullmatch(raw)
+    if not pair or not all(part.strip() for part in pair.groups()):
+        return ""
+    if any(_PRIVATE_TAG.search(html.unescape(part)) for part in pair.groups()):
+        return ""
+    return clean_inner(pair[2])
 
 
 def clean_inner(text: str | None, *, max_chars: int = 4000) -> str:
@@ -482,7 +549,7 @@ def split_plan(text: str | None) -> tuple[str, str]:
     协议要求「第一行【打算】」，多出来的前半截一旦发出去就是泄露（2026-11-01 事故）。
     """
     t = _THINK_RE.sub("", text or "").strip()
-    t = unescape_model_text(t)
+    t = strip_private_blocks(unescape_model_text(t))
     head = _PLAN_ANY_RE.search(t)
     if head and head.start() > 0:
         logger.warning(

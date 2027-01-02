@@ -92,6 +92,8 @@ def compat(tmp_path_factory):
     patch.setenv("RP_SHADOW", "1")
     patch.setenv("RP_UNIT_TESTS", "1")
     patch.setenv("ADMIN_ID", "1")
+    # Earlier tests may have imported the repository's config/ namespace package.
+    patch.delitem(sys.modules, "config", raising=False)
     sys.path.insert(0, str(COMPAT_SRC))
     try:
         try:
@@ -136,14 +138,14 @@ def perception(compat, monkeypatch):
 
     monkeypatch.setattr(pl, "get_last_interaction", lambda: (1, 0, 0))
     monkeypatch.setattr(pl, "_resolve_reply_retry_trigger", lambda note: None)
-    monkeypatch.setattr(pl, "load_pending_schedule_entry", lambda: None)
+    monkeypatch.setattr(pl, "load_pending_schedule_entry", lambda trigger_at_ms=0, note="": None)
     monkeypatch.setattr(pl, "_should_skip_perception_probability", lambda *a, **k: False)
     monkeypatch.setattr(
         pl.weather_utils, "resolve_location_for_perception", lambda uid: (0.0, 0.0, "某地", "在家")
     )
     monkeypatch.setattr(pl.weather_utils, "get_weather_report", lambda **k: "晴")
     monkeypatch.setattr(pl, "get_recent_commits", lambda: "")
-    monkeypatch.setattr(pl, "get_recent_dialogue_context_messages", lambda uid: [])
+    monkeypatch.setattr(pl, "get_recent_dialogue_context_messages", lambda uid, **kwargs: [])
 
     class _FakeRAG:
         kb_data = {"user_profile": {}}

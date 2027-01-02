@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from logging.handlers import RotatingFileHandler
 from cryptography.fernet import Fernet
 import tenshi_config
+import private_inner
 
 from perception_policy import _perception_bot_answer_is_silence_only
 
@@ -740,6 +741,9 @@ def append_llm_trace(record: Dict[str, Any], *, trace_path: str | None = None) -
     默认写入 tenshi_config.LLM_TRACE_PATH（回复侧）；
     log_update 等应传入 trace_path=tenshi_config.SUMMARY_LLM_TRACE_PATH 与回复 trace 脱钩。
     """
+    if private_inner.private_turn.get():
+        # Never persist private tokens or tool arguments for emergency reply recovery.
+        return True
     try:
         def _truncate_str(s: str, *, max_len: int = 2000, head: int = 1200, tail: int = 300) -> str:
             if not isinstance(s, str):

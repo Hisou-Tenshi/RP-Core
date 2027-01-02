@@ -38,14 +38,8 @@ from config.tunable import _default_tz_label
 
 
 
-_SYSTEM_DYNAMIC_MARKER = "\n# 此刻\n"
-_dyn_idx = SYSTEM_PROMPT_TEMPLATE.find(_SYSTEM_DYNAMIC_MARKER)
-if _dyn_idx >= 0:
-    SYSTEM_PROMPT_STATIC_CORE = SYSTEM_PROMPT_TEMPLATE[:_dyn_idx]
-    SYSTEM_PROMPT_DYNAMIC_TEMPLATE = SYSTEM_PROMPT_TEMPLATE[_dyn_idx + 1 :]
-else:
-    SYSTEM_PROMPT_STATIC_CORE = SYSTEM_PROMPT_TEMPLATE
-    SYSTEM_PROMPT_DYNAMIC_TEMPLATE = ""
+SYSTEM_PROMPT_STATIC_CORE = PERSONA_CARD + "\n" + PERSONA_TOOLS
+SYSTEM_PROMPT_DYNAMIC_TEMPLATE = PERSONA_DYNAMIC
 
 
 def _build_skill_catalog_block() -> str:
@@ -67,6 +61,4 @@ def _build_skill_catalog_block() -> str:
 SYSTEM_PROMPT_STATIC_CORE = SYSTEM_PROMPT_STATIC_CORE.replace(
     "{skill_catalog}", _build_skill_catalog_block()
 )
-SYSTEM_PROMPT_TEMPLATE = SYSTEM_PROMPT_TEMPLATE.replace(
-    "{skill_catalog}", _build_skill_catalog_block()
-)
+SYSTEM_PROMPT_TEMPLATE = SYSTEM_PROMPT_STATIC_CORE + "\n" + SYSTEM_PROMPT_DYNAMIC_TEMPLATE

@@ -30,8 +30,12 @@ from tenshi_utils import (
 )
 from tenshi_reply import (
     build_messages_payload_from_chat_history,
+    build_claude_cached_system,
+    dynamic_sections,
+    inner_system_prefix,
     CLAUDE_TOOLS,
     format_private_notes_for_system_prompt,
+    load_flashback_diary,
     note_patch,
     invoke_dialog_model_chain,
     run_typing_stage,
@@ -90,6 +94,7 @@ from perception_schedule import (
 )
 from perception_state import get_last_silence_at, write_last_silence_at
 import nsfw_topic_state
+import private_inner
 
 logger = setup_logger("TenshiPerception", tenshi_config.DEBUG_LOG_PATH, level=logging.DEBUG)
 
@@ -542,11 +547,7 @@ def save_perception_log(user_id, prompt, response_text, is_silence=False, thinki
     except Exception as e:
         logger.error(f"保存感知层日志失败：{format_exception_inline(e)}")
 
-def get_recent_dialogue_context_messages(user_id: str | int):
-    """
-    从 tenshi_log.json 读取最近的（非感知层）对话，
-    并转换为按时间顺序排列的 messages payload，供主模型使用。
-    """
+def _dialogue_history(user_id: str | int):
     log_path = tenshi_config.LOG_FILE_PATH
     if not os.path.exists(log_path):
         return []
@@ -565,19 +566,19 @@ def get_recent_dialogue_context_messages(user_id: str | int):
         if not target_conv:
             return []
 
-        history_newest_first = target_conv.get("chat_history", [])
-        return build_messages_payload_from_chat_history(
-            history_newest_first,
-
-
-            max_messages=max(30, getattr(tenshi_config, "PERCEPTION_CONTEXT_MAX_MESSAGES", 12)),
-            truncate_chars=getattr(tenshi_config, "PERCEPTION_CONTEXT_TRUNCATE_CHARS", 800),
-
-            skip_perception_events=False,
-        )
+        return target_conv.get("chat_history") or []
     except Exception as e:
         logger.error(f"加载最近对话上下文失败：{format_exception_inline(e)}")
         return []
+
+def get_recent_dialogue_context_messages(user_id, *, history=None, limit=None):
+    return build_messages_payload_from_chat_history(
+        history if history is not None else _dialogue_history(user_id),
+        max_messages=limit if limit is not None else max(30, getattr(tenshi_config, "PERCEPTION_CONTEXT_MAX_MESSAGES", 12)),
+        truncate_chars=getattr(tenshi_config, "PERCEPTION_CONTEXT_TRUNCATE_CHARS", 800),
+        skip_perception_events=False,
+    )
+
 
 def _called_from_perception_workflow() -> bool:
     """
@@ -822,6 +823,9 @@ class _DeferredRound:
         self.turn_id: str | None = None
         self.pending: dict | None = None
         self.fired = False
+        self.route = None
+        self.starter = None
+        self.private_tail = ""
 
     def begin(self, turn_id: str) -> dict | None:
         self.turn_id = turn_id
@@ -966,6 +970,11 @@ async def _run_perception_impl(
 
 
 
+    schedule_entry = None
+    if scheduled_force and not is_reply_retry_note(schedule_note):
+        schedule_entry = load_pending_schedule_entry(schedule_trigger_at_ms, schedule_note)
+        if schedule_entry and not schedule_note:
+            schedule_note = (schedule_entry.get("note") or "").strip()
     retry_entry = _resolve_reply_retry_trigger(schedule_note) if scheduled_force else None
     if retry_entry is not None:
         retry_trigger_ms = int(schedule_trigger_at_ms or retry_entry.get("trigger_at_ms") or 0)
@@ -995,22 +1004,6 @@ async def _run_perception_impl(
     logger.info("正在启动感知层...")
 
 
-    deferred_note = ""
-    pending_intent = round_ctx.begin(f"perception-{int(current_time_ts)}")
-    if pending_intent:
-        try:
-            deferred_note = DEFERRED_INTENT_PROMPT.format(
-                what=str(pending_intent.get("what") or "").strip() or "（未写）",
-                why=str(pending_intent.get("why") or "").strip() or "（未写）",
-            )
-            logger.info("[choice] 感知轮进入补发模式（注入 1 条挂账意图）。")
-        except Exception as e:
-            logger.warning(f"[choice] 构造补发提示失败，按普通起念：{format_exception_inline(e)}")
-            deferred_note = ""
-
-    schedule_entry = load_pending_schedule_entry() if scheduled_force else None
-    if scheduled_force and not schedule_note and schedule_entry:
-        schedule_note = (schedule_entry.get("note") or "").strip()
     if scheduled_force and not schedule_trigger_at_ms and schedule_entry:
         try:
             schedule_trigger_at_ms = int(schedule_entry.get("trigger_at_ms") or 0)
@@ -1054,38 +1047,46 @@ async def _run_perception_impl(
     silence_str = format_duration(silence_duration_sec)
 
     tz = timezone(timedelta(hours=tenshi_config.TIMEZONE_OFFSET))
-    current_time_str = datetime.now(tz).strftime("%Y-%m-%d %H:%M:%S")
+    now = datetime.fromtimestamp(current_time_ts, tz)
+    current_time_str = now.strftime("%Y-%m-%d %H:%M:%S")
+    history = _dialogue_history(user_id)
+    cfg = private_inner.settings()
+    last = private_inner.last_private_time(history, now) if cfg else None
+    if round_ctx.route is None:
+        try:
+            active = nsfw_topic_state.is_nsfw_chain_active()
+        except Exception as exc:
+            logger.warning("读取话题状态失败：%s", format_exception_inline(exc))
+            active = False
+        round_ctx.route = private_inner.wake_route(
+            cfg, now, last, active=active, forced=force, scheduled=scheduled_force,
+            inherited=((schedule_entry or {}).get("nsfw") is True
+                       or os.getenv("PERCEPTION_SCHEDULE_NSFW") == "true"),
+        )
+        round_ctx.starter = private_inner.choose_prefill(cfg, round_ctx.route)
+    nsfw_perception_active = round_ctx.route != "ordinary"
+    private_cfg = cfg if nsfw_perception_active else {}
+    logger.info("本次感知通路：%s", round_ctx.route)
+
+    deferred_note = ""
+    # Spare queued everyday intents for the next ordinary wake.
+    pending_intent = None if private_cfg else round_ctx.begin(f"perception-{int(current_time_ts)}")
+    if pending_intent:
+        try:
+            deferred_note = DEFERRED_INTENT_PROMPT.format(
+                what=str(pending_intent.get("what") or "").strip() or "（未写）",
+                why=str(pending_intent.get("why") or "").strip() or "（未写）",
+            )
+            logger.info("[choice] 感知轮进入补发模式（注入 1 条挂账意图）。")
+        except Exception as e:
+            logger.warning(f"[choice] 构造补发提示失败，按普通起念：{format_exception_inline(e)}")
+            deferred_note = ""
 
     lat, lon, place_label, location = weather_utils.resolve_location_for_perception(user_id)
     weather_report = weather_utils.get_weather_report(lat=lat, lon=lon, place_label=place_label)
-    commits = get_recent_commits()
+    commits = None if private_cfg and (scheduled_force or not force) else get_recent_commits()
 
-    situation_lines = [
-        f"- 当前时间：{current_time_str}",
-        f"- 距离上次对话：{silence_str}",
-        f"- 天气状况：{weather_report}",
-        f"- 他的行踪：{location}",
-    ]
-    if commits:
-        situation_lines.append(f"- 近期代码提交（近{COMMITS_LOOKBACK_HOURS}小时）：\n{commits}")
-    situation_block = "\n".join(situation_lines)
-
-
-
-
-    perception_prompt = PERCEPTION_PROMPT_TEMPLATE.format(
-        description=description,
-        situation_block=situation_block,
-        manual_note=manual_note,
-    ) + deferred_note
-
-    logger.debug(f"Perception Prompt:\n{perception_prompt}")
-
-
-    messages_payload = get_recent_dialogue_context_messages(user_id)
-
-
-
+    _night_owl_note = ""
     try:
         _dt = datetime.strptime(current_time_str, "%Y-%m-%d %H:%M:%S")
         _h = _dt.hour
@@ -1127,27 +1128,27 @@ async def _run_perception_impl(
             tz_label=tenshi_config.TIMEZONE_LABEL,
             current_time_str=current_time_str,
         )
-    messages_payload.insert(0, {"role": "user", "content": _anchor})
-    try:
-        if not messages_payload:
-            logger.warning("Perception context injection is empty (messages_payload=[])")
-        else:
-            tail_preview = []
-            for m in messages_payload[-5:]:
-                if not isinstance(m, dict):
-                    continue
-                role = m.get("role")
-                content = m.get("content")
-                if isinstance(content, str):
-                    content_preview = content.replace("\n", " ")[:160]
-                else:
-                    content_preview = str(content)[:160]
-                tail_preview.append({"role": role, "content": content_preview})
-            logger.info(
-                f"Injected perception context messages: {len(messages_payload)}; tail_preview={json.dumps(tail_preview, ensure_ascii=False)}"
-            )
-    except Exception as e:
-        logger.debug(f"Failed to preview injected context: {format_exception_inline(e)}")
+    situation_lines = [
+        f"- 距离上次对话：{silence_str}",
+        f"- 他的行踪：{location}",
+    ]
+    if commits:
+        situation_lines.append(f"- 近期代码提交（近{COMMITS_LOOKBACK_HOURS}小时）：\n{commits}")
+    situation_block = "\n".join([_anchor, f"- 天气状况：{weather_report}", *situation_lines])
+    # 私密内心的末尾另有客观时空。打字仍看完整事件，不带闪回或起手词。
+    inner_situation = situation_block
+    if private_cfg:
+        inner_situation = "\n".join(filter(None, [_night_owl_note, *situation_lines]))
+    event_template, guidance = reply_two_stage.split_perception_template(PERCEPTION_PROMPT_TEMPLATE)
+    perception_prompt = event_template.format(
+        description=description,
+        situation_block=inner_situation,
+        manual_note=manual_note,
+    ) + deferred_note
+    messages_payload = get_recent_dialogue_context_messages(
+        user_id, history=history, limit=private_cfg.get("history_messages"),
+    )
+    logger.info("Injected perception context messages: %d", len(messages_payload))
     messages_payload.append({"role": "user", "content": perception_prompt})
 
     rag_engine = TenshiRAG()
@@ -1161,9 +1162,9 @@ async def _run_perception_impl(
     _prompt_fields = dict(
         bond_state=bond_inner,
         private_notes_injected=format_private_notes_for_system_prompt(
-            int(getattr(tenshi_config, "PRIVATE_NOTES_INJECT_COUNT", 0) or 0)
+            int(private_cfg.get("recent_diary_days", getattr(tenshi_config, "PRIVATE_NOTES_INJECT_COUNT", 0)) or 0)
         ),
-        spatio_temporal_context=f"- **当前时刻**: {current_time_str}\n- **天候状况**: {weather_report}",
+        spatio_temporal_context="",
         user_profile=user_profile,
         compressed_context="",
         long_term_memory="",
@@ -1171,20 +1172,24 @@ async def _run_perception_impl(
         world_history="",
         image_context=""
     )
-    system_prompt = tenshi_config.SYSTEM_PROMPT_TEMPLATE.format(**_prompt_fields)
-
-    _dyn_tpl = getattr(tenshi_config, "SYSTEM_PROMPT_DYNAMIC_TEMPLATE", "") or ""
-    if getattr(tenshi_config, "REPLY_TYPING_WITH_BACKGROUND", True) and _dyn_tpl.strip():
-        typing_background, typing_bond = _dyn_tpl.format(**_prompt_fields), ""
-    else:
-        typing_background, typing_bond = "", bond_typing
-
-    system_prompt = reply_two_stage.append_to_system(
-        system_prompt, reply_two_stage.inner_protocol(perception=True)
+    stable, memory, situation = dynamic_sections(**_prompt_fields)
+    with_background = getattr(tenshi_config, "REPLY_TYPING_WITH_BACKGROUND", True)
+    prefix = inner_system_prefix(
+        perception=True, timestamp_note=TIMESTAMP_PREFIX_SYSTEM_NOTE, private_cfg=private_cfg,
     )
-
-
-    system_prompt += TIMESTAMP_PREFIX_SYSTEM_NOTE
+    system_prompt = build_claude_cached_system(
+        static_core=reply_two_stage.join_sections(prefix, guidance),
+        semi_stable=stable,
+        volatile=reply_two_stage.join_sections(
+            memory, situation, private_cfg.get("protocol", ""), round_ctx.starter,
+        ),
+    )
+    if private_cfg:
+        if not round_ctx.private_tail:
+            round_ctx.private_tail = private_inner.context_tail(
+                private_cfg, now, last, weather_report, load_flashback_diary,
+            )
+        messages_payload[-1]["content"] += "\n\n" + round_ctx.private_tail
 
     response_text = None
     retry_model_chain = None
@@ -1197,22 +1202,15 @@ async def _run_perception_impl(
             raise reply_two_stage.UnsafeResponseError("gemini_flash_unavailable")
         retry_model_chain = [flash_pool[0]]
 
-    # NSFW 话题覆盖期（含淡出隔离带）：感知层只读话题状态，绝不推进/改写淡出进度；
-    # 模型调用另行改走 NSFW 模型链，正常完成本次感知处理。
-    nsfw_perception_active = False
-    try:
-        nsfw_perception_active = nsfw_topic_state.is_nsfw_chain_active()
-    except Exception as e:
-        logger.warning(f"读取 NSFW 话题状态失败，按普通感知链处理：{format_exception_inline(e)}")
     perception_model_chain = retry_model_chain
-    if nsfw_perception_active:
+    if nsfw_perception_active and not force_gemini_flash_retry:
         try:
             _nsfw_chain = list(build_nsfw_dialog_model_chain("low"))
             if perception_override and perception_override not in _nsfw_chain:
                 _nsfw_chain.append(perception_override)
             perception_model_chain = _nsfw_chain
             logger.warning(
-                "NSFW 话题生效中（含淡出隔离带）：感知层改用 NSFW 模型链处理，且不改变淡出进度。"
+                "感知层使用 NSFW 模型链，不改变话题淡出进度。"
             )
         except Exception as e:
             logger.warning(
@@ -1234,14 +1232,15 @@ async def _run_perception_impl(
         }
     )
     try:
-        chain_result = invoke_dialog_model_chain(
-            grade_tier="low",
-            system_prompt=system_prompt,
-            messages_payload=messages_payload,
-            model_chain=perception_model_chain,
-            filtered_claude_tools=CLAUDE_TOOLS,
-            tools_enabled=not force_gemini_flash_retry,
-        )
+        with private_inner.generation(nsfw_perception_active):
+            chain_result = invoke_dialog_model_chain(
+                grade_tier="low",
+                system_prompt=system_prompt,
+                messages_payload=messages_payload,
+                model_chain=perception_model_chain,
+                filtered_claude_tools=CLAUDE_TOOLS,
+                tools_enabled=not force_gemini_flash_retry,
+            )
     finally:
         append_llm_trace({"source": PERCEPTION_TRACE_END_SOURCE})
     if chain_result:
@@ -1270,7 +1269,7 @@ async def _run_perception_impl(
         return 1
 
     response_text = response_text.strip()
-    logger.info(f"Model raw output: {response_text}")
+    logger.info("Model output length: %d", len(response_text))
 
 
     thinking_content = ""
@@ -1279,7 +1278,7 @@ async def _run_perception_impl(
         thinking_content = re.sub(r"<think(?:ing)?>", "", _thinking_match.group(0), flags=re.IGNORECASE)
         thinking_content = re.sub(r"</think(?:ing)?>", "", thinking_content, flags=re.IGNORECASE).strip()
         response_text = re.sub(r"<think(?:ing)?>[\s\S]*?</think(?:ing)?>", "", response_text, flags=re.IGNORECASE).strip()
-        logger.debug(f"Stripped thinking block ({len(thinking_content)} chars). Remaining: {repr(response_text[:80])}")
+        logger.debug("Stripped thinking block (%d chars)", len(thinking_content))
 
 
 
@@ -1292,48 +1291,54 @@ async def _run_perception_impl(
         response_text = sanitize_model_text(response_text)
 
 
-    inner_text = reply_two_stage.clean_inner(response_text)
-    logger.info(f"[inner] len={len(inner_text)}：{inner_text[:300]!r}")
+    if private_cfg:
+        inner_text = reply_two_stage.private_decision(response_text)
+        if not inner_text:
+            logger.warning("私密独白格式不完整，本次不发消息。")
+    else:
+        inner_text = reply_two_stage.clean_inner(response_text)
+    logger.info("[inner] len=%d", len(inner_text))
 
 
     reaction_target_id = _latest_user_message_id() if reactions.enabled() else ""
+    typing_system = reply_two_stage.build_typing_system(
+        tenshi_config.PERSONA_CARD,
+        bond_block="" if with_background else bond_typing,
+        background=stable if with_background else "",
+        volatile_background=reply_two_stage.join_sections(memory, situation) if with_background else "",
+        cache=getattr(tenshi_config, "CLAUDE_PROMPT_CACHE_ENABLED", True),
+        reaction_block=(reactions.typing_prompt_block() if reaction_target_id else ""),
+        nsfw_allow_silence=nsfw_perception_active,
+    )
     if not inner_text or _perception_bot_answer_is_silence_only(inner_text):
-
         typed_text, typed_no_send, typing_model = "", True, ""
     else:
-      typed_text, typed_no_send, typing_model = run_typing_stage(
-        model_chain=perception_model_chain or _build_dialog_model_chain("low"),
-        # 感知层（主动起念）即使处于 NSFW 话题期也允许沉默：nsfw=False
-        # 不启用「不许不回」的候选拒收，「（不回）」是合法结果。
-        nsfw=False,
-        typing_system=reply_two_stage.build_typing_system(
-            tenshi_config.PERSONA_CARD,
-            bond_block=typing_bond,
-            background=typing_background,
-            reaction_block=(reactions.typing_prompt_block() if reaction_target_id else ""),
-            # NSFW 话题生效时照常附加 TYPING_NSFW_STYLE 的用词说明，
-            # 但不附加「必须回」的 TYPING_NSFW_PROTOCOL（对话回复链才不许不回）。
-            nsfw_allow_silence=nsfw_perception_active,
-        ),
-        typing_user=reply_two_stage.build_typing_user(
-            history_messages=messages_payload[:-1],
-            latest=None,
-            inner=inner_text,
-            perception_situation=situation_block + (("\n" + manual_note.strip()) if manual_note.strip() else ""),
-            history_limit=int(getattr(tenshi_config, "REPLY_TYPING_HISTORY_MESSAGES", 10) or 10),
-        ),
-        reject=reply_two_stage.unsafe_response_reason,
-        abort_on_reject=True,
-        force_configured_model=force_gemini_flash_retry,
-    )
+        typed_text, typed_no_send, typing_model = run_typing_stage(
+            model_chain=perception_model_chain or _build_dialog_model_chain("low"),
+            nsfw=False,  # 即使在私密通路，主动起念也可以不发消息。
+            typing_system=typing_system,
+            typing_user=reply_two_stage.build_typing_user(
+                history_messages=messages_payload[:-1],
+                latest=None,
+                inner=inner_text,
+                perception_situation=situation_block + (("\n" + manual_note.strip()) if manual_note.strip() else ""),
+                history_limit=int(getattr(tenshi_config, "REPLY_TYPING_HISTORY_MESSAGES", 10) or 10),
+            ),
+            reject=reply_two_stage.unsafe_response_reason,
+            abort_on_reject=True,
+            force_configured_model=force_gemini_flash_retry,
+        )
     if not typed_text and not typed_no_send:
         if force_gemini_flash_retry:
             raise reply_two_stage.UnsafeResponseError("gemini_flash_typing_failed")
         logger.error("感知层打字那一步全部失败：本次按沉默处理，心里的内容不外发。")
         typed_no_send = True
-    thinking_content = reply_two_stage.clean_inner(
-        (thinking_content + "\n\n" if thinking_content else "") + "【心里】\n" + inner_text
-    ) if inner_text else thinking_content
+    if private_cfg:
+        thinking_content = ""
+    elif inner_text:
+        thinking_content = reply_two_stage.clean_inner(
+            (thinking_content + "\n\n" if thinking_content else "") + "【心里】\n" + inner_text
+        )
     clipped_body = ""
     is_silence_decision = bool(typed_no_send)
     response_body_cleaned = "" if is_silence_decision else typed_text
@@ -1365,19 +1370,21 @@ async def _run_perception_impl(
 
 
     def _perception_rewrite_call(prompt: str, _base=response_body_cleaned) -> str:
-        payload = list(messages_payload) + [
+        payload = list(messages_payload[:-1] if private_cfg else messages_payload) + [
             {"role": "assistant", "content": _base},
             {"role": "user", "content": prompt},
         ]
         out = invoke_dialog_model_chain(
             grade_tier="low",
-            system_prompt=system_prompt,
+            system_prompt=typing_system if private_cfg else system_prompt,
             messages_payload=payload,
             model_chain=perception_model_chain,
             filtered_claude_tools=[],
-            tools_enabled=not force_gemini_flash_retry,
+            tools_enabled=not private_cfg and not force_gemini_flash_retry,
         )
-        return out[0] if out else ""
+        if not out or not private_cfg:
+            return out[0] if out else ""
+        return reply_two_stage.parse_typed_with_stickers(out[0])[0]
 
     response_body_cleaned = _style_guard_perception_text(
         response_body_cleaned, call_rewrite=_perception_rewrite_call

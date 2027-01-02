@@ -18,6 +18,7 @@ import time
 import requests
 from error_text import format_exception_inline
 from llm_tool_text import has_tool_call_markup, strip_tool_call_markup
+from reply_two_stage import strip_private_blocks
 from message_split import describe_split, newlines_to_br, split_reply, unescape_model_text
 import stickers
 import reactions
@@ -69,6 +70,7 @@ def strip_choice_layer_markup(text: str) -> str:
     已闭合的整段删除；**未闭合**的从 <budget> 起删到 <reply>（有则保留其后）
     或整段丢弃——模型被截断时宁可这轮没有账本，也不能把预算 JSON 发给对方。
     """
+    text = strip_private_blocks(text) if text else text
     if not text or "<" not in text:
         return text
     cleaned = _BUDGET_BLOCK_RE.sub("", text)
@@ -98,6 +100,8 @@ _KNOWN_TAG_PREFIXES = (
     "tooluse",
     "tool_use",
 
+    "instinct",
+    "thought",
     "budget",
     "reply",
 )
@@ -160,6 +164,10 @@ def _split_streamable(pending: str) -> tuple[str, str]:
     """把待发缓冲切成 (可以安全发出的文本, 继续攒着的文本)。"""
     if not pending:
         return "", ""
+    # Hold private output until final cleanup, even beyond the ordinary tool buffer cap.
+    private = re.search(r"<\s*/?\s*(?:instinct|thought)\b", pending, re.I)
+    if private:
+        return _clean(pending[:private.start()]), pending[private.start():]
     depth = 0
     hold_from: int | None = None
     for match in _MARKUP_TAG_RE.finditer(pending):
@@ -635,7 +643,7 @@ class TelegramStreamer:
 
             if isinstance(final_text, str):
                 with self._lock:
-                    self.full_text = final_text
+                    self.full_text = strip_private_blocks(final_text)
 
             with self._lock:
                 pending_tail = self._pending

@@ -159,3 +159,7 @@ def persona_prompt(stem: str, default: str = "") -> str:
     if stem not in index:
         return default
     return _safe_role_text(_unwrap_text(index[stem]))
+
+
+def persona_json(stem: str, default=None):
+    return deepcopy(_load_index(persona_prompts_dir()).get(stem, default))

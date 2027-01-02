@@ -112,14 +112,16 @@ class TypingSystemTest(unittest.TestCase):
             rts.build_typing_system("CARD", sticker_block="", bond_block=""),
         )
 
-    def test_bond_goes_right_after_card(self):
+    def test_bond_follows_fixed_rules(self):
         s = rts.build_typing_system("CARD", sticker_block="", bond_block="【我和他】\n- x")
-        self.assertTrue(s.startswith("CARD\n\n【我和他】\n- x\n\n# 这一步：打字"))
+        self.assertTrue(s.startswith("CARD\n\n# 这一步：打字"))
+        self.assertLess(s.index("【我和他】"), s.index("【打算】"))
 
 
-    def test_background_after_bond_before_protocol(self):
+    def test_background_before_output_rules(self):
         s = rts.build_typing_system("CARD", sticker_block="", background="# 此刻\n- 我叫他：宝宝")
-        self.assertTrue(s.startswith(f"CARD\n\n{rts.TYPING_BACKGROUND_LEAD}\n\n# 此刻\n- 我叫他：宝宝\n\n# 这一步：打字"))
+        self.assertTrue(s.startswith("CARD\n\n# 这一步：打字"))
+        self.assertIn(f"{rts.TYPING_BACKGROUND_LEAD}\n\n# 此刻\n- 我叫他：宝宝\n\n【打算】", s)
         self.assertEqual(
             rts.build_typing_system("CARD", sticker_block=""),
             rts.build_typing_system("CARD", sticker_block="", background="  "),

@@ -4,7 +4,7 @@ from _rp_role import role_values
 
 globals().update(role_values())
 PERSONA_TOOLS = _persona_prompt("persona_tools", '{skill_catalog}')
-PERSONA_DYNAMIC = _persona_prompt("persona_dynamic", '# 此刻\n{bond_state}\n{private_notes_injected}\n{user_profile}\n{compressed_context}\n{world_history}\n{long_term_memory}\n{shared_experience}\n{image_context}\n{spatio_temporal_context}\n')
+PERSONA_DYNAMIC = _persona_prompt("persona_dynamic", '# 此刻\n{bond_state}\n{user_profile}\n{private_notes_injected}\n{compressed_context}\n{world_history}\n{long_term_memory}\n{shared_experience}\n{image_context}\n{spatio_temporal_context}\n')
 RANDOM_TRIGGER_PROMPT_TEMPLATE = _persona_prompt("random_trigger_prompt")
 EMOTIONAL_INTERACTION_PROMPT = _persona_prompt("emotional_interaction")
 INNER_REPLY_PROTOCOL = _persona_prompt("inner_reply_protocol")

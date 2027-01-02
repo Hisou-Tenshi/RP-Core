@@ -331,7 +331,7 @@ const runtime = {
     if (isTesting || Math.random() < probability) {
       console.log("定时任务触发成功，向 GitHub 推送 Perception Dispatch...");
 
-      ctx.waitUntil(dispatchPerceptionGitHub(env, "perception_trigger", {}));
+      ctx.waitUntil(dispatchPerceptionGitHub(env, "perception_trigger", {is_random_trigger: true}));
     } else {
         console.log("本次定时任务未命中概率，感知层保持静默。");
     }
@@ -393,6 +393,7 @@ function normalizeScheduleEntries(raw) {
       id: String((e && e.id) || ""),
       trigger_at_ms: Number((e && e.trigger_at_ms) || 0),
       note: String((e && e.note) || "").slice(0, 500),
+      ...(e?.nsfw === true ? {nsfw: true} : {}),
     }))
     .filter((e) => e.trigger_at_ms > 0 && e.note)
     .filter((e) => now - e.trigger_at_ms < maxStale)
@@ -514,6 +515,7 @@ async function consumeSchedule(env, item) {
   await dispatchPerceptionGitHub(env, 'perception_trigger', {
     scheduled_force: true, trigger_at_ms: head.trigger_at_ms,
     schedule_id: head.id || '', note: head.note,
+    ...(head.nsfw === true ? {schedule_nsfw: true} : {}),
   });
   // Separate acknowledgement keys avoid a consumer overwriting a simultaneous
   // schedule sync. Repeated consumers enqueue the same stable private event ID.

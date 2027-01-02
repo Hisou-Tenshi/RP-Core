@@ -103,13 +103,20 @@ test('scheduled perception bypasses random cooldown and keeps notes private', as
   const calls = stub(t);
   const kv = new KV();
   await kv.put('last_github_dispatch_ms', String(Date.now()));
-  await kv.put('perception_schedule', JSON.stringify({entries:[{id:'synthetic-schedule-id', trigger_at_ms:Date.now(), note:'synthetic private schedule note'}]}));
+  const sync = await worker.fetch(new Request('https://example.invalid/internal/perception-schedule', {
+    method: 'POST', headers: {Authorization: 'Bearer synthetic'},
+    body: JSON.stringify({entries:[{id:'synthetic-schedule-id', trigger_at_ms:Date.now(), note:'synthetic private schedule note', nsfw:true}]}),
+  }), {...env, KV:kv, SCHEDULE_SYNC_SECRET:'synthetic'}, {});
+  assert.equal(sync.status, 200);
   const pending = [];
   await worker.scheduled({}, {...env, KV:kv}, {waitUntil(promise) {pending.push(promise);}});
   await Promise.all(pending);
   const saved = privatePayload(calls);
   assert.equal(saved.full_task, 'perception');
   assert.equal(saved.legacy_payload.scheduled_force,true);
+  assert.equal(saved.legacy_payload.schedule_nsfw,true);
+  assert.equal(saved.legacy_payload.is_random_trigger,undefined);
+  assert.ok(!calls.find(call => call.url.endsWith('/dispatches')).options.body.includes('schedule_nsfw'));
   assert.equal(saved.legacy_payload.note,'synthetic private schedule note');
   assert.ok(!calls.find(call => call.url.endsWith('/dispatches')).options.body.includes('private schedule note'));
 });
@@ -241,4 +248,13 @@ test('full ingress rejects unsupported multi-owner identity before enqueue', asy
   const response=await worker.fetch(request(message(1,{text:'synthetic'})),env,{});
   assert.equal(response.status,503);
   assert.ok(!calls.some(call=>call.options.method==='PUT'||call.url.endsWith('/dispatches')));
+});
+
+test('random cron identifies itself without deciding the private route', async t => {
+  const calls = stub(t);
+  t.mock.method(Math, 'random', () => 0);
+  const pending = [];
+  await worker.scheduled({}, {...env, KV:new KV()}, {waitUntil(promise) {pending.push(promise);}});
+  await Promise.all(pending);
+  assert.deepEqual(privatePayload(calls).legacy_payload, {is_random_trigger:true});
 });

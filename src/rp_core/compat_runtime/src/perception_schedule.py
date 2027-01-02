@@ -20,6 +20,7 @@ from typing import Any
 
 import requests
 
+import private_inner
 import tenshi_config
 from tenshi_utils import FileLock
 
@@ -160,6 +161,7 @@ def _normalize_entry(raw: Any, now_ms: int) -> dict[str, Any] | None:
         "trigger_at_ms": trigger_ms,
         "trigger_at_bj": _format_local(trigger_ms),
         "note": note,
+        **({"nsfw": True} if raw.get("nsfw") is True else {}),
         "interval_sec": interval_sec,
         "set_at_ms": set_at_ms,
         "set_at_bj": _format_local(set_at_ms),
@@ -239,6 +241,7 @@ def _kv_payload(entries: list[dict[str, Any]]) -> dict[str, Any]:
             "id": e["id"],
             "trigger_at_ms": e["trigger_at_ms"],
             "note": e["note"],
+            **({"nsfw": True} if e.get("nsfw") is True else {}),
         }
         for e in entries
     ]
@@ -387,6 +390,7 @@ def _build_entry(
         "trigger_at_ms": trigger_ms,
         "trigger_at_bj": _format_local(trigger_ms),
         "note": note_text,
+        **({"nsfw": True} if private_inner.private_turn.get() else {}),
         "interval_sec": interval_sec,
         "set_at_ms": now_ms,
         "set_at_bj": _format_local(now_ms),
@@ -447,9 +451,22 @@ def schedule_perception(
     )
 
 
-def load_pending_schedule_entry() -> dict[str, Any] | None:
-    entries = _load_doc().get("entries") or []
-    return entries[0] if entries else None
+def _matches_trigger(entry, trigger_at_ms, note=""):
+    schedule_id = os.environ.get("PERCEPTION_SCHEDULE_ID", "").strip()
+    if schedule_id:
+        return entry.get("id") == schedule_id
+    if trigger_at_ms:
+        return int(entry.get("trigger_at_ms") or 0) == trigger_at_ms
+    return not note or str(entry.get("note", "")).strip() == note.strip()
+
+
+def load_pending_schedule_entry(trigger_at_ms=0, note="") -> dict[str, Any] | None:
+    # An enqueued event may arrive after the normal scheduling window has closed.
+    if trigger_at_ms or os.environ.get("PERCEPTION_SCHEDULE_ID"):
+        entries = _load_raw_entries_from_disk()
+    else:
+        entries = list_pending_schedule_entries()
+    return next((e for e in entries if _matches_trigger(e, trigger_at_ms, note)), None)
 
 
 def list_pending_schedule_entries() -> list[dict[str, Any]]:
@@ -470,14 +487,11 @@ def complete_scheduled_trigger(trigger_at_ms: int | None = None) -> None:
         _sync_to_worker_kv(saved)
         return
 
-    if trigger_at_ms and trigger_at_ms > 0:
-        remaining = [e for e in entries if int(e.get("trigger_at_ms") or 0) != int(trigger_at_ms)]
-        if len(remaining) == len(entries):
-            remaining = entries[1:]
-    else:
-        remaining = entries[1:]
-
-    saved = _save_doc({"entries": remaining})
+    for i, entry in enumerate(entries):
+        if _matches_trigger(entry, trigger_at_ms):
+            del entries[i]
+            break
+    saved = _save_doc({"entries": entries})
     _sync_to_worker_kv(saved)
 
 

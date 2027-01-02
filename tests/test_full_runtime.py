@@ -95,6 +95,8 @@ def test_calling_aliases_and_schedule_payload(root, monkeypatch):
             "reply_to": {"text": "quoted"},
             "scheduled_force": True,
             "note": "synthetic schedule",
+            "schedule_id": "wake-1",
+            "schedule_nsfw": True,
             "trigger_at_ms": 123,
         },
     )
@@ -103,6 +105,8 @@ def test_calling_aliases_and_schedule_payload(root, monkeypatch):
     assert env["REPO_NAME"] == "example/private"
     assert json.loads(env["MSG_FILE_IDS"])[0]["file_id"] == "synthetic"
     assert env["PERCEPTION_SCHEDULED_FORCE"] == "true"
+    assert env["PERCEPTION_SCHEDULE_ID"] == "wake-1"
+    assert env["PERCEPTION_SCHEDULE_NSFW"] == "true"
     assert env["PERCEPTION_SCHEDULE_NOTE"] == "synthetic schedule"
     assert env["ADMIN_ID"] == "1"
 

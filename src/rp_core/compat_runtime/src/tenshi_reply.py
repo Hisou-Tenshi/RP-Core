@@ -62,6 +62,7 @@ from glm_modules import (
 from dotenv import load_dotenv
 import tenshi_config
 import nsfw_topic_state
+import private_inner
 import reply_two_stage
 import bond_state
 import stickers
@@ -840,7 +841,7 @@ def build_messages_payload_from_chat_history(
     else:
         remaining = max_messages - len(recent_msgs)
         if len(older_msgs) > remaining:
-            older_msgs = older_msgs[-remaining:]
+            older_msgs = older_msgs[-remaining:] if remaining else []
 
     messages_payload = older_msgs + recent_msgs
 
@@ -877,82 +878,55 @@ def flatten_claude_system(system: Any) -> str:
                 text = block.get("text")
                 if isinstance(text, str) and text:
                     parts.append(text)
-        return "".join(parts)
+        return "\n\n".join(parts)
     return str(system or "")
 
 
 def build_claude_cached_system(*, static_core: str, semi_stable: str, volatile: str) -> list | str:
-    """
-    Claude system blocks: static persona (cached) -> semi-stable KB/notes (cached) -> volatile RAG/time.
-    """
-    static_core = (static_core or "").strip()
-    semi_stable = (semi_stable or "").strip()
-    volatile = (volatile or "").strip()
-    if not static_core and not semi_stable and not volatile:
-        return ""
-    if not getattr(tenshi_config, "CLAUDE_PROMPT_CACHE_ENABLED", True):
-        return f"{static_core}\n\n{semi_stable}\n\n{volatile}".strip()
-
-    blocks: list[dict] = []
-    if static_core:
-        blocks.append(
-            {
-                "type": "text",
-                "text": static_core,
-                "cache_control": {"type": "ephemeral"},
-            }
-        )
-    if semi_stable:
-        blocks.append(
-            {
-                "type": "text",
-                "text": semi_stable,
-                "cache_control": {"type": "ephemeral"},
-            }
-        )
-    if volatile:
-        blocks.append({"type": "text", "text": volatile})
-    if len(blocks) == 1:
-        return blocks[0]["text"]
-    return blocks
+    return reply_two_stage.render_system(
+        static_core, semi_stable, volatile,
+        cache=getattr(tenshi_config, "CLAUDE_PROMPT_CACHE_ENABLED", True),
+    )
 
 
-def format_dynamic_system_prompt(
-    *,
-    private_notes_injected: str,
-    user_profile: str,
-    operational_log: str = "",
-    compressed_context: str,
-    long_term_memory: str,
-    shared_experience: str,
-    world_history: str,
-    image_context: str,
-    spatio_temporal_context: str,
-    bond_state: str = "",
-) -> str:
-    tpl = getattr(tenshi_config, "SYSTEM_PROMPT_DYNAMIC_TEMPLATE", None) or ""
-    if not tpl.strip():
-        return tenshi_config.SYSTEM_PROMPT_TEMPLATE.format(
-            bond_state=bond_state,
-            private_notes_injected=private_notes_injected,
-            spatio_temporal_context=spatio_temporal_context,
-            user_profile=user_profile,
-            compressed_context=compressed_context,
-            long_term_memory=long_term_memory,
-            shared_experience=shared_experience,
-            world_history=world_history,
-            image_context=image_context,
-        )
-    return tpl.format(
-        bond_state=bond_state,
-        private_notes_injected=private_notes_injected,
-        user_profile=user_profile,
-        compressed_context=compressed_context,
-        long_term_memory=long_term_memory,
-        shared_experience=shared_experience,
-        world_history=world_history,
-        image_context=image_context,
-        spatio_temporal_context=spatio_temporal_context,
+def _split_before_field(template: str, fields: str) -> tuple[str, str]:
+    """在原模板上切分，保留字段所属的小节标题。不能从已注入的日记中猜分界。"""
+    match = re.search(r"(?<!\{)\{(?:" + fields + r")\}", template)
+    if not match:
+        return template, ""
+    index = match.start()
+    heading = template.rfind("\n## ", 0, index)
+    if heading >= 0 and "{" not in template[heading:index]:
+        index = heading + 1
+    return template[:index], template[index:]
+
+
+def dynamic_sections(**fields: str) -> tuple[str, str, str]:
+    """档案和日记、检索材料、时空。仅在小节只有标题和空槽时略去。"""
+    tpl = tenshi_config.SYSTEM_PROMPT_DYNAMIC_TEMPLATE
+    stable, changing = _split_before_field(
+        tpl, "compressed_context|world_history|long_term_memory|shared_experience"
+        "|image_context|spatio_temporal_context",
+    )
+    memory, situation = _split_before_field(changing, "spatio_temporal_context")
+
+    def render(section: str) -> str:
+        text = section.format(**fields).strip()
+        heading, _, body = section.strip().partition("\n")
+        if heading.startswith("## ") and body and text == heading:
+            return ""
+        return text
+
+    return render(stable), render(memory), render(situation)
+
+
+def inner_system_prefix(*, perception: bool, timestamp_note: str, private_cfg: dict, two_step=True):
+    core = tenshi_config.SYSTEM_PROMPT_STATIC_CORE
+    return reply_two_stage.join_sections(
+        core if perception else append_budget_preamble(core),
+        timestamp_note,
+        reply_two_stage.inner_protocol(perception=perception) if two_step else "",
+        private_inner.voice(private_cfg) if private_cfg else "",
     )
 
 
@@ -1249,7 +1223,6 @@ from config.prompts import (
     CLAUDE_EXTENDED_TOOLS,
     CLAUDE_TOOLS,
     MEMORY_IMAGE_CONTEXT_HEADER,
-    MEMORY_SECTION_MARKER,
     MEMORY_SHARED_EXPERIENCE_HEADER,
     MEMORY_WORLD_HISTORY_HEADER,
     MEMORY_WORLD_HISTORY_LOCAL_HEADER,
@@ -1645,6 +1618,12 @@ def _format_notes_for_date_prefixes(entries, date_prefixes: set[str], max_chars:
         cur_len += len(block) + 2
 
     return "\n\n".join(parts)
+
+
+def load_flashback_diary():
+    with FileLock(tenshi_config.LOCK_FILE_PATH, timeout=10):
+        pages, error = _load_tenshi_note_entries()
+    return [] if error else pages
 
 
 def format_private_notes_for_system_prompt(n: int = 5) -> str:
@@ -2969,6 +2948,7 @@ def _pre_reply_wave2_parallel(
     web_search_keywords: list,
     memory_date_ranges: list,
     images_to_describe: list[str],
+    diary_days: int | None = None,
 ) -> dict:
     """在主模型确定后并行检索上下文，以及按需生成图片描述。"""
     out = {
@@ -3026,7 +3006,7 @@ def _pre_reply_wave2_parallel(
         futs["private_notes"] = _submit_bounded(
             ex,
             format_private_notes_for_system_prompt,
-            int(getattr(tenshi_config, "PRIVATE_NOTES_INJECT_COUNT", 0) or 0),
+            diary_days if diary_days is not None else int(getattr(tenshi_config, "PRIVATE_NOTES_INJECT_COUNT", 0) or 0),
             timeout_sec=aux_budget or 45.0,
         )
 
@@ -5637,7 +5617,7 @@ def _two_step_enabled(nsfw_detected: bool = False) -> bool:
 def invoke_dialog_model_chain(
     *,
     grade_tier: str = "medium",
-    system_prompt: str,
+    system_prompt: str | list,
     messages_payload: list,
     model_chain: list[str] | None = None,
     filtered_claude_tools=None,
@@ -5682,7 +5662,7 @@ def invoke_dialog_model_chain(
                 result = _run_path_first_provider(
                     provider_name=provider,
                     model_ids=[model_id],
-                    system_prompt=system_prompt,
+                    system_prompt=flatten_claude_system(system_prompt),
                     messages_payload=messages_payload,
                     streamer=streamer,
                     filtered_claude_tools=tools,
@@ -6298,7 +6278,7 @@ class _SilentStreamer:
 def run_typing_stage(
     *,
     model_chain: list,
-    typing_system: str,
+    typing_system: str | list,
     typing_user: str,
     prefer_model_id: str | None = None,
     reject=None,
@@ -7493,15 +7473,20 @@ def _main_impl(*, force_gemini_flash: bool = False):
             return "未知时间"
         return _absolute_ts_label(msg_dt)
 
+    def _night_owl_context(dt: datetime) -> str:
+        if dt.hour >= 4:
+            return ""
+        prev = dt - timedelta(days=1)
+        return f"主观上今日仍属于{prev.month}月{prev.day}日。"
+
     def _natural_anchor(dt: datetime) -> str:
         """将当前时刻转换为自然语言时间描述，用于时间锚点注入。夜枭约定：0-3 时主观上仍属于前一天。"""
         h = dt.hour
         if h < 4:
-            prev = dt - timedelta(days=1)
             return (
                 f"现在是{dt.year}年{dt.month}月{dt.day}日"
                 f"凌晨{dt.strftime('%H:%M')}（{tenshi_config.TIMEZONE_LABEL}），"
-                f"主观上今日仍属于{prev.month}月{prev.day}日。"
+                f"{_night_owl_context(dt)}"
             )
         tod = (
             "清早"
@@ -7835,6 +7820,7 @@ def _main_impl(*, force_gemini_flash: bool = False):
     _partial_save_ctx["streamer"] = streamer
     streamer.start()
 
+    private_cfg = private_inner.settings() if nsfw_detected else {}
     _t_wave2 = time.time()
     _wave2 = _pre_reply_wave2_parallel(
         intent_sources=intent_sources,
@@ -7845,6 +7831,7 @@ def _main_impl(*, force_gemini_flash: bool = False):
         web_search_keywords=web_keyword_pool,
         memory_date_ranges=memory_date_ranges,
         images_to_describe=[] if native_media else current_images,
+        diary_days=private_cfg.get("recent_diary_days"),
     )
     _wave2_ms = int((time.time() - _t_wave2) * 1000)
 
@@ -7892,12 +7879,17 @@ def _main_impl(*, force_gemini_flash: bool = False):
         weather_thread.join(timeout=2)
     weather_report = weather_result_container.get("report", "")
 
+    _message_context = (
+        f"- **收到消息时刻**: {_msg_time_natural}\n"
+        f"- **对方的行踪**: {final_location_desc}"
+    )
     _spatio = (
         f"- **当前时刻**: {_current_time_natural}\n"
-        f"- **收到消息时刻**: {_msg_time_natural}\n"
-        f"- **对方的行踪**: {final_location_desc}\n"
+        f"{_message_context}\n"
         f"- **天候状况**: {weather_report}"
     )
+    if private_cfg:
+        compressed_context = ""
     _ltm_parts: List[str] = []
     if retrieved_memory:
         _ltm_parts.append(
@@ -7916,7 +7908,7 @@ def _main_impl(*, force_gemini_flash: bool = False):
             )
         )
     _ltm = "".join(_ltm_parts)
-    dynamic_body = format_dynamic_system_prompt(
+    dynamic_fields = dict(
         bond_state=bond_inner,
         private_notes_injected=private_notes_injected,
         user_profile=user_profile,
@@ -7939,21 +7931,32 @@ def _main_impl(*, force_gemini_flash: bool = False):
         image_context=(f"{MEMORY_IMAGE_CONTEXT_HEADER}{image_context}\n" if image_context else ""),
         spatio_temporal_context=_spatio,
     )
-    _mem_marker = MEMORY_SECTION_MARKER
-    _mi = dynamic_body.find(_mem_marker)
-    if _mi >= 0:
-        semi_stable_dynamic = dynamic_body[:_mi]
-        volatile_dynamic = dynamic_body[_mi + 1 :]
-    else:
-        semi_stable_dynamic = dynamic_body
-        volatile_dynamic = ""
+    semi_stable_dynamic, volatile_dynamic, typing_situation = dynamic_sections(**dynamic_fields)
+    inner_situation = typing_situation
+    private_tail = ""
+    if private_cfg:
+        # 私密内心的时间和天气由末条消息提供。打字看独立的客观时空，不接收闪回。
+        dynamic_fields["spatio_temporal_context"] = reply_two_stage.join_sections(
+            _message_context, _night_owl_context(_now_dt),
+        )
+        inner_situation = dynamic_sections(**dynamic_fields)[2]
+        now = datetime.now(tz)
+        private_tail = private_inner.context_tail(
+            private_cfg, now, private_inner.last_private_time(all_history, now),
+            weather_report, load_flashback_diary,
+        )
 
-    volatile_tail = REPLY_TIMESTAMP_PREFIX_SYSTEM_NOTE
+    two_step = bool(private_cfg) or force_gemini_flash or _two_step_enabled(nsfw_detected)
+    static_core = inner_system_prefix(
+        perception=False, timestamp_note=REPLY_TIMESTAMP_PREFIX_SYSTEM_NOTE,
+        private_cfg=private_cfg, two_step=two_step,
+    )
+    interventions = []
     if low_mood_intervention:
         emotional_prompt = getattr(tenshi_config, "EMOTIONAL_INTERACTION_PROMPT", "").strip()
         if emotional_prompt:
             logger.info("Low-mood intervention detected; appending emotional interaction prompt.")
-            volatile_tail += "\n\n" + emotional_prompt
+            interventions.append(emotional_prompt)
 
     if bool(dialog_grade.get("risk_flag")):
         risk_prompt = getattr(tenshi_config, "RISK_INTERVENTION_PROMPT", "").strip()
@@ -7962,18 +7965,26 @@ def _main_impl(*, force_gemini_flash: bool = False):
                 "Risk flag detected (%s); appending risk intervention prompt.",
                 dialog_grade.get("risk_kind") or "unspecified",
             )
-            volatile_tail += "\n\n" + risk_prompt
+            interventions.append(risk_prompt)
 
-    static_core = getattr(tenshi_config, "SYSTEM_PROMPT_STATIC_CORE", "") or ""
-
-    static_core = append_budget_preamble(static_core)
+    web_hint = tenshi_config.WEB_SEARCH_AGENT_HINT if retrieved_web_info and len(retrieved_web_info) > 100 else ""
+    inner_end = reply_two_stage.join_sections(
+        inner_situation, web_hint, *interventions, private_cfg["protocol"] if private_cfg else "",
+    )
+    # 预算只裁剪历史、检索和背景。时空、风险提示、输出协议和末条提示预先计入。
+    protected = reply_two_stage.join_sections(
+        static_core, inner_end, private_tail, reply_two_stage.INNER_CUE if two_step else "",
+    )
 
     _hist_msgs = messages_payload[:-1] if messages_payload else []
     _cur_msg = (
         messages_payload[-1] if messages_payload else {"role": "user", "content": "", "files": []}
     )
 
-    if not _choice_flag("HISTORY_RAW_INJECTION", False):
+    if private_cfg:
+        limit = private_cfg["history_messages"]
+        _hist_msgs = _hist_msgs[-limit:] if limit > 0 and _choice_flag("HISTORY_RAW_INJECTION", False) else []
+    elif not _choice_flag("HISTORY_RAW_INJECTION", False):
         try:
             _hist_msgs = select_history_for_main_context(_hist_msgs)
             volatile_dynamic = (build_temp_summary_block() + "\n" + volatile_dynamic).strip()
@@ -7983,9 +7994,9 @@ def _main_impl(*, force_gemini_flash: bool = False):
                 f"[choice] 强模式历史替换失败，按原历史放行：{format_exception_inline(e)}"
             )
     semi_stable_dynamic, volatile_dynamic, _hist_msgs, _cur_msg = apply_main_context_budget(
-        static_core=static_core,
+        static_core=protected,
         semi_stable=semi_stable_dynamic,
-        volatile=(volatile_dynamic + volatile_tail).strip(),
+        volatile=volatile_dynamic,
         history_messages=_hist_msgs,
         current_user_message=_cur_msg,
     )
@@ -7994,7 +8005,7 @@ def _main_impl(*, force_gemini_flash: bool = False):
     claude_system = build_claude_cached_system(
         static_core=static_core,
         semi_stable=semi_stable_dynamic,
-        volatile=volatile_dynamic,
+        volatile=reply_two_stage.join_sections(volatile_dynamic, inner_end),
     )
     system_prompt = flatten_claude_system(claude_system)
 
@@ -8007,20 +8018,6 @@ def _main_impl(*, force_gemini_flash: bool = False):
     last_success_model_id = None
 
     filtered_claude_tools = [] if force_gemini_flash else list(CLAUDE_TOOLS)
-
-    if retrieved_web_info and len(retrieved_web_info) > 100:
-        logger.info(
-            "Web search results present. Keeping tools enabled; rely on caps + policy for selective re-search."
-        )
-
-        _web_hint = tenshi_config.WEB_SEARCH_AGENT_HINT or ""
-        if isinstance(claude_system, list) and claude_system:
-            last = claude_system[-1]
-            if isinstance(last, dict) and last.get("type") == "text":
-                last["text"] = (last.get("text") or "") + _web_hint
-        else:
-            claude_system = (claude_system or "") + _web_hint
-        system_prompt = flatten_claude_system(claude_system)
 
     if gemini_only:
         logger.info("Audio/video turn: using only the configured Gemini models.")
@@ -8037,20 +8034,16 @@ def _main_impl(*, force_gemini_flash: bool = False):
 
     claude_model_name_matchers = _build_claude_model_name_matchers()
 
-    two_step = force_gemini_flash or _two_step_enabled(nsfw_detected)
     visible_streamer = streamer
     inner_text = ""
     typing_model = ""
     typing_system_text = ""
     reply_no_send = False
     if two_step:
-        _inner_proto = reply_two_stage.inner_protocol(perception=False)
-        claude_system = reply_two_stage.append_to_system(claude_system, _inner_proto)
-        system_prompt = reply_two_stage.append_to_system(system_prompt, _inner_proto)
         streamer = _SilentStreamer()
 
         _payload_for_typing = messages_payload
-        messages_payload = reply_two_stage.with_inner_cue(messages_payload)
+        messages_payload = reply_two_stage.with_inner_cue(messages_payload, private_tail)
 
     def _try_provider_block(provider_name: str, model_ids: list) -> bool:
         nonlocal final_response, final_thinking, had_tool_calls
@@ -8162,8 +8155,9 @@ def _main_impl(*, force_gemini_flash: bool = False):
                         f"停止剩余 {len(model_groups) - idx} 组候选。"
                     )
                     break
-                if _try_provider_block(provider_name, model_ids):
-                    break
+                with private_inner.generation(nsfw_detected):
+                    if _try_provider_block(provider_name, model_ids):
+                        break
                 if force_gemini_flash and not gemini_only:
                     raise reply_two_stage.UnsafeResponseError("gemini_flash_inner_failed")
                 nxt = model_groups[idx + 1] if idx + 1 < len(model_groups) else None
@@ -8219,11 +8213,12 @@ def _main_impl(*, force_gemini_flash: bool = False):
         final_response, final_thinking, had_tool_calls = None, "", False
         last_success_provider, last_success_model_id = None, None
 
-        last_resort = _try_last_resort_deepseek(
-            system_prompt=system_prompt,
-            messages_payload=messages_payload,
-            streamer=streamer,
-        )
+        with private_inner.generation(nsfw_detected):
+            last_resort = _try_last_resort_deepseek(
+                system_prompt=system_prompt,
+                messages_payload=messages_payload,
+                streamer=streamer,
+            )
         if last_resort:
             final_response, final_thinking = last_resort
             had_tool_calls = False
@@ -8274,34 +8269,39 @@ def _main_impl(*, force_gemini_flash: bool = False):
 
         _inner_raw = final_response or ""
         _inner_stream = (getattr(streamer, "stream_buffer", "") or "").strip()
-        if _inner_stream and (
+        if not private_cfg and _inner_stream and (
             _inner_raw.strip() in _inner_stream or len(_inner_stream) > len(_inner_raw)
         ):
             _inner_raw = _inner_stream
         _inner_clean, _inner_think = _extract_inline_thinking_tags(_inner_raw)
         if has_tool_call_markup(_inner_clean):
             _inner_clean = sanitize_model_text(_inner_clean)
-        inner_text = reply_two_stage.clean_inner(
-            _strip_leading_log_timestamp_prefix(_inner_clean or "")
-        )
-        if _inner_think:
-            final_thinking = _append_model_thinking(final_thinking or "", _inner_think)
-        logger.info(f"[inner] len={len(inner_text)}：{inner_text[:300]!r}")
+        _inner_clean = _strip_leading_log_timestamp_prefix(_inner_clean or "")
+        if private_cfg:
+            inner_text = reply_two_stage.private_decision(_inner_clean)
+            final_thinking = ""
+            if not inner_text:
+                return _typing_failed_before_delivery(visible_streamer, "私密独白格式不完整")
+        else:
+            inner_text = reply_two_stage.clean_inner(_inner_clean)
+            if _inner_think:
+                final_thinking = _append_model_thinking(final_thinking or "", _inner_think)
+        logger.info("[inner] len=%d", len(inner_text))
 
         streamer = visible_streamer
         _t_typing = time.time()
 
-        if getattr(tenshi_config, "REPLY_TYPING_WITH_BACKGROUND", True):
-            _typing_bg = "\n\n".join(
-                p for p in (semi_stable_dynamic.strip(), volatile_dynamic.strip()) if p
-            )
-            _typing_bond = ""
-        else:
-            _typing_bg, _typing_bond = "", bond_typing
+        with_background = getattr(tenshi_config, "REPLY_TYPING_WITH_BACKGROUND", True)
         typing_system_text = reply_two_stage.build_typing_system(
             tenshi_config.PERSONA_CARD,
-            bond_block=_typing_bond,
-            background=_typing_bg,
+            bond_block="" if with_background else bond_typing,
+            background=semi_stable_dynamic if with_background else "",
+            volatile_background=reply_two_stage.join_sections(
+                volatile_dynamic if with_background else "",
+                typing_situation if with_background else "",
+                *interventions,
+            ),
+            cache=getattr(tenshi_config, "CLAUDE_PROMPT_CACHE_ENABLED", True),
             reaction_block=reactions.typing_prompt_block(),
             # NSFW 回合打字阶段不许不回（提示词禁写（不回）＋ 代码层拒收）。
             nsfw=nsfw_detected,
@@ -8451,7 +8451,7 @@ def _main_impl(*, force_gemini_flash: bool = False):
                     provider=_rewrite_provider,
                     model_id=_rewrite_model,
                     system_prompt=typing_system_text if two_step else claude_system,
-                    flat_system_prompt=typing_system_text if two_step else system_prompt,
+                    flat_system_prompt=flatten_claude_system(typing_system_text) if two_step else system_prompt,
                     messages_payload=payload,
                     filtered_claude_tools=filtered_claude_tools,
                 )
@@ -8807,7 +8807,7 @@ def _main_impl(*, force_gemini_flash: bool = False):
         else retrieved_web_info,
         "model_thinking": model_thinking_content,
         "image_analysis": image_context,
-        "inner": inner_text,
+        "inner": "" if private_cfg else inner_text,
         "typing_model": typing_model,
         "no_send": bool(reply_no_send),
         "nsfw_routing": bool(nsfw_routed),

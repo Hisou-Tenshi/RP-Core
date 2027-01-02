@@ -189,9 +189,10 @@ def test_io_prompts_binding_rejects_escape_and_symlinks(root):
 )
 def test_sibling_tenshi_prompts_flat_and_loadable():
     block_files = [p for p in (SIBLING_TENSHI / "prompts").iterdir() if p.is_file()]
-    assert len(block_files) == 7
+    has_private = (SIBLING_TENSHI / "prompts/private_inner.json").exists()
+    assert len(block_files) == 7 + has_private
     keys = _read_block_keys(SIBLING_TENSHI / "prompts")
-    assert len(keys) == 47
+    assert len(keys) == 47 + has_private
     io = json.loads((SIBLING_TENSHI / "io.json").read_text(encoding="utf-8"))
     assert io["files"]["prompts"] == "prompts"
 
@@ -203,7 +204,11 @@ def test_sibling_tenshi_prompts_flat_and_loadable():
         "idx = _load_index(pd);"
         "assert pd.name == 'prompts';"
         "assert p.PERSONA_TOOLS == role_text(idx['persona_tools']);"
-        "assert all(persona_prompt(k) == role_text(v) for k, v in idx.items());"
+        "assert all(persona_prompt(k) == role_text(v) for k, v in idx.items() if isinstance(v,str));"
+        "import private_inner;"
+        "cfg = private_inner.settings();"
+        "assert cfg == idx.get('private_inner', {});"
+        "assert not cfg or '待填写' not in private_inner.protocol(cfg);"
         "assert p.SYSTEM_PROMPT_TEMPLATE == t.PERSONA_CARD + chr(10) + p.PERSONA_TOOLS + chr(10) + p.PERSONA_DYNAMIC;"
         "assert '{skill_catalog}' not in t.SYSTEM_PROMPT_STATIC_CORE;"
         "print(len(idx))"
@@ -221,4 +226,4 @@ def test_sibling_tenshi_prompts_flat_and_loadable():
     result = subprocess.run(
         [sys.executable, "-c", script], capture_output=True, text=True, env=env, check=True
     )
-    assert int(result.stdout.strip()) == 47
+    assert int(result.stdout.strip()) == len(keys)
