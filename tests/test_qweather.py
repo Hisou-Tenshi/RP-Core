@@ -384,7 +384,8 @@ def test_natural_report_covers_current_hourly_daily_cn_aqi_and_alerts():
         "预计未来24小时本市大部分地区有4级左右偏北风，阵风7级左右。" in report
     )
     assert "防御指南" not in report
-    assert "数据来源：和风天气 QWeather" in report
+    assert "数据来源" not in report
+    assert "以官方发布为准" not in report
 
 
 def test_natural_report_marks_zero_alerts_and_partial_unavailability():

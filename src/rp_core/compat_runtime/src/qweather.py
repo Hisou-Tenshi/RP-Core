@@ -908,7 +908,7 @@ def _format_air(air: dict[str, Any] | None, errors: Mapping[str, str]) -> str:
             (item for item in valid if str(item.get("code") or "") == "cn-mee-1h"), None
         )
     if chosen is None:
-        return "【空气质量】暂无 CN AQI（中国生态环境部标准）数据。"
+        return "【空气质量】暂无 CN AQI 数据。"
     aqi_display = chosen.get("aqiDisplay")
     if aqi_display is None or str(aqi_display).strip() == "":
         aqi_display = chosen.get("aqi")
@@ -1008,7 +1008,7 @@ def _format_alerts(
         return "【天气预警】当前没有生效中的天气预警。"
     extra = ""
     if len(items) > 5:
-        extra = f"\n（另有 {len(items) - 5} 条未列出，以官方发布为准。）"
+        extra = f"\n（另有 {len(items) - 5} 条未列出。）"
     if len(rendered) == 1:
         return "【天气预警】" + rendered[0].removeprefix("- ") + extra
     return f"【天气预警】当前有 {len(items)} 条生效中的天气预警：\n" + "\n".join(rendered) + extra
@@ -1051,7 +1051,6 @@ def build_natural_report(
             error_map,
             tz,
         ),
-        "（数据来源：和风天气 QWeather；预警信息可能存在延迟或信息过时，以官方发布为准。）",
     ]
     return "\n".join(section for section in sections if section)
 
