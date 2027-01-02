@@ -1,26 +1,36 @@
 {
   "schema": 1,
-  "generated_at_utc": "2027-01-02T10:33:52+00:00",
+  "generated_at_utc": "2027-01-02T12:00:57+00:00",
   "window": 500,
-  "sample_size": 392,
+  "sample_size": 393,
   "providers": {
     "decision": {
       "celeris/celeris-1.1-decision": {
-        "calls": 21,
-        "success": 21,
+        "calls": 22,
+        "success": 22,
         "failure": 0
       },
       "perplexity/pplx-decider-v1.3:free": {
-        "calls": 87,
-        "success": 66,
-        "failure": 21
+        "calls": 85,
+        "success": 63,
+        "failure": 22
       }
     },
-    "magmarouter": {
-      "official": {
-        "calls": 127,
-        "success": 124,
-        "failure": 3
+    "gemini": {
+      "mumu": {
+        "calls": 21,
+        "success": 20,
+        "failure": 1
+      },
+      "rapidapi": {
+        "calls": 39,
+        "success": 16,
+        "failure": 23
+      },
+      "dragon": {
+        "calls": 3,
+        "success": 3,
+        "failure": 0
       }
     },
     "qwen": {
@@ -32,36 +42,26 @@
     },
     "deepseek": {
       "dragon": {
-        "calls": 2,
-        "success": 2,
+        "calls": 4,
+        "success": 4,
         "failure": 0
       },
       "mumu": {
-        "calls": 10,
-        "success": 8,
-        "failure": 2
+        "calls": 8,
+        "success": 4,
+        "failure": 4
       },
       "rapidapi": {
-        "calls": 37,
+        "calls": 39,
         "success": 35,
-        "failure": 2
+        "failure": 4
       }
     },
-    "gemini": {
-      "mumu": {
-        "calls": 21,
-        "success": 20,
-        "failure": 1
-      },
-      "rapidapi": {
-        "calls": 41,
-        "success": 16,
-        "failure": 25
-      },
-      "dragon": {
-        "calls": 5,
-        "success": 5,
-        "failure": 0
+    "magmarouter": {
+      "official": {
+        "calls": 131,
+        "success": 128,
+        "failure": 3
       }
     },
     "claude": {
