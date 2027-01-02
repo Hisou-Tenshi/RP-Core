@@ -95,3 +95,30 @@ def test_cue_is_last_and_original_attachments_are_unchanged(monkeypatch):
     copy = stage.with_inner_cue(payload, "private")
     assert copy[-1]["content"][-1] == {"type": "text", "text": "private\n\ncue"}
     assert copy[-1]["content"][:-1] == payload[-1]["content"]
+
+
+@pytest.mark.parametrize("perception", [False, True])
+def test_inner_never_receives_visible_reply_template(monkeypatch, perception):
+    monkeypatch.setattr(reply, "append_budget_preamble", lambda base: base + "<budget/><reply/>")
+    prefix = reply.inner_system_prefix(
+        perception=perception, timestamp_note="clock", private_cfg={}, two_step=True
+    )
+    assert stage.INNER_BOUNDARY and stage.INNER_BOUNDARY in prefix
+    assert "<reply" not in prefix and "<budget" not in prefix
+    if not perception:
+        direct = reply.inner_system_prefix(
+            perception=False, timestamp_note="clock", private_cfg={}, two_step=False
+        )
+        assert "<reply" in direct and stage.INNER_BOUNDARY not in direct
+
+
+def test_only_two_inner_variants_even_without_private_settings(monkeypatch):
+    monkeypatch.setattr(reply.tenshi_config, "REPLY_TWO_STAGE_ENABLED", False)
+    assert reply._two_step_enabled(True) and not reply._two_step_enabled(False)
+    ordinary = stage.inner_output_protocol(nsfw=False, private_cfg={"protocol": "unused"})
+    private = stage.inner_output_protocol(nsfw=True, private_cfg={})
+    assert ordinary != private
+    for text in (ordinary, private):
+        assert text.index("<instinct>") < text.index("</instinct>") < text.index("<thought>")
+        assert text.endswith("</thought>") and "<reply" not in text and "<budget" not in text
+    assert stage.inner_output_protocol(nsfw=True, private_cfg={"protocol": "custom"}) == "custom"

@@ -4,7 +4,10 @@ from _rp_prompts import core_prompt as _core_prompt
 
 from _rp_prompts import persona_prompt as _persona_prompt
 
-INNER_CUE = _persona_prompt("inner_cue")
+INNER_CUE = _persona_prompt("inner_cue", _core_prompt("inner_cue"))
+INNER_BOUNDARY = _core_prompt("inner_boundary")
+INNER_ORDINARY_PAIR = _persona_prompt("inner_ordinary_pair", _core_prompt("inner_ordinary_pair"))
+INNER_PRIVATE_PAIR = _core_prompt("inner_private_pair")
 
 PERCEPTION_SITUATION_HEADER = _persona_prompt("perception_situation_header")
 

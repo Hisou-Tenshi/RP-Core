@@ -233,6 +233,16 @@ class PureSilenceArchiveSkipTest(unittest.TestCase):
         save_perception_log("u1", "prompt", "SILENCE", is_silence=True)
         self.assertEqual(len(self._history()), 1)
 
+    def test_proactive_pair_is_separate_from_message(self):
+        for route in ("ordinary", "topic"):
+            fields = {"instinct": "first", "thought": "decision"}
+            save_perception_log("u1", "prompt", "sent", inner_fields=fields, route=route)
+            msg = self._history()[0]
+            self.assertEqual(msg["bot_answer"], "sent")
+            self.assertEqual(msg["bot_thinking"]["instinct"], "first")
+            self.assertEqual(msg["bot_thinking"]["thought"], "decision")
+            self.assertEqual(msg["bot_thinking"]["nsfw_chain"], route != "ordinary")
+
     def test_non_silence_ignores_pure_silence_flag(self):
         save_perception_log(
             "u1", "prompt", "说点什么", is_silence=False, pure_silence=True
@@ -413,7 +423,7 @@ class RunPerceptionPureSilenceTest(unittest.TestCase):
         import perception_layer as pl
 
         self._patch(pl, "invoke_dialog_model_chain",
-                    lambda **kwargs: (model_output, "", False))
+                    lambda **kwargs: (f"<instinct>一怔。</instinct><thought>{model_output}</thought>", "", False))
 
         def _fake_typing(**kwargs):
             body = re.sub(r"<think(?:ing)?>[\s\S]*?</think(?:ing)?>", "", model_output).strip()
@@ -438,7 +448,12 @@ class RunPerceptionPureSilenceTest(unittest.TestCase):
     def test_pure_silence_leaves_no_archive_and_records_state(self):
         code = self._run("SILENCE")
         self.assertEqual(code, 0)
-
+        path = os.path.join(os.path.dirname(self._log_path), "perception_silence.jsonl")
+        with open(path, encoding="utf-8") as stream:
+            entry = json.loads(stream.readline())
+        self.assertEqual(entry["instinct"], "一怔。")
+        self.assertEqual(entry["thought"], "SILENCE")
+        self.assertFalse(entry["nsfw_chain"])
         self.assertEqual(len(self._history()), 1)
 
         self.assertGreater(get_last_silence_at(), 0)

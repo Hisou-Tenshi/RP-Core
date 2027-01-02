@@ -470,8 +470,31 @@ def format_duration(seconds):
         return f"{hours}小时{minutes}分钟"
     return f"{minutes}分钟"
 
+def _save_silent_inner(user_id, route, fields):
+    """沉默独白单独追加，避免改变聊天边界和冷却状态。"""
+    directory = os.environ.get("RP_SYSTEM_DIR") or os.path.dirname(tenshi_config.PERCEPTION_STATE_FILE_PATH)
+    path = os.path.join(directory, "perception_silence.jsonl")
+    try:
+        os.makedirs(directory, exist_ok=True)
+        now = datetime.now(timezone(timedelta(hours=tenshi_config.TIMEZONE_OFFSET)))
+        entry = {
+            "time": int(now.timestamp()),
+            "timestamp": now.isoformat(timespec="seconds"),
+            "user_id": str(user_id),
+            "route": route,
+            "nsfw_chain": route != "ordinary",
+            **fields,
+        }
+        with FileLock(path, timeout=15):
+            fd = os.open(path, os.O_APPEND | os.O_CREAT | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0), 0o600)
+            with os.fdopen(fd, "a", encoding="utf-8") as out:
+                out.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    except OSError as exc:
+        logger.error("保存沉默回合双栏失败：%s", type(exc).__name__)
+
+
 def save_perception_log(user_id, prompt, response_text, is_silence=False, thinking_content="",
-                        pure_silence=False):
+                        pure_silence=False, inner_fields=None, route="ordinary"):
     """把感知层的**主动起念**写进 data/tenshi_log.json。
 
     2026-09-18 收紧：**SILENCE 一律不写对话日志**（此前只拦「纯沉默」，凡有内心独白
@@ -490,11 +513,13 @@ def save_perception_log(user_id, prompt, response_text, is_silence=False, thinki
     ``pure_silence`` 只用于日志措辞（区分纯沉默与带额外信息的沉默），不再决定是否落库。
     """
     if is_silence:
-        thinking_len = len((thinking_content or "").strip())
+        if inner_fields:
+            _save_silent_inner(user_id, route, inner_fields)
+        thinking_len = sum(len(v) for v in (inner_fields or {}).values())
         logger.info(
             "SILENCE 不写对话日志"
             f"（{'纯沉默' if pure_silence else '含额外信息'}，内心独白 {thinking_len} 字）；"
-            "沉默时刻只记 system/perception_state.json。"
+            "沉默时刻与独白分开保存。"
         )
         return
 
@@ -522,7 +547,10 @@ def save_perception_log(user_id, prompt, response_text, is_silence=False, thinki
 
             bot_thinking_entry = {
                 "intent": "proactive",
-                "timestamp": ts_str
+                "timestamp": ts_str,
+                "route": route,
+                "nsfw_chain": route != "ordinary",
+                **(inner_fields or {}),
             }
             if thinking_content:
                 bot_thinking_entry["model_thinking"] = thinking_content
@@ -1070,7 +1098,7 @@ async def _run_perception_impl(
 
     deferred_note = ""
     # Spare queued everyday intents for the next ordinary wake.
-    pending_intent = None if private_cfg else round_ctx.begin(f"perception-{int(current_time_ts)}")
+    pending_intent = None if nsfw_perception_active else round_ctx.begin(f"perception-{int(current_time_ts)}")
     if pending_intent:
         try:
             deferred_note = DEFERRED_INTENT_PROMPT.format(
@@ -1181,7 +1209,9 @@ async def _run_perception_impl(
         static_core=reply_two_stage.join_sections(prefix, guidance),
         semi_stable=stable,
         volatile=reply_two_stage.join_sections(
-            memory, situation, private_cfg.get("protocol", ""), round_ctx.starter,
+            memory, situation,
+            reply_two_stage.inner_output_protocol(nsfw=nsfw_perception_active, private_cfg=private_cfg),
+            round_ctx.starter,
         ),
     )
     if private_cfg:
@@ -1189,7 +1219,9 @@ async def _run_perception_impl(
             round_ctx.private_tail = private_inner.context_tail(
                 private_cfg, now, last, weather_report, load_flashback_diary,
             )
-        messages_payload[-1]["content"] += "\n\n" + round_ctx.private_tail
+    messages_payload = reply_two_stage.with_inner_cue(
+        messages_payload, round_ctx.private_tail if private_cfg else "",
+    )
 
     response_text = None
     retry_model_chain = None
@@ -1291,12 +1323,10 @@ async def _run_perception_impl(
         response_text = sanitize_model_text(response_text)
 
 
-    if private_cfg:
-        inner_text = reply_two_stage.private_decision(response_text)
-        if not inner_text:
-            logger.warning("私密独白格式不完整，本次不发消息。")
-    else:
-        inner_text = reply_two_stage.clean_inner(response_text)
+    inner_fields = reply_two_stage.parse_inner_pair(response_text)
+    inner_text = reply_two_stage.clean_inner(inner_fields.get("thought"))
+    if not inner_text:
+        logger.warning("内心双栏格式不完整，本次不发消息。")
     logger.info("[inner] len=%d", len(inner_text))
 
 
@@ -1313,17 +1343,18 @@ async def _run_perception_impl(
     if not inner_text or _perception_bot_answer_is_silence_only(inner_text):
         typed_text, typed_no_send, typing_model = "", True, ""
     else:
+        typing_user = reply_two_stage.build_typing_user(
+            history_messages=messages_payload[:-1],
+            latest=None,
+            inner=inner_text,
+            perception_situation=situation_block + (("\n" + manual_note.strip()) if manual_note.strip() else ""),
+            history_limit=int(getattr(tenshi_config, "REPLY_TYPING_HISTORY_MESSAGES", 10) or 10),
+        )
         typed_text, typed_no_send, typing_model = run_typing_stage(
             model_chain=perception_model_chain or _build_dialog_model_chain("low"),
             nsfw=False,  # 即使在私密通路，主动起念也可以不发消息。
             typing_system=typing_system,
-            typing_user=reply_two_stage.build_typing_user(
-                history_messages=messages_payload[:-1],
-                latest=None,
-                inner=inner_text,
-                perception_situation=situation_block + (("\n" + manual_note.strip()) if manual_note.strip() else ""),
-                history_limit=int(getattr(tenshi_config, "REPLY_TYPING_HISTORY_MESSAGES", 10) or 10),
-            ),
+            typing_user=typing_user,
             reject=reply_two_stage.unsafe_response_reason,
             abort_on_reject=True,
             force_configured_model=force_gemini_flash_retry,
@@ -1333,12 +1364,8 @@ async def _run_perception_impl(
             raise reply_two_stage.UnsafeResponseError("gemini_flash_typing_failed")
         logger.error("感知层打字那一步全部失败：本次按沉默处理，心里的内容不外发。")
         typed_no_send = True
-    if private_cfg:
+    if nsfw_perception_active:
         thinking_content = ""
-    elif inner_text:
-        thinking_content = reply_two_stage.clean_inner(
-            (thinking_content + "\n\n" if thinking_content else "") + "【心里】\n" + inner_text
-        )
     clipped_body = ""
     is_silence_decision = bool(typed_no_send)
     response_body_cleaned = "" if is_silence_decision else typed_text
@@ -1351,12 +1378,13 @@ async def _run_perception_impl(
 
         write_last_silence_at(int(current_time_ts))
         _pure_silence = _is_pure_silence_record(
-            thinking_content=thinking_content,
+            thinking_content=inner_text or thinking_content,
             clipped_body=clipped_body,
             tool_mutated=_tool_produced_side_effects(_mutation_snapshot),
         )
         save_perception_log(user_id, perception_prompt, "SILENCE", is_silence=True,
-                            thinking_content=thinking_content, pure_silence=_pure_silence)
+                            thinking_content=thinking_content, pure_silence=_pure_silence,
+                            inner_fields=inner_fields, route=round_ctx.route)
         if scheduled_force:
             complete_scheduled_trigger(schedule_trigger_at_ms or None)
         return 0
@@ -1370,20 +1398,21 @@ async def _run_perception_impl(
 
 
     def _perception_rewrite_call(prompt: str, _base=response_body_cleaned) -> str:
-        payload = list(messages_payload[:-1] if private_cfg else messages_payload) + [
+        payload = [
+            {"role": "user", "content": typing_user},
             {"role": "assistant", "content": _base},
             {"role": "user", "content": prompt},
         ]
         out = invoke_dialog_model_chain(
             grade_tier="low",
-            system_prompt=typing_system if private_cfg else system_prompt,
+            system_prompt=typing_system,
             messages_payload=payload,
             model_chain=perception_model_chain,
             filtered_claude_tools=[],
-            tools_enabled=not private_cfg and not force_gemini_flash_retry,
+            tools_enabled=False,
         )
-        if not out or not private_cfg:
-            return out[0] if out else ""
+        if not out:
+            return ""
         return reply_two_stage.parse_typed_with_stickers(out[0])[0]
 
     response_body_cleaned = _style_guard_perception_text(
@@ -1544,7 +1573,7 @@ async def _run_perception_impl(
     if persisted_body != response_body_cleaned:
         logger.info("Normalized <br> split markers before perception persistence (kept, not stripped).")
     save_perception_log(user_id, perception_prompt, persisted_body, is_silence=False,
-                        thinking_content=thinking_content)
+                        thinking_content=thinking_content, inner_fields=inner_fields, route=round_ctx.route)
     if scheduled_force:
         complete_scheduled_trigger(schedule_trigger_at_ms or None)
     return 1 if telegram_failed else 0

@@ -160,7 +160,11 @@ def perception(compat, monkeypatch):
     monkeypatch.setattr(
         pl,
         "invoke_dialog_model_chain",
-        lambda **k: ("<inner>他在实验室待到很晚。</inner>", "fake-model", None),
+        lambda **k: (
+            "<instinct>困。</instinct><thought>他在实验室待到很晚。</thought>",
+            "fake-model",
+            None,
+        ),
     )
     monkeypatch.setattr(pl, "_snapshot_mutation_targets", lambda: {})
     monkeypatch.setattr(pl, "append_llm_trace", lambda *a, **k: None)

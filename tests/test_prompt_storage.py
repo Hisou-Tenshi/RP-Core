@@ -69,7 +69,7 @@ def test_core_prompts_grouped_into_flat_functional_blocks():
     files = [p for p in PROMPTS_DIR.iterdir() if p.is_file()]
     assert 8 <= len(files) <= 15, "prompts should be grouped into a few functional blocks"
     keys = _read_block_keys(PROMPTS_DIR)
-    assert len(keys) == 77
+    assert len(keys) == 81
     assert isinstance(keys["decision_question_nsfw"], dict)
 
 
@@ -192,7 +192,7 @@ def test_sibling_tenshi_prompts_flat_and_loadable():
     has_private = (SIBLING_TENSHI / "prompts/private_inner.json").exists()
     assert len(block_files) == 7 + has_private
     keys = _read_block_keys(SIBLING_TENSHI / "prompts")
-    assert len(keys) == 47 + has_private
+    assert len(keys) == 47 + has_private + ("inner_ordinary_pair" in keys)
     io = json.loads((SIBLING_TENSHI / "io.json").read_text(encoding="utf-8"))
     assert io["files"]["prompts"] == "prompts"
 

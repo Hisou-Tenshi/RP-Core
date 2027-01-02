@@ -45,7 +45,9 @@ from config.persona import (
     TYPING_NO_REPLY_CLAUSE,
     TYPING_PROTOCOL,
 )
-from config.prompts import INNER_CUE, PERCEPTION_SITUATION_HEADER
+from config.prompts import (
+    INNER_BOUNDARY, INNER_CUE, INNER_ORDINARY_PAIR, INNER_PRIVATE_PAIR, PERCEPTION_SITUATION_HEADER,
+)
 
 
 logger = logging.getLogger("TenshiReply")
@@ -77,9 +79,11 @@ def inner_protocol(perception: bool = False) -> str:
     return INNER_PERCEPTION_PROTOCOL if perception else INNER_REPLY_PROTOCOL
 
 
-
-
-
+def inner_output_protocol(*, nsfw: bool, private_cfg: dict) -> str:
+    """两种语气，同一双栏结构。私密附加功能关闭时仍按当前话题选协议。"""
+    if nsfw:
+        return private_cfg.get("protocol") or INNER_PRIVATE_PAIR
+    return INNER_ORDINARY_PAIR
 
 
 TYPING_HISTORY_MESSAGES_DEFAULT = 10
@@ -402,15 +406,17 @@ def strip_private_blocks(text: str) -> str:
     return "" if _PRIVATE_TAG.search(body) else body.strip()
 
 
-def private_decision(text: str) -> str:
-    """Only a complete ordered pair may supply the typing stage with a decision."""
+def parse_inner_pair(text: str) -> dict[str, str]:
+    """保留完整两栏供私仓检查。打字只取 thought，截断只在交给打字时做。"""
     raw = unescape_model_text(_THINK_RE.sub("", text or "")).strip()
     pair = _PRIVATE_PAIR.fullmatch(raw)
     if not pair or not all(part.strip() for part in pair.groups()):
-        return ""
-    if any(_PRIVATE_TAG.search(html.unescape(part)) for part in pair.groups()):
-        return ""
-    return clean_inner(pair[2])
+        return {}
+    for part in pair.groups():
+        decoded = html.unescape(_ZERO_WIDTH_RE.sub("", part))
+        if _PRIVATE_TAG.search(decoded) or re.search(r"<\s*/?\s*(?:budget|reply)\b", decoded, re.I):
+            return {}
+    return {"instinct": pair[1].strip(), "thought": pair[2].strip()}
 
 
 def clean_inner(text: str | None, *, max_chars: int = 4000) -> str:

@@ -923,8 +923,9 @@ def dynamic_sections(**fields: str) -> tuple[str, str, str]:
 def inner_system_prefix(*, perception: bool, timestamp_note: str, private_cfg: dict, two_step=True):
     core = tenshi_config.SYSTEM_PROMPT_STATIC_CORE
     return reply_two_stage.join_sections(
-        core if perception else append_budget_preamble(core),
+        core if two_step or perception else append_budget_preamble(core),
         timestamp_note,
+        reply_two_stage.INNER_BOUNDARY if two_step else "",
         reply_two_stage.inner_protocol(perception=perception) if two_step else "",
         private_inner.voice(private_cfg) if private_cfg else "",
     )
@@ -5606,12 +5607,8 @@ def build_nsfw_dialog_model_chain(grade_tier: str = "low") -> list[str]:
 
 
 def _two_step_enabled(nsfw_detected: bool = False) -> bool:
-    """两步回复开关（心里 → 打字）。
-
-    NSFW 与主回复走同一条两步流程：这里**故意**不看 nsfw_detected。形参只为把
-    「NSFW 回合也走两步」的语义留在调用点，并给回归测试一个可断言的接口。
-    """
-    return bool(getattr(tenshi_config, "REPLY_TWO_STAGE_ENABLED", True))
+    """私密话题始终分开内心与打字，普通回复仍尊重单阶段开关。"""
+    return nsfw_detected or bool(getattr(tenshi_config, "REPLY_TWO_STAGE_ENABLED", True))
 
 
 def invoke_dialog_model_chain(
@@ -7668,9 +7665,9 @@ def _main_impl(*, force_gemini_flash: bool = False):
         # 音视频回合跳过前置路由，不构成一次 SFW/NSFW 判定，不推进淡出进度。
         nsfw_detected = nsfw_routed
         try:
-            nsfw_topic_phase = str(
-                nsfw_topic_state.load_state().get("phase") or nsfw_topic_state.PHASE_SFW
-            )
+            topic = nsfw_topic_state.load_state()
+            nsfw_topic_phase = str(topic.get("phase") or nsfw_topic_state.PHASE_SFW)
+            nsfw_detected = nsfw_routed or nsfw_topic_state.is_nsfw_chain_active(topic)
         except Exception:
             pass
     else:
@@ -7946,7 +7943,7 @@ def _main_impl(*, force_gemini_flash: bool = False):
             weather_report, load_flashback_diary,
         )
 
-    two_step = bool(private_cfg) or force_gemini_flash or _two_step_enabled(nsfw_detected)
+    two_step = force_gemini_flash or _two_step_enabled(nsfw_detected)
     static_core = inner_system_prefix(
         perception=False, timestamp_note=REPLY_TIMESTAMP_PREFIX_SYSTEM_NOTE,
         private_cfg=private_cfg, two_step=two_step,
@@ -7969,7 +7966,9 @@ def _main_impl(*, force_gemini_flash: bool = False):
 
     web_hint = tenshi_config.WEB_SEARCH_AGENT_HINT if retrieved_web_info and len(retrieved_web_info) > 100 else ""
     inner_end = reply_two_stage.join_sections(
-        inner_situation, web_hint, *interventions, private_cfg["protocol"] if private_cfg else "",
+        inner_situation, web_hint, *interventions,
+        reply_two_stage.inner_output_protocol(nsfw=nsfw_detected, private_cfg=private_cfg)
+        if two_step else "",
     )
     # 预算只裁剪历史、检索和背景。时空、风险提示、输出协议和末条提示预先计入。
     protected = reply_two_stage.join_sections(
@@ -8035,6 +8034,7 @@ def _main_impl(*, force_gemini_flash: bool = False):
     claude_model_name_matchers = _build_claude_model_name_matchers()
 
     visible_streamer = streamer
+    inner_fields = {}
     inner_text = ""
     typing_model = ""
     typing_system_text = ""
@@ -8268,24 +8268,19 @@ def _main_impl(*, force_gemini_flash: bool = False):
             pass
 
         _inner_raw = final_response or ""
-        _inner_stream = (getattr(streamer, "stream_buffer", "") or "").strip()
-        if not private_cfg and _inner_stream and (
-            _inner_raw.strip() in _inner_stream or len(_inner_stream) > len(_inner_raw)
-        ):
-            _inner_raw = _inner_stream
+        # 流缓冲可能包含前几轮工具调用的文字，只解析最终一轮返回的双栏。
         _inner_clean, _inner_think = _extract_inline_thinking_tags(_inner_raw)
         if has_tool_call_markup(_inner_clean):
             _inner_clean = sanitize_model_text(_inner_clean)
         _inner_clean = _strip_leading_log_timestamp_prefix(_inner_clean or "")
-        if private_cfg:
-            inner_text = reply_two_stage.private_decision(_inner_clean)
+        inner_fields = reply_two_stage.parse_inner_pair(_inner_clean)
+        inner_text = reply_two_stage.clean_inner(inner_fields.get("thought"))
+        if not inner_text:
+            return _typing_failed_before_delivery(visible_streamer, "内心双栏格式不完整")
+        if nsfw_detected:
             final_thinking = ""
-            if not inner_text:
-                return _typing_failed_before_delivery(visible_streamer, "私密独白格式不完整")
-        else:
-            inner_text = reply_two_stage.clean_inner(_inner_clean)
-            if _inner_think:
-                final_thinking = _append_model_thinking(final_thinking or "", _inner_think)
+        elif _inner_think:
+            final_thinking = _append_model_thinking(final_thinking or "", _inner_think)
         logger.info("[inner] len=%d", len(inner_text))
 
         streamer = visible_streamer
@@ -8807,7 +8802,7 @@ def _main_impl(*, force_gemini_flash: bool = False):
         else retrieved_web_info,
         "model_thinking": model_thinking_content,
         "image_analysis": image_context,
-        "inner": "" if private_cfg else inner_text,
+        **inner_fields,
         "typing_model": typing_model,
         "no_send": bool(reply_no_send),
         "nsfw_routing": bool(nsfw_routed),

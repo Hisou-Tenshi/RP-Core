@@ -93,6 +93,7 @@ def run_turn(monkeypatch, tmp_path):
             "chat_history": [entry],
         }]))
         native_requests, compat_requests = [], []
+        inner = "<instinct>一怔。</instinct><thought>先想一下。</thought>"
 
         def generate(_chat, parts, *, label, stream_callback=None):
             blobs = [(part.inline_data.mime_type, part.inline_data.data) for part in parts if part.inline_data]
@@ -102,13 +103,15 @@ def run_turn(monkeypatch, tmp_path):
                 raise RuntimeError("503 synthetic Gemini failure")
             if "安全后审查" in prompt:
                 return AUDIT, []
-            return ("先想一下。" if reply.reply_two_stage.INNER_CUE in prompt else "我看到了。"), []
+            return (inner if reply.reply_two_stage.INNER_CUE in prompt else "我看到了。"), []
 
         def complete(_client, options, **kwargs):
             content = options["messages"][-1]["content"]
             compat_requests.append((options["model"], content))
             text = content if isinstance(content, str) else content[0]["text"]
             output = AUDIT if "安全后审查" in text else "我看到了。"
+            if reply.reply_two_stage.INNER_CUE in str(content):
+                output = inner
             return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=output))])
 
         monkeypatch.setattr(reply, "_gemini_chat_reply", generate)
@@ -303,3 +306,20 @@ def test_permanent_video_download_failure_degrades_to_text_turn(monkeypatch, tmp
     entry = json.loads(log.read_text())[0]["chat_history"][0]
     assert entry["user_query"] == "caption"
     assert "20MB" in entry["attachment_notes"][0]
+
+
+def test_audio_inherits_fade_without_advancing_it(run_turn, monkeypatch):
+    state = {"nsfw_active": True, "phase": reply.nsfw_topic_state.PHASE_ISOLATION}
+    monkeypatch.setattr(reply.nsfw_topic_state, "load_state", lambda: state)
+    resolve = Mock(side_effect=AssertionError("audio must not advance the topic"))
+    monkeypatch.setattr(reply.nsfw_topic_state, "resolve_turn", resolve)
+    monkeypatch.setattr(reply, "rewrite_nsfw_content", lambda q, a: (q, "archive"))
+    monkeypatch.setattr(reply.private_inner, "settings", lambda: {})
+    monkeypatch.setattr(reply.tenshi_config, "REPLY_TWO_STAGE_ENABLED", False)
+    turn = run_turn(media=("audio",))
+    assert turn.entry["nsfw_chain"] is True
+    assert turn.entry["bot_thinking"]["instinct"] == "一怔。"
+    assert turn.entry["bot_thinking"]["thought"] == "先想一下。"
+    assert "先想一下。" in turn.native[1][2] and "一怔。" not in turn.native[1][2]
+    resolve.assert_not_called()
+    turn.routing.assert_not_called()

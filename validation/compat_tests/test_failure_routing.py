@@ -280,7 +280,7 @@ class NsfwSlotPriorityTest(unittest.TestCase):
 
 
         expected = bool(getattr(tenshi_config, "REPLY_TWO_STAGE_ENABLED", True))
-        self.assertEqual(tenshi_reply._two_step_enabled(True), expected)
+        self.assertTrue(tenshi_reply._two_step_enabled(True))
         self.assertEqual(tenshi_reply._two_step_enabled(False), expected)
 
     def test_plain_model_groups_match_dialog_chain(self):

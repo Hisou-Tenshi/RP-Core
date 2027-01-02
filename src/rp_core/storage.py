@@ -11,6 +11,7 @@ SYSTEM_FILES = (
     "knowledge_base.json.bak",
     "nsfw_topic_state.json",
     "perception_schedule.json",
+    "perception_silence.jsonl",
     "perception_state.json",
     "provider_call_history.json",
     "provider_health.json",

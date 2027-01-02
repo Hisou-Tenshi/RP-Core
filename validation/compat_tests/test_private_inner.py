@@ -2,6 +2,7 @@
 """Exercise private turns with synthetic data and no network."""
 
 import asyncio
+import json
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -114,8 +115,11 @@ def test_context(cfg, monkeypatch):
 
 
 def test_pair_and_delivery():
-    assert stage.private_decision(PAIR) == "decision"
-    assert stage.private_decision(PAIR.replace("first secret", "x" * 5000)) == "decision"
+    assert stage.parse_inner_pair(PAIR) == {"instinct": "first secret", "thought": "decision"}
+    long_pair = PAIR.replace("first secret", "x" * 5000).replace("decision", "y" * 6000)
+    fields = stage.parse_inner_pair(long_pair)
+    assert fields == {"instinct": "x" * 5000, "thought": "y" * 6000}
+    assert stage.clean_inner(fields["thought"]) == "y" * 4000 + "……"
     for text in (
         "<thought>oops</thought>",
         "<instinct>open",
@@ -123,8 +127,12 @@ def test_pair_and_delivery():
         PAIR[:-5],
         PAIR.replace("decision", " "),
         PAIR.replace("decision", "<instinct>nested"),
+        PAIR.replace("decision", "<reply>draft</reply>"),
+        PAIR.replace("decision", "&lt;budget&gt;note&lt;/budget&gt;"),
+        PAIR + "<reply>draft</reply>",
+        "ordinary draft",
     ):
-        assert not stage.private_decision(text)
+        assert not stage.parse_inner_pair(text)
     assert stage.parse_typed(PAIR + "【打算】plan\nhello\nworld") == ("hello<br>world", False)
     assert stage.parse_typed("hello<thought>secret") == ("", True)
     assert stage.parse_typed("&lt;thought&gt;secret&lt;/thought&gt;ok") == ("ok", False)
@@ -212,7 +220,7 @@ def test_tool_loop_once(cfg, monkeypatch, native):
             tools=[{"type": "function", "function": {"name": "read_note"}}],
         )
     assert used and dispatched == ["read_note"]
-    assert stage.private_decision(text) == "decision"
+    assert stage.parse_inner_pair(text)["thought"] == "decision"
     assert not private.private_turn.get()
 
 
@@ -237,7 +245,6 @@ def test_heartbeat_and_inherited_alarm(cfg, monkeypatch, tmp_path):
         "write_last_silence_at": None,
         "_deferred_store_exists": False,
         "get_recent_commits": None,
-        "save_perception_log": None,
     }.items():
         monkeypatch.setattr(perception, key, Mock(return_value=val))
     monkeypatch.setattr(
@@ -289,15 +296,14 @@ def test_heartbeat_and_inherited_alarm(cfg, monkeypatch, tmp_path):
     assert followup["nsfw"] and followup["id"] != alarm["id"]
     assert starters == [1, 0]
     save.assert_not_called()
-    assert all(
-        c.kwargs["thinking_content"] == "" for c in perception.save_perception_log.call_args_list
-    )
+    entries = [json.loads(line) for line in (tmp_path / "perception_silence.jsonl").read_text().splitlines()]
+    assert [item["route"] for item in entries] == ["heartbeat", "alarm"]
+    assert all(item["instinct"] == "first secret" and item["thought"] == "decision" for item in entries)
+    assert all(item["nsfw_chain"] for item in entries)
 
 
 @pytest.mark.parametrize("active", [False, True])
 def test_real_reply_path_keeps_private_text_out_of_delivery(cfg, monkeypatch, tmp_path, active):
-    import json
-
     cfg["flashback"]["probability"] = 0
     monkeypatch.setattr(private, "settings", lambda: cfg)
     monkeypatch.setenv("RP_SYSTEM_DIR", str(tmp_path))
@@ -366,13 +372,13 @@ def test_real_reply_path_keeps_private_text_out_of_delivery(cfg, monkeypatch, tm
         assert ("clear" in kw["system_prompt"]) is (not active)
         assert ("observed clear" in kw["messages_payload"][-1]["content"]) is active
         reply.schedule_perception(note="later", interval_minutes=7)
-        return PAIR if active else "ordinary", "", True
+        return PAIR, "", True
 
     monkeypatch.setattr(reply, "_run_path_first_provider", provider)
 
     def typing(provider, model, system, messages, **kw):
         assert not private.private_turn.get()
-        assert ("decision" if active else "ordinary") in messages[0]["content"]
+        assert "decision" in messages[0]["content"]
         assert "first secret" not in str(messages)
         flat = reply.flatten_claude_system(system)
         assert "voice" not in flat and "protocol" not in flat
@@ -382,10 +388,13 @@ def test_real_reply_path_keeps_private_text_out_of_delivery(cfg, monkeypatch, tm
     monkeypatch.setattr(reply, "_plain_text_call", typing)
     assert reply._main_impl() is None
     assert streamer.finalize_with_text.call_args.args[0] == "hello back"
-    assert "first secret" not in log.read_text() and "decision" not in log.read_text()
-    assert json.loads(log.read_text())[0]["chat_history"][0]["bot_answer"] == (
-        "archive" if active else "hello back"
-    )
+    recorded = json.loads(log.read_text())[0]["chat_history"][0]
+    assert recorded["bot_answer"] == ("archive" if active else "hello back")
+    assert recorded["bot_thinking"]["instinct"] == "first secret"
+    assert recorded["bot_thinking"]["thought"] == "decision"
+    assert "first secret" not in recorded["bot_answer"] and "decision" not in recorded["bot_answer"]
+    context = reply.build_messages_payload_from_chat_history([recorded], max_messages=4)
+    assert "first secret" not in str(context) and "decision" not in str(context)
     assert schedule.list_pending_schedule_entries()[0].get("nsfw", False) is active
 
 
