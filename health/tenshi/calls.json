@@ -1,62 +1,67 @@
 {
   "schema": 1,
-  "generated_at_utc": "2027-01-02T09:01:37+00:00",
+  "generated_at_utc": "2027-01-02T10:33:52+00:00",
   "window": 500,
-  "sample_size": 389,
+  "sample_size": 392,
   "providers": {
     "decision": {
       "celeris/celeris-1.1-decision": {
-        "calls": 22,
-        "success": 22,
+        "calls": 21,
+        "success": 21,
         "failure": 0
       },
       "perplexity/pplx-decider-v1.3:free": {
-        "calls": 89,
-        "success": 67,
-        "failure": 22
+        "calls": 87,
+        "success": 66,
+        "failure": 21
+      }
+    },
+    "magmarouter": {
+      "official": {
+        "calls": 127,
+        "success": 124,
+        "failure": 3
+      }
+    },
+    "qwen": {
+      "official": {
+        "calls": 40,
+        "success": 40,
+        "failure": 0
+      }
+    },
+    "deepseek": {
+      "dragon": {
+        "calls": 2,
+        "success": 2,
+        "failure": 0
+      },
+      "mumu": {
+        "calls": 10,
+        "success": 8,
+        "failure": 2
+      },
+      "rapidapi": {
+        "calls": 37,
+        "success": 35,
+        "failure": 2
       }
     },
     "gemini": {
       "mumu": {
-        "calls": 25,
-        "success": 24,
+        "calls": 21,
+        "success": 20,
         "failure": 1
       },
       "rapidapi": {
-        "calls": 47,
-        "success": 18,
-        "failure": 29
+        "calls": 41,
+        "success": 16,
+        "failure": 25
       },
       "dragon": {
         "calls": 5,
         "success": 5,
         "failure": 0
-      }
-    },
-    "qwen": {
-      "official": {
-        "calls": 39,
-        "success": 39,
-        "failure": 0
-      }
-    },
-    "deepseek": {
-      "rapidapi": {
-        "calls": 34,
-        "success": 34,
-        "failure": 0
-      },
-      "mumu": {
-        "calls": 10,
-        "success": 10,
-        "failure": 0
-      }
-    },
-    "magmarouter": {
-      "official": {
-        "calls": 117,
-        "success": 114,
-        "failure": 3
       }
     },
     "claude": {
