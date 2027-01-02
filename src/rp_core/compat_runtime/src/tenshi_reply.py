@@ -923,7 +923,7 @@ def dynamic_sections(**fields: str) -> tuple[str, str, str]:
 def inner_system_prefix(*, perception: bool, timestamp_note: str, private_cfg: dict, two_step=True):
     core = tenshi_config.SYSTEM_PROMPT_STATIC_CORE
     return reply_two_stage.join_sections(
-        core if two_step or perception else append_budget_preamble(core),
+        core,
         timestamp_note,
         reply_two_stage.INNER_BOUNDARY if two_step else "",
         reply_two_stage.inner_protocol(perception=perception) if two_step else "",
@@ -6647,24 +6647,6 @@ def _choice_flag(name: str, default):
         return default
 
 
-def append_budget_preamble(static_core: str) -> str:
-    """BUDGET_STAGE_ENABLED 时把预算指令追加到 system 静态区末尾。
-
-    静态区末尾就是「（下面是系统塞的账本和工具，我懒得念。）」之后的系统区（# 此刻 之前），
-    追加在这里还能保住 Claude 的静态缓存块。模板是字面量花括号，**不调 .format**。
-    """
-    try:
-        if not _choice_flag("BUDGET_STAGE_ENABLED", True):
-            return static_core
-        preamble = (getattr(tenshi_config, "BUDGET_PREAMBLE_TEMPLATE", "") or "").strip()
-        if not preamble or preamble in (static_core or ""):
-            return static_core
-        return f"{(static_core or '').rstrip()}\n\n{preamble}\n"
-    except Exception as e:
-        logger.warning(f"[choice] 预算指令注入失败，按原 system 放行：{format_exception_inline(e)}")
-        return static_core
-
-
 def parse_choice_reply(raw_text: str) -> tuple[dict | None, str]:
     """双段解析：返回 (budget|None, 正文)。解析失败→原样放行（去标记）+日志。"""
     if not isinstance(raw_text, str) or not raw_text.strip():
@@ -8427,7 +8409,8 @@ def _main_impl(*, force_gemini_flash: bool = False):
                 if _pre_think:
                     final_thinking = _append_model_thinking(final_thinking, _pre_think)
                     final_response = _resp_wo_think
-            choice_budget, final_response = parse_choice_reply(final_response)
+                # Accept historical tagged outputs defensively. Current prompts request no budget.
+                choice_budget, final_response = parse_choice_reply(final_response)
 
             def _choice_rewrite_call(prompt: str, _base=final_response) -> str:
                 # 两段式：改写器必须用「打字」的上下文/系统/模型，而不是「心里」的，

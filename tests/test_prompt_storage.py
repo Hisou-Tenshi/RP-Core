@@ -69,7 +69,14 @@ def test_core_prompts_grouped_into_flat_functional_blocks():
     files = [p for p in PROMPTS_DIR.iterdir() if p.is_file()]
     assert 8 <= len(files) <= 15, "prompts should be grouped into a few functional blocks"
     keys = _read_block_keys(PROMPTS_DIR)
-    assert len(keys) == 81
+    assert len(keys) == 77
+    assert not {
+        "inner_boundary",
+        "inner_cue",
+        "inner_ordinary_pair",
+        "inner_private_pair",
+        "budget_preamble",
+    }.intersection(keys)
     assert isinstance(keys["decision_question_nsfw"], dict)
 
 
@@ -92,13 +99,27 @@ def test_persona_config_loads_custom_prompt_blocks(root, tmp_path):
         encoding="utf-8",
     )
     (custom / "other.json").write_text(
-        json.dumps({"typing_no_reply_clause": "测试不回规则"}, ensure_ascii=False),
+        json.dumps(
+            {
+                "typing_no_reply_clause": "测试不回规则",
+                "inner_boundary": "synthetic boundary",
+                "inner_ordinary_pair": "synthetic ordinary",
+                "inner_private_pair": "synthetic private",
+                "inner_cue": "synthetic cue",
+                "budget_preamble": "unused legacy",
+            },
+            ensure_ascii=False,
+        ),
         encoding="utf-8",
     )
     (custom / "medium_plain.md").write_text("纯文本媒介说明\n", encoding="utf-8")
     script = (
         "import json, config.persona as p, tenshi_config as t;"
         "from _rp_prompts import persona_prompt;"
+        "assert p.INNER_BOUNDARY == 'synthetic boundary' and p.INNER_CUE == 'synthetic cue';"
+        "assert p.INNER_ORDINARY_PAIR == 'synthetic ordinary';"
+        "assert p.INNER_PRIVATE_PAIR == 'synthetic private';"
+        "assert not hasattr(t, 'BUDGET_PREAMBLE_TEMPLATE');"
         "print(json.dumps({'typing': p.TYPING_PROTOCOL, 'clause': p.TYPING_NO_REPLY_CLAUSE,"
         " 'medium': persona_prompt('medium_plain'), 'template': p.SYSTEM_PROMPT_TEMPLATE,"
         " 'card': t.PERSONA_CARD}))"
@@ -192,7 +213,15 @@ def test_sibling_tenshi_prompts_flat_and_loadable():
     has_private = (SIBLING_TENSHI / "prompts/private_inner.json").exists()
     assert len(block_files) == 7 + has_private
     keys = _read_block_keys(SIBLING_TENSHI / "prompts")
-    assert len(keys) == 47 + has_private + ("inner_ordinary_pair" in keys)
+    assert "budget_preamble" not in keys
+    assert {
+        "inner_boundary",
+        "inner_cue",
+        "inner_ordinary_pair",
+        "inner_private_pair",
+        "style_rewrite",
+    } <= keys.keys()
+    assert all(tag not in keys["style_rewrite"] for tag in ("<reply>", "<budget>"))
     io = json.loads((SIBLING_TENSHI / "io.json").read_text(encoding="utf-8"))
     assert io["files"]["prompts"] == "prompts"
 
@@ -204,6 +233,12 @@ def test_sibling_tenshi_prompts_flat_and_loadable():
         "idx = _load_index(pd);"
         "assert pd.name == 'prompts';"
         "assert p.PERSONA_TOOLS == role_text(idx['persona_tools']);"
+        "assert not hasattr(t, 'BUDGET_PREAMBLE_TEMPLATE');"
+        "assert p.INNER_BOUNDARY == role_text(idx['inner_boundary']);"
+        "assert p.INNER_CUE == role_text(idx['inner_cue']);"
+        "assert p.INNER_ORDINARY_PAIR == role_text(idx['inner_ordinary_pair']);"
+        "assert p.INNER_PRIVATE_PAIR == role_text(idx['inner_private_pair']);"
+        "assert p.STYLE_REWRITE_PROMPT_TEMPLATE == role_text(idx['style_rewrite']);"
         "assert all(persona_prompt(k) == role_text(v) for k, v in idx.items() if isinstance(v,str));"
         "import private_inner;"
         "cfg = private_inner.settings();"

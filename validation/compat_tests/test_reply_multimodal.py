@@ -66,6 +66,7 @@ def run_turn(monkeypatch, tmp_path):
         monkeypatch.setattr(reply, name, value)
     monkeypatch.setattr(reply.tenshi_config, "gemini_dialog_models", lambda: [GEMINI])
     monkeypatch.setattr(reply.tenshi_config, "REPLY_TWO_STAGE_ENABLED", True)
+    monkeypatch.setattr(reply.reply_two_stage, "INNER_CUE", "synthetic cue")
     monkeypatch.setattr(reply.provider_health, "filter_paths", lambda _, paths, **kw: paths)
     monkeypatch.setattr(reply.provider_health, "model_path_state", lambda *_: None)
     monkeypatch.setattr(reply.provider_call_stats, "record", lambda *_, **kw: None)

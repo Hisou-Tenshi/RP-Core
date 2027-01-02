@@ -144,6 +144,7 @@ class PureFunctionTest(unittest.TestCase):
 
         self.assertEqual(rts.parse_typed("【打算】怼他\n你不回我我就一直发"), ("你不回我我就一直发", False))
 
+    @mock.patch.object(rts, "INNER_CUE", "synthetic cue")
     def test_with_inner_cue_only_touches_copy(self):
         msgs = [{"role": "user", "content": "在吗"}, {"role": "assistant", "content": "干嘛"},
                 {"role": "user", "content": [{"type": "text", "text": "看图"}]}]

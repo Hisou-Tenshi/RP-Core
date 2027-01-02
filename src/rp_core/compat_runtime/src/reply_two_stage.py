@@ -36,6 +36,10 @@ from message_split import typed_newlines_to_br, unescape_model_text
 
 
 from config.persona import (
+    INNER_BOUNDARY,
+    INNER_CUE,
+    INNER_ORDINARY_PAIR,
+    INNER_PRIVATE_PAIR,
     INNER_PERCEPTION_PROTOCOL,
     INNER_REPLY_PROTOCOL,
     MEDIUM_TELEGRAM,
@@ -45,9 +49,7 @@ from config.persona import (
     TYPING_NO_REPLY_CLAUSE,
     TYPING_PROTOCOL,
 )
-from config.prompts import (
-    INNER_BOUNDARY, INNER_CUE, INNER_ORDINARY_PAIR, INNER_PRIVATE_PAIR, PERCEPTION_SITUATION_HEADER,
-)
+from config.prompts import PERCEPTION_SITUATION_HEADER
 
 
 logger = logging.getLogger("TenshiReply")
@@ -60,8 +62,10 @@ def medium_block(medium: str | None = "telegram") -> str:
 
 def with_inner_cue(messages: list, tail: str = "") -> list:
     """返回在最后一条 user 消息末尾补了 INNER_CUE 的副本；原列表不动。"""
-    cue = f"{tail}\n\n{INNER_CUE}" if tail else INNER_CUE
+    cue = join_sections(tail, INNER_CUE)
     out = copy.deepcopy(messages or [])
+    if not cue:
+        return out
     for m in reversed(out):
         if not isinstance(m, dict) or m.get("role") != "user":
             continue

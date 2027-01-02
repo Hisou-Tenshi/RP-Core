@@ -99,7 +99,8 @@ def test_cue_is_last_and_original_attachments_are_unchanged(monkeypatch):
 
 @pytest.mark.parametrize("perception", [False, True])
 def test_inner_never_receives_visible_reply_template(monkeypatch, perception):
-    monkeypatch.setattr(reply, "append_budget_preamble", lambda base: base + "<budget/><reply/>")
+    monkeypatch.setattr(stage, "INNER_BOUNDARY", "synthetic boundary")
+    monkeypatch.setattr(reply.tenshi_config, "BUDGET_PREAMBLE_TEMPLATE", "<budget/><reply/>", raising=False)
     prefix = reply.inner_system_prefix(
         perception=perception, timestamp_note="clock", private_cfg={}, two_step=True
     )
@@ -109,7 +110,8 @@ def test_inner_never_receives_visible_reply_template(monkeypatch, perception):
         direct = reply.inner_system_prefix(
             perception=False, timestamp_note="clock", private_cfg={}, two_step=False
         )
-        assert "<reply" in direct and stage.INNER_BOUNDARY not in direct
+        assert "<reply" not in direct and "<budget" not in direct
+        assert stage.INNER_BOUNDARY not in direct
 
 
 def test_only_two_inner_variants_even_without_private_settings(monkeypatch):
@@ -117,7 +119,8 @@ def test_only_two_inner_variants_even_without_private_settings(monkeypatch):
     assert reply._two_step_enabled(True) and not reply._two_step_enabled(False)
     ordinary = stage.inner_output_protocol(nsfw=False, private_cfg={"protocol": "unused"})
     private = stage.inner_output_protocol(nsfw=True, private_cfg={})
-    assert ordinary != private
+    # With no role prompts installed the public fallback is a bare wire format.
+    assert ordinary == private == "<instinct>…</instinct>\n<thought>…</thought>"
     for text in (ordinary, private):
         assert text.index("<instinct>") < text.index("</instinct>") < text.index("<thought>")
         assert text.endswith("</thought>") and "<reply" not in text and "<budget" not in text

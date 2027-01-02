@@ -170,13 +170,15 @@ Claude 在前两段非空时分别设置缓存点。其他通路使用相同顺�
 ### 内心与打字的边界
 
 内心只写一组非空的 `<instinct>` 和 `<thought>`。前者记录未经权衡的第一反应，
-后者写真实想法和行动打算，措辞留给打字阶段。普通场景用公开仓
-`src/rp_core/prompts/inner_stage.md` 的 `inner_ordinary_pair`，角色仓可用同名块覆盖。
+后者写真实想法和行动打算，措辞留给打字阶段。内心文案全部由角色仓提供。
+`prompts/inner_stage.md` 中的 `inner_boundary` 定义阶段边界，`inner_ordinary_pair` 定义普通场景的双栏。
 私密场景优先用角色配置的 `private_inner.protocol`，未启用附加配置时用 `inner_private_pair`。
 回复和主动感知的情境提示可分别通过角色仓的 `inner_reply_protocol` 与
-`inner_perception_protocol` 调整，两者共用 `inner_cue`。
+`inner_perception_protocol` 调整，两者共用 `inner_cue`。公开仓只保留空缺时的通用双栏标签结构。
 
-两阶段内心不加载旧的 `<budget>` 和 `<reply>` 模板。工具调用照常执行，
+所有生成路径均已移除 `budget_preamble`。角色仓的 `prompts/reply_budget_and_style.md`
+只提供正文改写指令与违规描述。正常输出无需预算段，旧的 `<budget>` 和 `<reply>`
+仅在遇到历史格式时兼容解析、过滤。工具调用照常执行，
 只把最终一轮的第二栏交给打字阶段。打字输入的长度限制不裁剪存档。
 `REPLY_TWO_STAGE_ENABLED=0` 仅允许普通回复跳过内心步骤。私密对话、淡出期和
 继承私密标记的定时唤醒均走双栏。音视频沿用当前话题，不推进淡出计数。

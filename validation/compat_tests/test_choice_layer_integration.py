@@ -193,11 +193,15 @@ class BudgetParseTest(_Base):
         self.assertIsNone(budget)
         self.assertEqual(body, "正文。")
 
-    def test_preamble_appended_literally(self):
-        out = tenshi_reply.append_budget_preamble("CORE")
-        self.assertTrue(out.startswith("CORE"))
-        self.assertIn('<budget>{"bite"', out)
-        self.assertEqual(tenshi_reply.append_budget_preamble(out), out)
+    def test_rewrite_only_receives_violations_and_body(self):
+        seen = []
+        with mock.patch.object(tenshi_config, "STYLE_REWRITE_PROMPT_TEMPLATE", "{violations}|{original_text}"):
+            text = tenshi_reply.rewrite_choice_text(
+                call_rewrite=lambda prompt: seen.append(prompt) or "修改完成。",
+                violations_text="issue", original_text="draft",
+            )
+        self.assertEqual(seen, ["issue|draft"])
+        self.assertEqual(text, "修改完成。")
 
 
 class StreamingFilterTest(_Base):
