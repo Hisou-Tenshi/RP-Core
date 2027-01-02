@@ -195,27 +195,70 @@ class PureFunctionTest(unittest.TestCase):
 
     def test_typing_system_nsfw_forbids_no_reply(self):
         """打字协议占位注入：正常回合在「不写旁白和说明。」后注入「不回」说明；
-        NSFW 回合不注入该说明，改为在协议末尾追加「必须回」说明。"""
+        NSFW 回合不注入该说明，改为在协议末尾追加「必须回」说明＋用词说明。"""
         proto = "# 这一步：打字\n写旁白和说明。{no_reply_rule}\n打算行【打算】"
         with mock.patch.object(rts, "TYPING_PROTOCOL", proto), mock.patch.object(
             rts, "TYPING_NO_REPLY_CLAUSE", "TEST_CLAUSE_NO_REPLY"
         ), mock.patch.object(
             rts, "TYPING_NSFW_PROTOCOL", "# NSFW_MUST_REPLY 必须回"
+        ), mock.patch.object(
+            rts, "TYPING_NSFW_STYLE", "- NSFW_STYLE_NOTE 直白"
         ):
             plain = rts.build_typing_system("CARD", sticker_block="")
             nsfw = rts.build_typing_system("CARD", sticker_block="", nsfw=True)
         # 正常回合：紧跟在句子后注入原来的「不回」说明，逐字还原。
         self.assertIn("写旁白和说明。TEST_CLAUSE_NO_REPLY\n打算行", plain)
         self.assertNotIn("NSFW_MUST_REPLY", plain)
+        self.assertNotIn("NSFW_STYLE_NOTE", plain)
         # NSFW 回合：该位置不注入「不回」说明，占位不留痕迹。
         self.assertIn("写旁白和说明。\n打算行", nsfw)
         self.assertNotIn("TEST_CLAUSE_NO_REPLY", nsfw)
         self.assertIn("NSFW_MUST_REPLY", nsfw)
+        self.assertIn("NSFW_STYLE_NOTE", nsfw)
         self.assertIn("【打算】", nsfw)
         for text in (plain, nsfw):
             self.assertNotIn("{no_reply_rule}", text)
             self.assertNotIn("{medium}", text)
             self.assertNotIn("note_patch", text)
+
+    def test_typing_system_nsfw_allow_silence_keeps_no_reply_and_style(self):
+        """感知层（主动起念）的 NSFW 变体：「不回」说明照常注入，
+        用词说明照常附加，但「必须回」协议不附加；与 nsfw=True 互斥。"""
+        proto = "# 这一步：打字\n写旁白和说明。{no_reply_rule}\n打算行【打算】"
+        with mock.patch.object(rts, "TYPING_PROTOCOL", proto), mock.patch.object(
+            rts, "TYPING_NO_REPLY_CLAUSE", "TEST_CLAUSE_NO_REPLY"
+        ), mock.patch.object(
+            rts, "TYPING_NSFW_PROTOCOL", "# NSFW_MUST_REPLY 必须回"
+        ), mock.patch.object(
+            rts, "TYPING_NSFW_STYLE", "- NSFW_STYLE_NOTE 直白"
+        ):
+            silent = rts.build_typing_system(
+                "CARD", sticker_block="", nsfw_allow_silence=True
+            )
+        self.assertIn("写旁白和说明。TEST_CLAUSE_NO_REPLY\n打算行", silent)
+        self.assertIn("NSFW_STYLE_NOTE", silent)
+        self.assertNotIn("NSFW_MUST_REPLY", silent)
+        self.assertNotIn("{no_reply_rule}", silent)
+        with mock.patch.object(rts, "TYPING_PROTOCOL", proto):
+            with self.assertRaises(ValueError):
+                rts.build_typing_system(
+                    "CARD", sticker_block="", nsfw=True, nsfw_allow_silence=True
+                )
+
+    def test_typing_system_nsfw_full_protocol_byte_identical_assembly(self):
+        """nsfw=True 时「必须回」协议＋用词说明按原顺序拼回，与拆分前的
+        完整 TYPING_NSFW_PROTOCOL 逐字一致（附加段之间单换行，协议与附加段之间空一行）。"""
+        proto = "# 这一步：打字\n{medium}\n【打算】\n{no_reply_rule}"
+        full_nsfw = "# 必须回\n- a\n- b"
+        with mock.patch.object(rts, "TYPING_PROTOCOL", proto), mock.patch.object(
+            rts, "MEDIUM_TELEGRAM", "MED"
+        ), mock.patch.object(rts, "TYPING_NSFW_PROTOCOL", "# 必须回\n- a"), mock.patch.object(
+            rts, "TYPING_NSFW_STYLE", "- b"
+        ):
+            nsfw = rts.build_typing_system("CARD", sticker_block="", nsfw=True)
+            proto_filled = proto.replace("{medium}", "MED").replace("{no_reply_rule}", "")
+            legacy = f"CARD\n\n{proto_filled}\n\n{full_nsfw}"
+        self.assertEqual(nsfw, legacy)
 
     def test_inner_protocols(self):
         with mock.patch.object(rts, "INNER_REPLY_PROTOCOL", "回复内心工具"), mock.patch.object(

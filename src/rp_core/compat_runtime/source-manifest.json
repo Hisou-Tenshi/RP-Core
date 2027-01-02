@@ -338,7 +338,7 @@
         "get_recent_commits",
         "_maybe_reply_if_unreplied_before_probability"
       ],
-      "reviewed_sha256": "d5b2fa79870aea228ebb32913629a619b524ec0c8453a57f2df5db3e93e123e1"
+      "reviewed_sha256": "69ea01a7dbba534016e8d736ce418aa874dd5d046c8114889eaec5dbbfcf602f"
     },
     {
       "path": "src/perception_policy.py",
@@ -426,7 +426,7 @@
       "functions": 20,
       "unchanged_functions": 20,
       "changed_functions": [],
-      "reviewed_sha256": "fb43b57f115c578989d4e6f8e874dafd43260dcac0385241a595a3adb99cbe3a"
+      "reviewed_sha256": "71820dcf6caebe07383ac4d51ec0dc1a5b91d597cf394be3d496324a635eae1e"
     },
     {
       "path": "src/sdk_compat.py",

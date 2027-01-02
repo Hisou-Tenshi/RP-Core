@@ -40,6 +40,7 @@ from config.persona import (
     MEDIUM_TELEGRAM,
     TYPING_BACKGROUND_LEAD,
     TYPING_NSFW_PROTOCOL,
+    TYPING_NSFW_STYLE,
     TYPING_NO_REPLY_CLAUSE,
     TYPING_PROTOCOL,
 )
@@ -209,6 +210,7 @@ def build_typing_system(
     bond_block: str = "",
     background: str = "",
     nsfw: bool = False,
+    nsfw_allow_silence: bool = False,
 ) -> str:
     """打字那一步的 system：角色卡（+ 我和他）（+ 背景）+ 打字说明 + 媒介（+ 贴纸清单 + 表情清单）。没有工具。
 
@@ -226,9 +228,15 @@ def build_typing_system(
     为空时输出与没有这一层时逐字一致。
     nsfw：NSFW 回合的打字阶段不许不回。协议里「{no_reply_rule}」占位（紧跟
     「…不写旁白和说明。」之后）：正常回合注入 TYPING_NO_REPLY_CLAUSE（「不回」说明）；
-    NSFW 回合不注入该说明（占位留空），改为在协议末尾追加 TYPING_NSFW_PROTOCOL（要求必须回）。
+    NSFW 回合不注入该说明（占位留空），改为在协议末尾追加 TYPING_NSFW_PROTOCOL（要求必须回）
+    与 TYPING_NSFW_STYLE（用词说明；两者按原协议顺序拼回，与拆分前的完整协议逐字一致）。
     默认 False 时输出与原先逐字一致。
+    nsfw_allow_silence：感知层（主动起念）的 NSFW 变体——「不回」仍是合法选项
+    （正常注入「不回」说明），但 TYPING_NSFW_STYLE 的用词说明照常附加；
+    「必须回」的 TYPING_NSFW_PROTOCOL **不**附加。与 nsfw=True 互斥（同时为真抛 ValueError）。
     """
+    if nsfw and nsfw_allow_silence:
+        raise ValueError("build_typing_system: nsfw 与 nsfw_allow_silence 互斥")
     if sticker_block is None:
         try:
             import stickers
@@ -243,8 +251,18 @@ def build_typing_system(
         med = f"{med}\n\n{reaction_block.strip()}"
     proto = TYPING_PROTOCOL.replace("{medium}", med)
     if nsfw:
-        proto = proto.replace("{no_reply_rule}", "")
-        proto = f"{proto}\n\n{TYPING_NSFW_PROTOCOL}"
+        nsfw_extra = [TYPING_NSFW_PROTOCOL, TYPING_NSFW_STYLE]
+    elif nsfw_allow_silence:
+        nsfw_extra = [TYPING_NSFW_STYLE]
+    else:
+        nsfw_extra = []
+    if nsfw_extra:
+        proto = proto.replace(
+            "{no_reply_rule}", "" if nsfw else TYPING_NO_REPLY_CLAUSE
+        )
+        # 协议与附加段之间空一行；附加段之间（原同一份协议内）单换行，
+        # 使 nsfw=True 时拼回的文本与拆分前的完整 TYPING_NSFW_PROTOCOL 逐字一致。
+        proto = f"{proto}\n\n" + "\n".join(b for b in nsfw_extra if b)
     else:
         proto = proto.replace("{no_reply_rule}", TYPING_NO_REPLY_CLAUSE)
     card = (persona_card or "").strip()

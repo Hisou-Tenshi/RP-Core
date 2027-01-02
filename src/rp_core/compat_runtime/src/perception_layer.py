@@ -1303,13 +1303,17 @@ async def _run_perception_impl(
     else:
       typed_text, typed_no_send, typing_model = run_typing_stage(
         model_chain=perception_model_chain or _build_dialog_model_chain("low"),
-        nsfw=nsfw_perception_active,
+        # 感知层（主动起念）即使处于 NSFW 话题期也允许沉默：nsfw=False
+        # 不启用「不许不回」的候选拒收，「（不回）」是合法结果。
+        nsfw=False,
         typing_system=reply_two_stage.build_typing_system(
             tenshi_config.PERSONA_CARD,
             bond_block=typing_bond,
             background=typing_background,
             reaction_block=(reactions.typing_prompt_block() if reaction_target_id else ""),
-            nsfw=nsfw_perception_active,
+            # NSFW 话题生效时照常附加 TYPING_NSFW_STYLE 的用词说明，
+            # 但不附加「必须回」的 TYPING_NSFW_PROTOCOL（对话回复链才不许不回）。
+            nsfw_allow_silence=nsfw_perception_active,
         ),
         typing_user=reply_two_stage.build_typing_user(
             history_messages=messages_payload[:-1],

@@ -191,7 +191,7 @@ def test_sibling_tenshi_prompts_flat_and_loadable():
     block_files = [p for p in (SIBLING_TENSHI / "prompts").iterdir() if p.is_file()]
     assert len(block_files) == 7
     keys = _read_block_keys(SIBLING_TENSHI / "prompts")
-    assert len(keys) == 46
+    assert len(keys) == 47
     io = json.loads((SIBLING_TENSHI / "io.json").read_text(encoding="utf-8"))
     assert io["files"]["prompts"] == "prompts"
 
@@ -221,4 +221,4 @@ def test_sibling_tenshi_prompts_flat_and_loadable():
     result = subprocess.run(
         [sys.executable, "-c", script], capture_output=True, text=True, env=env, check=True
     )
-    assert int(result.stdout.strip()) == 46
+    assert int(result.stdout.strip()) == 47
