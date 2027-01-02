@@ -219,7 +219,7 @@
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": 0,
+      "order": 3,
       "decision": false,
       "decision_types": []
     },
@@ -231,7 +231,7 @@
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": 1,
+      "order": 0,
       "decision": false,
       "decision_types": []
     },
@@ -243,7 +243,7 @@
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": 4,
+      "order": 1,
       "decision": false,
       "decision_types": []
     },
@@ -363,7 +363,7 @@
       "note": "",
       "in_chain": true,
       "vision": false,
-      "order": 5,
+      "order": 2,
       "decision": false,
       "decision_types": []
     },
