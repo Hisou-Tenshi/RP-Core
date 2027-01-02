@@ -4067,6 +4067,8 @@ def call_claude(
         provider_call_stats.record("claude", attempt_path, success=True)
         return result
 
+    if last_error is None:
+        raise NoClaudeClientError(f"No eligible Claude paths for {model_name} this round")
     logger.error(f"All Claude attempts failed. {format_errors(failures)}")
     raise last_error
 
@@ -6064,6 +6066,10 @@ def _run_path_first_provider(
     return run_path_first(model_ids, paths, _invoke, max_attempts_per_model=1, log=logger)
 
 
+class NoPlainTextPathError(RuntimeError):
+    """No request was sent. This candidate consumes no typing attempt."""
+
+
 def _plain_text_call(
     provider: str,
     model_id: str,
@@ -6155,16 +6161,17 @@ def _plain_text_call(
                 "Audio/video turn: no native Gemini typing path; "
                 "OpenAI-compatible paths cannot carry audio/video."
             )
+    paths = [
+        path for path in paths
+        if not _path_is_dead_this_round(provider, str(path.get("name") or "?"))
+    ]
     if not paths:
-        raise RuntimeError(f"typing: {provider} 没有可用通路")
+        raise NoPlainTextPathError(f"typing: {provider} 没有可用通路")
 
     last_exc: Exception | None = None
     compat_messages = None
     for index, path in enumerate(paths):
         path_name = str(path.get("name") or "?")
-        if _path_is_dead_this_round(provider, path_name):
-            logger.info(f"[typing] 跳过本轮已熔断通路 {provider}/{path_name}。")
-            continue
 
         def run_path(fn):
             return _run(fn, paths_left=len(paths) - index)
@@ -6289,6 +6296,7 @@ def run_typing_stage(
     """第二步「打字」：把她心里的样子变成真正发出去的字。
 
     先用「心里」那一步成功的模型，再按主链顺序换，最多 REPLY_TYPING_MAX_MODELS 个；
+    未配置、探活全红、已熔断的候选未发出请求，不占模型名额。
     整段另有共享预算 REPLY_TYPING_TOTAL_TIMEOUT_SEC。
     reject(text) 返回 True 表示这次输出不能用（如泄漏模型名），换下一个模型。
 
@@ -6307,7 +6315,7 @@ def run_typing_stage(
     order = []
     if prefer_model_id:
         order.append(prefer_model_id)
-    order += [m for m in (model_chain or []) if m not in order]
+    order = list(dict.fromkeys([*order, *(model_chain or [])]))
     messages = [{"role": "user", "content": typing_user}]
     if media_files:
         messages[0].update(files=media_files, native_media=native_media)
@@ -6324,9 +6332,10 @@ def run_typing_stage(
         provider = candidate[1]
         (rest if provider in seen else first).append(candidate)
         seen.add(provider)
-    candidates = (first + rest)[:max_models]
+    candidates = first + rest
+    attempted = 0
     for index, (model_id, provider) in enumerate(candidates):
-        if reply_deadline_exceeded():
+        if attempted >= max_models or reply_deadline_exceeded():
             break
         remaining = None if stage_deadline is None else stage_deadline - time.monotonic()
         if remaining is not None and remaining <= 0:
@@ -6341,26 +6350,27 @@ def run_typing_stage(
                     break
             # 候选较多时给靠前的候选更完整的单次预算，避免每个都只剩零头；
             # 合计仍受 stage_deadline 约束。
-            remaining /= len(candidates) - index
+            remaining /= min(max_models - attempted, len(candidates) - index)
         try:
             raw = _plain_text_call(provider, model_id, typing_system, messages, max_sec=remaining)
+        except (NoPlainTextPathError, NoClaudeClientError):
+            logger.info("[typing] %s 无可用通路，跳过，不占用模型名额。", model_id)
+            continue
         except Exception as e:
+            attempted += 1
             logger.warning(f"[typing] 调用失败 {model_id}：{format_exception_inline(e)}")
             continue
+        attempted += 1
         if not raw or is_error_placeholder_response(raw):
             logger.warning(f"[typing] {model_id} 返回空/错误占位，换下一个。")
             continue
         if has_tool_call_markup(raw):
             raw = sanitize_model_text(raw)
-        plan, _ = reply_two_stage.split_plan(raw)
-        if plan:
-            logger.info(f"[typing] 打算：{plan[:200]}")
-
-        text, no_send = reply_two_stage.parse_typed_with_stickers(raw)
-        if nsfw and no_send:
-            logger.warning(
-                f"[typing] {model_id} 在 NSFW 回合输出了（不回）；这一轮必须回，换下一个候选。"
-            )
+        text, status = reply_two_stage.typing_result(raw)
+        no_send = not text
+        if no_send and (nsfw or status != "explicit_no_send"):
+            # A missing body is a generation failure, never a choice to stay silent.
+            logger.warning("[typing] %s 无可发正文（%s），换下一个候选。", model_id, status)
             continue
         unsafe_reason = (
             reply_two_stage.unsafe_response_reason(text) if text and not no_send else None
@@ -6380,9 +6390,9 @@ def run_typing_stage(
                 raise
             except Exception:
                 pass
-        logger.info(f"[typing] via {model_id}：{'（不回）' if no_send else repr(text[:200])}")
+        logger.info("[typing] via %s status=%s chars=%d", model_id, status, len(text))
         return text, no_send, model_id
-    logger.error("[typing] 所有候选都没打出字。")
+    logger.error("[typing] 未生成可交付结果，实际尝试 %d 个模型。", attempted)
     return "", False, ""
 
 
@@ -7299,7 +7309,7 @@ def _suppress_unsafe_reply(
 
 
 def _typing_failed_before_delivery(streamer, reason):
-    # The typing response and its plan have stayed in memory. Keep the original
+    # The typing response has stayed in memory. Keep the original
     # ambiguous-delivery handling if any delivery path has already run.
     if getattr(streamer, "message_id", None) or getattr(streamer, "sent_message_ids", ()):
         raise RuntimeError(reason)

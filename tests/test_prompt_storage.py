@@ -94,7 +94,7 @@ def test_persona_config_loads_custom_prompt_blocks(root, tmp_path):
     custom = root / "custom-prompts"
     custom.mkdir()
     (custom / "typing_custom.md").write_text(
-        "<!-- prompt: typing_protocol -->\n# 自定义打字\n{medium}\n【打算】{no_reply_rule}\n"
+        "<!-- prompt: typing_protocol -->\n# 自定义打字\n{medium}\n直接输出正文。{no_reply_rule}\n"
         "\n<!-- /prompt -->\n",
         encoding="utf-8",
     )
@@ -138,7 +138,7 @@ def test_persona_config_loads_custom_prompt_blocks(root, tmp_path):
         [sys.executable, "-c", script], capture_output=True, text=True, env=env, check=True
     )
     values = json.loads(result.stdout)
-    assert values["typing"] == "# 自定义打字\n{medium}\n【打算】{no_reply_rule}\n"
+    assert values["typing"] == "# 自定义打字\n{medium}\n直接输出正文。{no_reply_rule}\n"
     assert values["clause"] == "测试不回规则"
     assert values["medium"] == "纯文本媒介说明\n"
     assert values["template"].startswith(values["card"] + "\n")
@@ -222,6 +222,15 @@ def test_sibling_tenshi_prompts_flat_and_loadable():
         "style_rewrite",
     } <= keys.keys()
     assert all(tag not in keys["style_rewrite"] for tag in ("<reply>", "<budget>"))
+    for key in (
+        "typing_protocol",
+        "typing_no_reply_clause",
+        "typing_nsfw_protocol",
+        "style_rewrite",
+    ):
+        assert not any(
+            token in keys[key] for token in ("【打算", "第一部分", "第二部分", "输出两部分")
+        )
     io = json.loads((SIBLING_TENSHI / "io.json").read_text(encoding="utf-8"))
     assert io["files"]["prompts"] == "prompts"
 

@@ -113,7 +113,8 @@ class PromptTest(_CfgMixin, unittest.TestCase):
         self.assertIn("👍", sys_text)
 
         self.assertIn("（不回）", sys_text)
-        self.assertIn("【打算】", sys_text)
+        self.assertNotIn("【打算】", sys_text)
+        self.assertIn("只输出消息正文。", sys_text)
 
     def test_typing_system_default_has_no_reaction_block(self):
 

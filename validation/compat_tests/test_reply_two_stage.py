@@ -184,20 +184,20 @@ class PureFunctionTest(unittest.TestCase):
 
     def test_typing_system_has_card_and_medium_no_tools(self):
         with mock.patch.object(rts, "MEDIUM_TELEGRAM", "MEDIUM <br>"), mock.patch.object(
-            rts, "TYPING_PROTOCOL", "# 这一步：打字\n{medium}\n【打算】\n{no_reply_rule}"
+            rts, "TYPING_PROTOCOL", "# 这一步：打字\n{medium}\n直接输出正文。\n{no_reply_rule}"
         ):
             s = rts.build_typing_system("CARD")
         self.assertTrue(s.startswith("CARD"))
         self.assertIn("<br>", s)
         self.assertIn("（不回）", s)
-        self.assertIn("【打算】", s)
+        self.assertIn("直接输出正文。", s)
         self.assertNotIn("{medium}", s)
         self.assertNotIn("note_patch", s)
 
     def test_typing_system_nsfw_forbids_no_reply(self):
         """打字协议占位注入：正常回合在「不写旁白和说明。」后注入「不回」说明；
         NSFW 回合不注入该说明，改为在协议末尾追加「必须回」说明＋用词说明。"""
-        proto = "# 这一步：打字\n写旁白和说明。{no_reply_rule}\n打算行【打算】"
+        proto = "# 这一步：打字\n写旁白和说明。{no_reply_rule}\n直接输出正文。"
         with mock.patch.object(rts, "TYPING_PROTOCOL", proto), mock.patch.object(
             rts, "TYPING_NO_REPLY_CLAUSE", "TEST_CLAUSE_NO_REPLY"
         ), mock.patch.object(
@@ -208,15 +208,15 @@ class PureFunctionTest(unittest.TestCase):
             plain = rts.build_typing_system("CARD", sticker_block="")
             nsfw = rts.build_typing_system("CARD", sticker_block="", nsfw=True)
         # 正常回合：紧跟在句子后注入原来的「不回」说明，逐字还原。
-        self.assertIn("写旁白和说明。TEST_CLAUSE_NO_REPLY\n打算行", plain)
+        self.assertIn("写旁白和说明。TEST_CLAUSE_NO_REPLY\n直接输出正文。", plain)
         self.assertNotIn("NSFW_MUST_REPLY", plain)
         self.assertNotIn("NSFW_STYLE_NOTE", plain)
         # NSFW 回合：该位置不注入「不回」说明，占位不留痕迹。
-        self.assertIn("写旁白和说明。\n打算行", nsfw)
+        self.assertIn("写旁白和说明。\n直接输出正文。", nsfw)
         self.assertNotIn("TEST_CLAUSE_NO_REPLY", nsfw)
         self.assertIn("NSFW_MUST_REPLY", nsfw)
         self.assertIn("NSFW_STYLE_NOTE", nsfw)
-        self.assertIn("【打算】", nsfw)
+        self.assertIn("直接输出正文。", nsfw)
         for text in (plain, nsfw):
             self.assertNotIn("{no_reply_rule}", text)
             self.assertNotIn("{medium}", text)
@@ -225,7 +225,7 @@ class PureFunctionTest(unittest.TestCase):
     def test_typing_system_nsfw_allow_silence_keeps_no_reply_and_style(self):
         """感知层（主动起念）的 NSFW 变体：「不回」说明照常注入，
         用词说明照常附加，但「必须回」协议不附加；与 nsfw=True 互斥。"""
-        proto = "# 这一步：打字\n写旁白和说明。{no_reply_rule}\n打算行【打算】"
+        proto = "# 这一步：打字\n写旁白和说明。{no_reply_rule}\n直接输出正文。"
         with mock.patch.object(rts, "TYPING_PROTOCOL", proto), mock.patch.object(
             rts, "TYPING_NO_REPLY_CLAUSE", "TEST_CLAUSE_NO_REPLY"
         ), mock.patch.object(
@@ -236,7 +236,7 @@ class PureFunctionTest(unittest.TestCase):
             silent = rts.build_typing_system(
                 "CARD", sticker_block="", nsfw_allow_silence=True
             )
-        self.assertIn("写旁白和说明。TEST_CLAUSE_NO_REPLY\n打算行", silent)
+        self.assertIn("写旁白和说明。TEST_CLAUSE_NO_REPLY\n直接输出正文。", silent)
         self.assertIn("NSFW_STYLE_NOTE", silent)
         self.assertNotIn("NSFW_MUST_REPLY", silent)
         self.assertNotIn("{no_reply_rule}", silent)
@@ -249,7 +249,7 @@ class PureFunctionTest(unittest.TestCase):
     def test_typing_system_nsfw_full_protocol_byte_identical_assembly(self):
         """nsfw=True 时「必须回」协议＋用词说明按原顺序拼回，与拆分前的
         完整 TYPING_NSFW_PROTOCOL 逐字一致（附加段之间单换行，协议与附加段之间空一行）。"""
-        proto = "# 这一步：打字\n{medium}\n【打算】\n{no_reply_rule}"
+        proto = "# 这一步：打字\n{medium}\n直接输出正文。\n{no_reply_rule}"
         full_nsfw = "# 必须回\n- a\n- b"
         with mock.patch.object(rts, "TYPING_PROTOCOL", proto), mock.patch.object(
             rts, "MEDIUM_TELEGRAM", "MED"
@@ -445,6 +445,80 @@ class TypingStageTest(unittest.TestCase):
             out = self._run(model_chain=group[:2], nsfw=True)
         self.assertEqual(seen, group[:2])
         self.assertEqual(out, ("哼", False, group[1]))
+
+    def test_unavailable_typing_paths_leave_room_for_the_dialog_tail(self):
+        # One valid model produces no body. The next two routes cannot issue requests.
+        providers = {"one": "magmarouter", "two": "openrouter", "three": "grok", "four": "gemini"}
+        calls = []
+
+        def paths(provider, *, model, paths):
+            return [] if provider == "openrouter" else [{"name": provider}]
+
+        def primary(*args, **kwargs):
+            calls.append("one")
+            return "【打算】private-plan\n（不回）"
+
+        def backup(*args, **kwargs):
+            calls.append("four")
+            self.assertIsNone(kwargs["tools"])
+            return "【打算】private-plan\nsynthetic-body"
+
+        with mock.patch.object(self.tr, "_provider_from_model_id", side_effect=providers.__getitem__), \
+             mock.patch.object(self.tr, "resolve_provider_paths", side_effect=paths), \
+             mock.patch.object(self.tr, "_path_is_dead_this_round", side_effect=lambda p, name: p == "grok"), \
+             mock.patch.object(self.tr, "call_magmarouter", side_effect=primary), \
+             mock.patch.object(self.tr, "call_openrouter", side_effect=AssertionError("no path")), \
+             mock.patch.object(self.tr, "call_grok", side_effect=AssertionError("circuit open")), \
+             mock.patch.object(self.tr, "call_gemini", side_effect=backup), \
+             mock.patch.object(self.tr.provider_call_stats, "record") as record, \
+             mock.patch.object(self.tr.tenshi_config, "REPLY_TYPING_MAX_MODELS", 3), \
+             self.assertLogs(self.tr.logger, level="INFO") as log:
+            result = self._run(model_chain=list(providers), nsfw=True, prefer_model_id="one")
+        self.assertEqual(result, ("synthetic-body", False, "four"))
+        self.assertEqual(calls, ["one", "four"])
+        self.assertEqual(record.call_count, 2)
+        self.assertIn("explicit_no_send", str(log.output))
+        self.assertNotIn("private-plan", str(log.output))
+        self.assertNotIn("synthetic-body", str(log.output))
+
+    def test_no_client_does_not_consume_attempts_but_timeout_does(self):
+        with mock.patch.object(self.tr, "_plain_text_call", side_effect=[
+            self.tr.NoClaudeClientError("unavailable"), TimeoutError("timeout"), "ok", "unexpected"
+        ]) as plain, mock.patch.object(self.tr.tenshi_config, "REPLY_TYPING_MAX_MODELS", 2):
+            out = self._run(model_chain=["claude-sonnet-5-5", "grok-4.7", "deepseek-flash", "gemini-x"])
+        self.assertEqual(out, ("ok", False, "deepseek-flash"))
+        self.assertEqual(plain.call_count, 3)
+
+    def test_no_path_cannot_escape_gemini_only(self):
+        with mock.patch.object(self.tr, "_plain_text_call", side_effect=self.tr.NoPlainTextPathError()) as call:
+            out = self._run(model_chain=["gemini-3.8-flash", "deepseek-flash"], gemini_only=True)
+        self.assertEqual(out, ("", False, ""))
+        self.assertEqual(call.call_count, 1)
+
+    def test_distinguish_empty_body_from_silence(self):
+        self.assertEqual(rts.typing_result("（刚刚） （不回）"), ("", "explicit_no_send"))
+        self.assertEqual(rts.typing_result("【打算】draft"), ("", "plan_only"))
+        self.assertEqual(rts.typing_result("【打算】draft\n（不回）"), ("", "explicit_no_send"))
+        self.assertEqual(rts.typing_result("<thought>secret</thought>"), ("", "empty_body"))
+        self.assertEqual(rts.typing_result("【打算】draft\n可以。"), ("可以。", "ready"))
+
+    def test_direct_body_and_legacy_plan_only_recovery(self):
+        with mock.patch.object(self.tr, "_plain_text_call", side_effect=["【打算】draft", "直接开口。"]) as plain:
+            self.assertEqual(self._run(), ("直接开口。", False, "deepseek-flash"))
+        self.assertEqual(plain.call_count, 2)
+        with mock.patch.object(self.tr, "_plain_text_call", return_value="（不回）") as plain:
+            self.assertEqual(self._run(), ("", True, "claude-sonnet-5-5"))
+        plain.assert_called_once()
+
+    def test_all_typing_modes_request_body_only(self):
+        for options in ({}, {"nsfw": True}, {"nsfw_allow_silence": True}):
+            for cache in (False, True):
+                system = rts.build_typing_system("CARD", sticker_block="", background="profile",
+                                                 cache=cache, **options)
+                text = self.tr.flatten_claude_system(system)
+                self.assertIn("只输出消息正文。", text)
+                self.assertNotIn("【打算", text)
+                self.assertEqual("（不回）" in text, not options.get("nsfw", False))
 
     def test_nsfw_typing_all_no_send_is_failure_not_silence(self):
         """NSFW 回合所有候选都只给（不回）：按打字失败返回，不落 no_send。"""

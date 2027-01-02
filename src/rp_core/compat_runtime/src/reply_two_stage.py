@@ -268,14 +268,9 @@ def build_typing_system(
     不含工具说明。2026-10-29：打字只凭角色卡 + 心里那段，心里默认已知的叫法、关系、近况全丢了，
     打出来更冷，还跟心里自相矛盾。给了背景时 bond_block 通常留空（背景里已有完整的「我和他」）。
     为空时输出与没有这一层时逐字一致。
-    nsfw：NSFW 回合的打字阶段不许不回。协议里「{no_reply_rule}」占位（紧跟
-    「…不写旁白和说明。」之后）：正常回合注入 TYPING_NO_REPLY_CLAUSE（「不回」说明）；
-    NSFW 回合不注入该说明（占位留空），改为在协议末尾追加 TYPING_NSFW_PROTOCOL（要求必须回）
-    与 TYPING_NSFW_STYLE（用词说明；两者按原协议顺序拼回，与拆分前的完整协议逐字一致）。
-    默认 False 时输出与原先逐字一致。
-    nsfw_allow_silence：感知层（主动起念）的 NSFW 变体——「不回」仍是合法选项
-    （正常注入「不回」说明），但 TYPING_NSFW_STYLE 的用词说明照常附加；
-    「必须回」的 TYPING_NSFW_PROTOCOL **不**附加。与 nsfw=True 互斥（同时为真抛 ValueError）。
+    直接输出消息正文。普通聊天和主动感知允许用「（不回）」表示沉默。
+    nsfw=True 的私密回复必须发，nsfw_allow_silence=True 的私密感知保留沉默选项。
+    两者都附加角色仓的私密语态说明。
     """
     if nsfw and nsfw_allow_silence:
         raise ValueError("build_typing_system: nsfw 与 nsfw_allow_silence 互斥")
@@ -550,14 +545,7 @@ def strip_model_meta_narration(text: str | None) -> str:
 
 
 def split_plan(text: str | None) -> tuple[str, str]:
-    """打字输出 → (打算, 去掉打算行后的正文)。没有打算行时打算为空。
-
-    先还原转义残留：模型偶尔把打算行后面的换行写成字面「\n」，
-    不还原的话打算行正则会把整个回复都吞进打算里。
-
-    打算行不在第一行时（前面混了模型的分析/旁白），打算行之前的整段都按旁白丢掉：
-    协议要求「第一行【打算】」，多出来的前半截一旦发出去就是泄露（2026-11-01 事故）。
-    """
+    """仅兼容旧格式，过滤模型误抄的计划和前置旁白。新协议直接输出正文。"""
     t = _THINK_RE.sub("", text or "").strip()
     t = strip_private_blocks(unescape_model_text(t))
     head = _PLAN_ANY_RE.search(t)
@@ -583,45 +571,43 @@ def split_plan(text: str | None) -> tuple[str, str]:
     return plan, rest.strip()
 
 
+def typing_result(text: str | None, *, stickers_enabled: bool = True) -> tuple[str, str]:
+    """解析一次，只返回可发送正文和原因码。打算、内心和被过滤的正文不进入日志。"""
+    plan, body = split_plan(text)
+    body = strip_leading_meta(body)
+    body = _EDGE_SEP_RE.sub("", body).strip()
+    if not body:
+        return "", "plan_only" if plan else "empty_body"
+    if _NO_SEND_RE.fullmatch(body):
+        return "", "explicit_no_send"
+    body = _strip_ts(body)
+    if _NO_SEND_RE.fullmatch(body):
+        return "", "explicit_no_send"
+    body = typed_newlines_to_br(body)
+    if not body or _BR_RUN_RE.fullmatch(body):
+        return "", "empty_body"
+    if stickers_enabled:
+        try:
+            import stickers
+
+            body = stickers.normalize_reply(body).strip()
+        except Exception:
+            pass
+        if not body:
+            return "", "empty_after_stickers"
+    return body, "ready"
+
+
 def parse_typed(text: str | None) -> tuple[str, bool]:
-    """打字那一步的输出 → (要发的字, 是否不回)。
-
-    先剥掉第一行「【打算】」（只给模型自己看，不外发）。
-    不回 = 剩下的只有「（不回）」或为空。其余情况剥掉思考标签与开头误抄的时间前缀。
-    换行口径：一行就是一条消息——真实换行（含空行）、模型写出来的字面「\n」/
-    「\\n」转义、<br> 各种写法与混写，一律收敛成单个 <br>（2026-10-26 事故：
-    字面 \n 连同 <br> 一起显示在 Telegram 上）。
-    """
-    _plan, t = split_plan(text)
-    t = strip_leading_meta(t)
-
-    t = _EDGE_SEP_RE.sub("", t).strip() if t else t
-    if not t or _NO_SEND_RE.match(t):
-        return "", True
-    t = _strip_ts(t)
-    t = typed_newlines_to_br(t)
-    if not t or _BR_RUN_RE.fullmatch(t):
-
-        return "", True
-    return t, (not t)
+    """兼容旧接口，返回去掉打算、时间前缀并规范换行的正文和不回标记。"""
+    body, _ = typing_result(text, stickers_enabled=False)
+    return body, not body
 
 
 def parse_typed_with_stickers(text: str | None) -> tuple[str, bool]:
-    """parse_typed + 贴纸规整（stickers.normalize_reply）。
-
-    贴纸标记改写成单独一段的规范标记；未知短名删掉、超出每轮上限丢掉。
-    只有贴纸没有字也是有效回复；删完什么都不剩才算不回。没有标记时与 parse_typed 完全一致。
-    """
-    t, no_send = parse_typed(text)
-    if no_send or not t:
-        return t, no_send
-    try:
-        import stickers
-
-        t = stickers.normalize_reply(t).strip()
-    except Exception:
-        return t, no_send
-    return t, (not t)
+    """额外规整贴纸标记，保留只有贴纸的有效消息。"""
+    body, _ = typing_result(text)
+    return body, not body
 
 
 def append_to_system(system: Any, extra: str) -> Any:

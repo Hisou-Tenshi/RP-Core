@@ -150,11 +150,11 @@ class PromptTest(_LibMixin, unittest.TestCase):
     def test_enabled_prompt_has_catalog_after_medium(self):
         self.use_lib()
         with mock.patch.object(stickers, "TYPING_STICKER_PROTOCOL", "〔贴纸：短名〕 说明"), \
-            mock.patch.object(rts, "TYPING_PROTOCOL", "{medium}\n输出分两部分\n{no_reply_rule}"):
+            mock.patch.object(rts, "TYPING_PROTOCOL", "{medium}\n直接输出消息正文\n{no_reply_rule}"):
             s = rts.build_typing_system("CARD")
         self.assertIn(rts.MEDIUM_TELEGRAM, s)
         self.assertGreater(s.index("〔贴纸：短名〕"), s.index(rts.MEDIUM_TELEGRAM))
-        self.assertLess(s.index("嫌弃：嫌弃地斜眼看你"), s.index("输出分两部分"))
+        self.assertLess(s.index("嫌弃：嫌弃地斜眼看你"), s.index("直接输出消息正文"))
 
         self.assertLess(s.index("【开心得意】"), s.index("【嫌弃无语】"))
         self.assertIn("\n无语\n", s + "\n")

@@ -426,7 +426,7 @@
       "functions": 20,
       "unchanged_functions": 20,
       "changed_functions": [],
-      "reviewed_sha256": "a8a0da8b0a236e7fdd45ffcbabaa1553a74adc719e77323f77ba6f2c58cd0a04"
+      "reviewed_sha256": "940e2e03a255cbc5aa79a4d1b995a547a385afe09f29b05eb4fe9bea34373a7e"
     },
     {
       "path": "src/sdk_compat.py",
@@ -486,7 +486,7 @@
         "read_config_file",
         "_main_impl"
       ],
-      "reviewed_sha256": "3c0b6a62362a512240970a93d1492f7f1c1757386a8501bce5f1715b0df45de3"
+      "reviewed_sha256": "f8a1429769e025c0fb01d350dc7c50e8557b69369fa07cb88faac8ada73fe911"
     },
     {
       "path": "src/tenshi_skills.py",
