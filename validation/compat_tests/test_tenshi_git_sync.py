@@ -183,6 +183,45 @@ def test_merge_staging_lands_on_main(repos):
     assert sync.list_staging_branches(merger) == []
 
 
+@pytest.mark.parametrize("advance", ["main", "staging"])
+def test_merge_staging_preserves_concurrent_push(repos, monkeypatch, advance):
+    work, other = repos["work"], repos["other"]
+    writer, merger = _repo(work), _repo(other)
+    (work / "weather.json").write_text("{}")
+    assert sync.commit_unit(writer, ["weather.json"], "weather")
+    assert sync.push_branch(writer, "main", "999", "weather")
+    branch, = sync.list_staging_branches(merger)
+    old_main = writer.out("rev-parse", "origin/main")
+    original = merger.git
+    raced = False
+
+    def concurrent_push(*args, **kwargs):
+        nonlocal raced
+        if args[0] == "push" and not raced:
+            raced = True
+            if advance == "main":
+                writer.git("checkout", "--detach", old_main)
+            (work / "event.json").write_text("{}")
+            assert sync.commit_unit(writer, ["event.json"], "new event")
+            target = "main" if advance == "main" else branch
+            writer.git("push", "origin", f"HEAD:refs/heads/{target}")
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(merger, "git", concurrent_push)
+    result = sync.merge_staging(merger)
+    assert raced
+    writer.git("fetch", "origin", "main")
+    if advance == "main":
+        assert result == 0
+        assert writer.out("show", "origin/main:event.json") == "{}"
+        assert writer.out("show", "origin/main:weather.json") == "{}"
+        assert not sync.list_staging_branches(writer)
+    else:
+        assert result != 0
+        assert writer.out("rev-parse", "origin/main") == old_main
+        assert writer.out("ls-remote", "origin", branch).split()[0] == writer.head()
+
+
 def test_sparse_checkout_paths_are_committable(repos):
     """白名单外的路径必须能提交（secure_failures 那个 bug 的回归）。"""
     work = repos["work"]

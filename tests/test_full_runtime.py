@@ -491,6 +491,94 @@ def test_real_shallow_private_git_persistence(root, monkeypatch):
     assert json.loads(stored) == {"preserved": True}
 
 
+@pytest.fixture
+def private_remote(root, monkeypatch):
+    import subprocess
+
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(root.parent / (root.name + ".gitconfig")))
+    monkeypatch.setenv("GIT_TERMINAL_PROMPT", "0")
+    monkeypatch.setenv("RP_ALLOW_LIVE", "1")
+    remote = root.parent / (root.name + ".git")
+
+    def git(*args, cwd=root):
+        return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True).stdout
+
+    git("init", "--bare", "-b", "main", str(remote))
+    git("init", "-b", "main")
+    git("config", "user.name", "Synthetic writer")
+    git("config", "user.email", "writer@example.invalid")
+    git("remote", "add", "origin", remote.as_uri())
+    (root / "logs").mkdir(exist_ok=True)
+    for filename in (
+        "git-sync.log",
+        "merge-staging.log",
+        "runtime-outputs.txt",
+        "full-process.log",
+    ):
+        (root / "logs" / filename).write_text("base\n")
+    git("add", ".")
+    git("commit", "-m", "base")
+    git("push", "origin", "main")
+    runner = root.parent / (root.name + "-runner")
+    git("clone", "--depth", "1", remote.as_uri(), str(runner))
+    return git, runner
+
+
+def test_weather_persist_rebases_without_dirty_sync_outputs(root, private_remote):
+    git, runner = private_remote
+    write_json(runner / "data/weather_context.json", {"fresh": True})
+    (runner / "logs/full-process.log").write_text("base\nweather\n")
+    write_json(root / "inbox/queued.json", {"new": True})
+    for filename in ("git-sync.log", "runtime-outputs.txt", "full-process.log"):
+        (root / "logs" / filename).write_text("base\nreply\n")
+    git("add", ".")
+    git("commit", "-m", "reply")
+    git("push", "origin", "main")
+    service.persist(runner, task="weather")
+    git("fetch", "origin", "main")
+    assert json.loads(git("show", "origin/main:data/weather_context.json")) == {"fresh": True}
+    assert json.loads(git("show", "origin/main:inbox/queued.json")) == {"new": True}
+    assert git("show", "origin/main:logs/full-process.log") == b"base\nreply\nweather\n"
+    assert git("show", "origin/main:logs/runtime-outputs.txt") == b"base\nreply\n"
+    assert not git("ls-files", "-u", cwd=runner)
+    assert not git("stash", "list", cwd=runner)
+    assert not git("ls-remote", "origin", "bot-staging/*")
+
+
+@pytest.mark.parametrize("conflict", [False, True])
+def test_shallow_recovery_fetches_unseen_branch_and_guards_state(root, private_remote, conflict):
+    git, runner = private_remote
+    branch = "bot-staging/recovery"
+    write_json(root / "data/weather_context.json", {"fresh": True})
+    (root / "logs/merge-staging.log").write_text("base\nweather\n")
+    git("add", ".")
+    git("commit", "-m", "recovery")
+    tip = git("rev-parse", "HEAD").decode().strip()
+    git("push", "origin", f"HEAD:refs/heads/{branch}")
+    git("checkout", "-B", "main", "origin/main")
+    write_json(root / "inbox/queued.json", {"new": True})
+    if conflict:
+        write_json(root / "data/weather_context.json", {"newer": True})
+    (root / "logs/merge-staging.log").write_text("base\nreply\n")
+    git("add", ".")
+    git("commit", "-m", "reply")
+    git("push", "origin", "main")
+    assert not git("branch", "-r", "--list", f"origin/{branch}", cwd=runner)
+    if conflict:
+        with pytest.raises(RPCError, match="reconciliation failed"):
+            service.merge_staging(runner)
+        assert git("ls-remote", "origin", branch).startswith(tip.encode())
+        assert not git("ls-files", "-u", cwd=runner)
+        assert json.loads(git("show", "origin/main:data/weather_context.json")) == {"newer": True}
+        return
+    assert service.merge_staging(runner) == {"reconciled": True}
+    git("fetch", "origin", "main")
+    git("merge-base", "--is-ancestor", tip, "origin/main")
+    assert json.loads(git("show", "origin/main:inbox/queued.json")) == {"new": True}
+    assert git("show", "origin/main:logs/merge-staging.log") == b"base\nreply\nweather\n"
+    assert not git("ls-remote", "origin", branch)
+
+
 def test_persist_timeout_is_reported_as_persistence_failure(root, monkeypatch):
     import subprocess
     from types import SimpleNamespace

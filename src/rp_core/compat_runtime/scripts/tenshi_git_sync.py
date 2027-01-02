@@ -897,9 +897,34 @@ def list_staging_branches(repo: Repo) -> list[str]:
     return sorted(branches)
 
 
+def _resolve_staging_logs(repo: Repo) -> bool:
+    """恢复分支只自动处理两端均为追加的文本日志，不猜哪份私有状态更新。"""
+    def blob(sha: str) -> bytes:
+        return subprocess.check_output(["git", "cat-file", "blob", sha], cwd=repo.path)
+
+    conflicts = _parse_unmerged(repo)
+    if not conflicts:
+        return False
+    for path, stages in conflicts.items():
+        if not path.startswith("logs/") or _is_binary_path(path) or not {2, 3} <= stages.keys():
+            return False
+        base = blob(stages[1]) if 1 in stages else b""
+        ours = blob(stages[2])
+        theirs = blob(stages[3])
+        if not ours.startswith(base) or not theirs.startswith(base):
+            return False
+        if b"\x00" in ours or b"\x00" in theirs or (ours and not ours.endswith(b"\n")):
+            return False
+        target = repo.path / path
+        if target.is_symlink():
+            return False
+        target.write_bytes(ours + theirs[len(base):])
+        repo.git("add", "--sparse", "--", path)
+    return True
+
+
 def _merge_staging_branch(repo: Repo, branch: str, branch_sha: str) -> bool:
-    """把某个 staging 分支并回 main；冲突用同一套无损合并解决。"""
-    repo.git("fetch", "origin", branch)
+    """只有确认汇流成功才清理本次读取的恢复分支。"""
     merge = repo.git(
         "merge",
         "--no-ff",
@@ -910,27 +935,20 @@ def _merge_staging_branch(repo: Repo, branch: str, branch_sha: str) -> bool:
         check=False,
     )
     if merge.returncode != 0:
-        resolved: set[str] = set()
-        for _ in range(1, 41):
-            if not _parse_unmerged(repo):
-                break
-            if not _resolve_conflicts(repo, resolved):
-                break
-            cont = repo.git("commit", "--no-edit", check=False)
-            if cont.returncode == 0:
-                break
-        if _parse_unmerged(repo):
-            warn(f"{branch} 仍有未解决冲突，保留分支不动，等人工处理")
+        if not _resolve_staging_logs(repo) or repo.git("commit", "--no-edit", check=False).returncode:
             repo.git("merge", "--abort", check=False)
+            warn(f"{branch} 未能安全合并，保留分支不动")
             return False
-    if repo.git("rev-parse", "--verify", "MERGE_HEAD", check=False).returncode == 0:
-        repo.git("commit", "--no-edit", check=False)
-    push = repo.git("push", "origin", f"HEAD:refs/heads/{DEFAULT_BRANCH}", check=False)
+    repo.git("merge-base", "--is-ancestor", branch_sha, "HEAD")
+    # The lease applies only to the staging deletion. Main must fast-forward.
+    ref = f"refs/heads/{branch}"
+    push = repo.git(
+        "push", "--atomic", f"--force-with-lease={ref}:{branch_sha}", "origin",
+        f"HEAD:refs/heads/{DEFAULT_BRANCH}", f":{ref}", check=False,
+    )
     if push.returncode != 0:
-        warn(f"main 推送失败（可能又被别人抢了）：{(push.stderr or '').strip().splitlines()[-1:]}")
-        repo.git("reset", "--hard", f"origin/{DEFAULT_BRANCH}", check=False)
+        warn(f"{branch} 汇流推送未完成，重新核对远端")
         return False
-    repo.git("push", "origin", "--delete", branch, check=False)
     log(f"已汇流 {branch} 到 {DEFAULT_BRANCH} 并删除该分支")
     return True
 
@@ -944,26 +962,21 @@ def merge_staging(repo: Repo) -> int:
         log("没有待汇流的 bot-staging 分支")
         return 0
 
-    failed: list[str] = []
-    merged = 0
     for branch in branches:
-        sha = repo.out("rev-parse", f"refs/remotes/origin/{branch}")
-
-        repo.git("checkout", "-B", DEFAULT_BRANCH, f"origin/{DEFAULT_BRANCH}")
-        repo.git("reset", "--hard", f"origin/{DEFAULT_BRANCH}")
+        # A single-branch Actions checkout has no local staging refs. ls-remote
+        # only lists names; fetch the actual tip before resolving its commit.
+        repo.git("fetch", "origin", f"refs/heads/{branch}")
+        sha = repo.out("rev-parse", "FETCH_HEAD")
         log(f"汇流 {branch}（{sha[:8]}）")
-        if _merge_staging_branch(repo, branch, sha):
-            merged += 1
+        for attempt in range(3):
+            previous = repo.out("rev-parse", f"origin/{DEFAULT_BRANCH}")
+            if _merge_staging_branch(repo, branch, sha):
+                break
             repo.git("fetch", "origin", DEFAULT_BRANCH)
-        else:
-            failed.append(branch)
-    if failed:
-        warn(f"{len(failed)} 个分支未能汇流（保留在远端）：{', '.join(failed)}")
-    log(f"汇流完成：成功 {merged} 个，失败 {len(failed)} 个")
+            repo.git("checkout", "-B", DEFAULT_BRANCH, f"origin/{DEFAULT_BRANCH}")
+            if repo.head() == previous or attempt == 2:
+                return 1
     return 0
-
-
-
 
 
 def _git_identity(args: argparse.Namespace) -> tuple[str, str]:
@@ -988,9 +1001,6 @@ def _setup_repo(path: Path, *, identity: tuple[str, str] | None = None) -> Repo:
     repo = Repo(path=path)
     if not (path / ".git").exists():
         raise SyncError(f"{path} 不是 git 仓库（checkout 没生效？）")
-    repo.git("config", "--global", "--add", "safe.directory", "*", check=False)
-
-
     repo.git("config", "remote.origin.fetch", f"+refs/heads/*:refs/remotes/origin/*", check=False)
     if identity is not None:
         name, email = identity

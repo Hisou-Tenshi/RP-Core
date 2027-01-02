@@ -5,10 +5,13 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -187,6 +190,22 @@ def alert(level: str, title: str, body: str):
         print(f"::warning title=RP 邮件告警发送失败::{error}", flush=True)
 
 
+@contextmanager
+def _sync_log(root: Path, env: dict, filename: str):
+    # Git can replace any tracked log during checkout, merge or rebase. Writing
+    # to one mid-sync also makes autostash replay our own diagnostics as edits.
+    # Only the runtime task needs GITHUB_OUTPUT, never its persistence helper.
+    env.pop("GITHUB_OUTPUT", None)
+    with tempfile.TemporaryFile() as buffer:
+        try:
+            yield buffer
+        finally:
+            buffer.seek(0)
+            with (root / "logs" / filename).open("ab") as output:
+                shutil.copyfileobj(buffer, output)
+            sanitize_logs(root, env)
+
+
 def merge_staging(root: Path):
     root = root.resolve()
     if os.environ.get("RP_ALLOW_LIVE") != "1":
@@ -204,7 +223,7 @@ def merge_staging(root: Path):
         # committed before merge-staging fast-forwards main, or it is lost.
         persist(root, "main", task="reply", message="天子上朝：崩落前的残卷已封存")
     env = environment(root, root, shadow=False)
-    with (root / "logs/merge-staging.log").open("ab") as log:
+    with _sync_log(root, env, "merge-staging.log") as log:
         shallow = subprocess.run(
             ["git", "rev-parse", "--is-shallow-repository"],
             cwd=root,
@@ -252,14 +271,11 @@ def merge_staging(root: Path):
             )
         except subprocess.TimeoutExpired:
             log.write(b"[tenshi-sync] ::error::merge-staging timed out after 600s\n")
-            log.flush()
-            sanitize_logs(root, env)
             raise RPCError(
                 "persistence_failed",
                 "Private staging reconciliation timed out; inspect the private sync log before retrying.",
                 retryable=True,
             ) from None
-    sanitize_logs(root, env)
     if result.returncode:
         raise RPCError("persistence_failed", "Private staging reconciliation failed.")
     return {"reconciled": True}
@@ -369,9 +385,8 @@ def persist(
         # in the current runner; do not make a private Git commit for logs alone.
         return {"persisted": False, "reason": "logs_only"}
     env = environment(root, root, shadow=False)
-    output = root / "logs/git-sync.log"
-    output.parent.mkdir(exist_ok=True)
-    with output.open("ab") as log:
+    (root / "logs").mkdir(exist_ok=True)
+    with _sync_log(root, env, "git-sync.log") as log:
         try:
             result = subprocess.run(
                 [
@@ -406,17 +421,14 @@ def persist(
             log.write(
                 b"[tenshi-sync] ::error::git sync timed out after 600s; local changes remain unstaged\n"
             )
-            log.flush()
-            sanitize_logs(root, env)
             raise RPCError(
                 "persistence_failed",
                 "Private persistence timed out; inspect the private sync log before retrying.",
                 retryable=True,
             ) from None
-    sanitize_logs(root, env)
     if result.returncode:
         recovery_name, recovery_email, recovery_title = identity.recovery(root)
-        with output.open("ab") as log:
+        with _sync_log(root, env, "git-sync.log") as log:
             try:
                 recovery = subprocess.run(
                     [
@@ -452,14 +464,11 @@ def persist(
                 )
             except subprocess.TimeoutExpired:
                 log.write(b"[tenshi-sync] ::error::recovery git sync timed out after 600s\n")
-                log.flush()
-                sanitize_logs(root, env)
                 raise RPCError(
                     "persistence_failed",
                     "Private persistence timed out; inspect the private sync log before retrying.",
                     retryable=True,
                 ) from None
-        sanitize_logs(root, env)
         if recovery.returncode == 0:
             raise RPCError(
                 "persistence_staged",
