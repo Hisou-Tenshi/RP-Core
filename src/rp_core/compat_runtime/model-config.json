@@ -164,18 +164,6 @@
       "decision_types": []
     },
     {
-      "id": "gemini-3.5-flash-lite",
-      "provider": "gemini",
-      "tier": "lite",
-      "generation": 3.5,
-      "note": "",
-      "in_chain": false,
-      "vision": false,
-      "order": null,
-      "decision": false,
-      "decision_types": []
-    },
-    {
       "id": "grok-4.8",
       "provider": "grok",
       "tier": "pro",

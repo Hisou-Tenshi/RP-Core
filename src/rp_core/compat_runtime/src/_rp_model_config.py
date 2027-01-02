@@ -46,7 +46,7 @@ def validate_config(value):
     decision_ids = {m["id"] for m in value["models"] if m.get("decision")}
     required = {
         "claude": {"pro", "flash", "lite"},
-        "gemini": {"pro", "flash", "lite"},
+        "gemini": {"pro", "flash"},
         "deepseek": {"pro", "flash"},
         "gpt": {None},
         "glm": {"pro", "flash"},

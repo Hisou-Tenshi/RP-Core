@@ -743,8 +743,15 @@ def gemini_image_models() -> list[str]:
 
 
 def gemini_lite_primary() -> str:
-    """Gemini 最廉价档(前置分流/分级路由在 GPT 不可用时的次选)。"""
-    return GEMINI_LITE_MODELS[0]
+    """Gemini 最廉价档(前置分流/分级路由在 GPT 不可用时的次选)。
+
+    未登记 Gemini Lite 档模型时，退回 Gemini Flash 档首个模型。
+    """
+    if GEMINI_LITE_MODELS:
+        return GEMINI_LITE_MODELS[0]
+    if GEMINI_FLASH_MODELS:
+        return GEMINI_FLASH_MODELS[0]
+    return GEMINI_PRO_MODELS[0]
 
 
 def gemini_image_primary() -> str:

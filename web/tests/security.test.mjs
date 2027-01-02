@@ -38,7 +38,7 @@ test('rejects secret injection, bad URLs, duplicate IDs, dangling routes, and em
     c=>{c.environment.GPT_BASE_URL='https://example.com/v1?token=secret';},
     c=>{c.models[1].id=c.models[0].id;},
     c=>{c.dialog_tiers.max=['missing-model'];},
-    c=>{c.models=c.models.filter(m=>m.provider!=='gemini'||m.tier!=='lite');},
+    c=>{c.models=c.models.filter(m=>m.provider!=='gemini'||m.tier!=='flash');},
     c=>{c.models.forEach(m=>{m.vision=false;});},
     c=>{c.task_models.summary=c.models.find(m=>m.provider==='gpt').id;},
     c=>{c.task_models.summary_merge=c.models.find(m=>m.provider==='claude').id;},

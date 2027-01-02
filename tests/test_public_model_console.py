@@ -41,7 +41,7 @@ def test_model_validation_rejects_invalid_references_and_pools():
         validator.validate_config(invalid)
     invalid = copy.deepcopy(current)
     invalid["models"] = [
-        m for m in invalid["models"] if not (m["provider"] == "gemini" and m["tier"] == "lite")
+        m for m in invalid["models"] if not (m["provider"] == "claude" and m["tier"] == "lite")
     ]
     with pytest.raises(ValueError, match="empty"):
         validator.validate_config(invalid)

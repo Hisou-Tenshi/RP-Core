@@ -72,7 +72,7 @@ export function validateConfig(value) {
     if (decisionIds.has(modelId)) errors.push(`决策模型不能作为普通任务模型：${task}/${modelId}`);
   }
   const tierGroup = tier => tier === 'pro' ? ['max','pro'] : [tier];
-  const required = {claude: ['pro','flash','lite'], gemini: ['pro','flash','lite'], deepseek: ['pro','flash'],
+  const required = {claude: ['pro','flash','lite'], gemini: ['pro','flash'], deepseek: ['pro','flash'],
     gpt: [null], glm: ['pro','flash'], magmarouter: [null], openrouter: [null], grok: [null]};
   for (const [provider, tiers] of Object.entries(required)) {
     for (const tier of tiers) {
